@@ -33,7 +33,7 @@ export function timetableFixtureConfig() {
 				if (id === '\0fixture-environment')
 					return 'export const browser = true;';
 				if (id === '\0fixture-entry')
-					return `import '/src/app.css'; import {mount} from 'svelte'; import Harness from '/tests/fixtures/timetable-modal/Harness.svelte'; mount(Harness,{target:document.getElementById('app')});`;
+					return `import '/src/app.css'; import { prepareLanguage } from '/src/lib/i18n'; await prepareLanguage(location.pathname); import {mount} from 'svelte'; import Harness from '/tests/fixtures/timetable-modal/Harness.svelte'; mount(Harness,{target:document.getElementById('app')});`;
 			},
 			configureServer(vite) {
 				vite.middlewares.use('/timetable-fixture', (_request, response) => {

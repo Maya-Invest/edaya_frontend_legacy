@@ -29,7 +29,7 @@ mock.module('$lib/api/school-client', () => ({ getBrowserSchoolClient: () => ({ 
 	teacherQuickCodeOptions: () => load(),
 	issueTeacherQuickCode: (_target: unknown, body: { requestId: string }) => issue(body),
 } }) }));
-mock.module('$lib/auth/client', () => ({ authClient: { getSession: () => session() }, authRequest: async () => ({ data: null }) }));
+mock.module('$lib/auth/client', () => ({ restoreAccount: () => session(), authClient: { getSession: () => session() }, authRequest: async () => ({ data: null }) }));
 mock.module('$lib/auth/complete-sign-in', () => ({ completeAuthSignIn: async () => { completions++; return true; } }));
 mock.module('$lib/navigation/app-navigation', () => ({ appPath: (path: string) => path, appGoto: async (path: string) => { destinations.push(path); } }));
 mock.module('$lib/env/app-env', () => ({ isLocalDevApi: () => false }));

@@ -14,6 +14,9 @@
 		{ email?: string; active?: boolean; recoveryEligible?: boolean; apiConnected?: boolean; onComplete?: () => Promise<unknown>; enroll?: boolean; link?: boolean; guard?: boolean; onReauthenticationRequired?: () => void } = $props();
 	const phoneInput = $derived(/^[+\d(]/.test(email.trim()) && !email.includes('@'));
 	let container: HTMLDivElement;
+	import { loginMethods } from '$lib/auth/login-discovery';
+
+	const discover = loginMethods();
 	const flow = new PasswordlessPanelState();
 	$effect(() => {
 		if (flow.reauthenticationRequired && onReauthenticationRequired)
@@ -53,7 +56,7 @@
 	});
 	onDestroy(() => unregister?.());
 	onMount(() => {
-		void flow.loadMethods();
+		void flow.loadMethods(discover);
 		let ticks = 0;
 		const timer = setInterval(() => {
 			flow.now = Date.now();

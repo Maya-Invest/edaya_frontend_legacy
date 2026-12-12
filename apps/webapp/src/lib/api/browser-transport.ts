@@ -37,7 +37,7 @@ export function createBrowserTransport(getYearId: () => string | undefined, memb
 
 			const base = PUBLIC_API_URL;
 			const url = resolveApiUrl(base, path);
-			if (method === 'GET' && new URL(url).pathname === '/core/directory/students') {
+			if (method === 'GET' && ['/core/directory/students', '/core/directory/staff', '/core/directory/teachers', '/core/directory/guardians'].includes(new URL(url).pathname)) {
 				const scope = JSON.stringify([authSession.authUserId, authSession.subjectId, authSession.grants, [...headers], base]);
 				return directoryCache.read<T>(scope, path, (etag) => {
 					const requestHeaders = new Headers(headers);

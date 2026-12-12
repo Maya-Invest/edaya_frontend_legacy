@@ -49,6 +49,13 @@ export async function listAllEntityPages<T>(
 			limit: pageSize,
 			offset,
 		}))) ?? [];
+		if (offset && page.length >= pageSize && page.every((item, i) => {
+			const previous = all[offset - pageSize + i];
+			return item && previous && typeof item === 'object' && typeof previous === 'object'
+				&& 'id' in item && 'id' in previous && item.id === previous.id;
+		})) {
+			throw new Error('Repeated entity page');
+		}
 		all.push(...page);
 		if (page.length < pageSize) {
 			break;

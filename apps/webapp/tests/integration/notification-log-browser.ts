@@ -76,6 +76,7 @@ try {
     if (path.includes('list-conversations')) response = { items: [], total: 0, unreadCount: 0, offset: 0, limit: 25 };
     if (path.includes('get-app-shell-counts')) response = { activeEnrollmentCountsByClass: {}, studentCount: 0, guardianCount: 0, staffCount: 0, teacherCount: 0 };
     if (path.endsWith('/schools/school')) response = { id: 'school', name: 'Oak School', shortName: 'Oak', timeZone: 'UTC' };
+    if (path.endsWith('/get-academic-context')) response = { school: { id: 'school', name: 'Oak School', shortName: 'Oak', timeZone: 'UTC' }, years: [], periods: [] };
     if (path.includes('get-school-notification-configuration')) { status = 404; response = { code: 'not_found' }; }
     if (path.includes('list-notification-deliveries')) {
       if (!permissions.includes('NOTIFICATION_LOG_READ')) { status = 403; response = { code: 'forbidden' }; }

@@ -472,7 +472,7 @@ export async function loadClassPlanning(
 	return [...timetableEvents, ...homeworkEvents].sort(comparePlanningEvents);
 }
 
-function comparePlanningEvents(left: PlanningEvent, right: PlanningEvent): number {
+export function comparePlanningEvents(left: PlanningEvent, right: PlanningEvent): number {
 	const dayOrder = DAY_LABELS.indexOf(left.day) - DAY_LABELS.indexOf(right.day);
 	if (dayOrder !== 0) {
 		return dayOrder;

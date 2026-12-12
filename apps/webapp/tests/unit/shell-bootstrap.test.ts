@@ -3,15 +3,19 @@ import type { AppShellData } from '$lib/api/shell-data';
 import { ApiError } from '@maya-invest/edaya-api-client';
 
 const authSession = { sessionKind: 'staff', schoolId: 'school-a', userId: 'staff-a' };
-const academicContext = { shellReady: false, yearId: '', clearShellCatalog: mock(() => {}), initFromShell: mock((_shell: AppShellData) => {}) };
+const academicContext = { initAcademic: mock(() => {}), shellReady: false, yearId: '', clearShellCatalog: mock(() => {}), initFromShell: mock((_shell: AppShellData) => {}) };
 let load: () => Promise<AppShellData>;
 mock.module('$lib/auth/session.svelte', () => ({ authSession }));
 mock.module('$lib/academic/context.svelte', () => ({ academicContext }));
-mock.module('$lib/api/school-client', () => ({ configureBrowserSchoolClient: () => {} }));
+mock.module('$lib/api/school-client', () => ({ configureBrowserSchoolClient: () => {}, getBrowserSchoolClient: () => ({}) }));
+mock.module('$lib/api/shell-data', () => ({
+	fetchAcademicContext: async () => shell(authSession.schoolId),
+	refreshClassCatalog: async () => ({}),
+}));
 mock.module('$lib/auth/bootstrap', () => ({ resetBootstrapSession: () => {} }));
 mock.module('$lib/queries/page-query-status.svelte', () => ({ pageQueryStatus: { reset: () => {} } }));
 mock.module('$lib/queries/shell.queries', () => ({ getAppShellData: () => load() }));
-const { bootstrapAppShell, resetAppShellBootstrap, invalidateAppShellBootstrapCache } = await import('$lib/auth/bootstrap-app');
+const { bootstrapAppShell, ensureAcademicReady, resetAppShellBootstrap, invalidateAppShellBootstrapCache } = await import('$lib/auth/bootstrap-app');
 
 function deferred<T>() {
 	let resolve!: (value: T) => void;
@@ -34,6 +38,7 @@ for (const outcome of ['success', 'failure'] as const) {
 		const previous = deferred<AppShellData>();
 		load = () => previous.promise;
 		const oldRun = bootstrapAppShell();
+		await ensureAcademicReady();
 		authSession.schoolId = 'school-b';
 		authSession.userId = 'staff-b';
 		resetAppShellBootstrap();
@@ -51,6 +56,7 @@ test('invalidation discards an older load even when the school identity is uncha
 	const previous = deferred<AppShellData>();
 	load = () => previous.promise;
 	const oldRun = bootstrapAppShell();
+	await ensureAcademicReady();
 	invalidateAppShellBootstrapCache();
 	const current = shell('school-a');
 	load = async () => current;
@@ -98,6 +104,7 @@ test('a school change during the retry delay discards the old error and skips it
 	const failing = mock(async () => { throw new ApiError(502, {}); });
 	load = failing;
 	const previous = bootstrapAppShell();
+	await ensureAcademicReady();
 	await Promise.resolve();
 	authSession.schoolId = 'school-b';
 	const current = shell('school-b');

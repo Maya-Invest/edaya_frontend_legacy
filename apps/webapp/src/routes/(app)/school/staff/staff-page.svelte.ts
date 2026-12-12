@@ -8,9 +8,10 @@ import type { StaffMember } from '$lib/types/school';
 import { academicContext } from '$lib/academic/context.svelte';
 import { DEFAULT_LIST_PAGE_SIZE, listAllEntityPages } from '$lib/api/entity-list-filters';
 import { runMutation } from '$lib/api/mutations/run-mutation';
+import { directoryQueries } from '$lib/api/performance';
 import { loadDefaultScopeLabels, permissionScopeKey } from '$lib/api/permission-scope-labels';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { fetchStaffMemberById, fetchStaffMembersPage } from '$lib/api/staff-data';
+import { getBrowserSchoolClient, routeReadClient } from '$lib/api/school-client';
+import { fetchStaffMemberById, fetchStaffMembersPage, mapStaffMembers } from '$lib/api/staff-data';
 import {
 	loadStaffPermissionPageData,
 
@@ -92,6 +93,65 @@ export class StaffPageState {
 	selectedResolving = $state(false);
 
 	private listRequestVersion = 0;
+	private controller?: AbortController;
+	private pageIds = $state<string[]>([]);
+	private committed = $state<StaffListFilters>();
+
+	private async directoryPage(offset: number, signal: AbortSignal) {
+		const filters = this.committed ?? readStaffListFilters(this.getUrl());
+		const result = await getBrowserSchoolClient().queries.getStaffDirectory({
+			q: filters.q.trim() || undefined,
+			sort: (['roster', 'name', 'classes', 'role'] as const).find(column => column === filters.sort),
+			sortDir: filters.sortDir === 'desc' ? 'desc' : 'asc',
+			offset,
+			limit: SCHOOL_STAFF_PAGE_SIZE,
+		}, { signal });
+		signal.throwIfAborted();
+		const staff = mapStaffMembers(result.staff, result.classGroups, result.assignments, result.classSubjects, result.subjects, result.ownerSubjectId);
+		return { result, staff };
+	}
+
+	async exportMatches() {
+		const signal = this.controller?.signal;
+		if (!signal)
+			throw new Error('Directory is not ready');
+		const scope = academicContext.scopeGeneration;
+		const rows = new SvelteMap<string, StaffMember>();
+		let total = 0;
+		do {
+			const { result, staff } = await this.directoryPage(rows.size, signal);
+			if (academicContext.scopeGeneration !== scope)
+				throw new DOMException('Scope changed', 'AbortError');
+			total = result.total;
+			const previous = rows.size;
+			for (const row of staff)
+				rows.set(row.id, row);
+			if (previous === rows.size && previous < total)
+				throw new Error('Directory pagination made no progress');
+		} while (rows.size < total);
+		return Array.from(rows.values());
+	}
+
+	private async readPage(offset: number, signal: AbortSignal) {
+		const { result, staff } = await this.directoryPage(offset, signal);
+		signal.throwIfAborted();
+		if (!offset) {
+			this.seedPage(staff, result.total, result.assignments, result.classSubjects);
+		}
+		else {
+			this.mergeStaff(staff);
+			this.mergeClassSubjects(result.classSubjects);
+			this.staffAssignments = mergeById(this.staffAssignments, result.assignments);
+		}
+		const ids = staff.map(row => row.id);
+		this.pageIds = offset ? [...new SvelteSet([...this.pageIds, ...ids])] : ids;
+		this.totalStaff = this.pageIds.length <= offset ? offset : result.total;
+		this.versions.markLoaded();
+	}
+
+	get loadedCount() {
+		return directoryQueries ? this.pageIds.length : this.staff.length;
+	}
 
 	private readonly versions = new RouteVersionSnapshot(STAFF_VERSION_FAMILIES);
 
@@ -125,7 +185,7 @@ export class StaffPageState {
 	}
 
 	get usesFullRoster() {
-		return staffListUsesFullRoster(this.filters.values);
+		return !directoryQueries && staffListUsesFullRoster(this.committed ?? this.filters.values);
 	}
 
 	findStaff(id: string): StaffMember | undefined {
@@ -134,8 +194,12 @@ export class StaffPageState {
 	}
 
 	filterVisible(members: readonly StaffMember[]): StaffMember[] {
+		if (directoryQueries) {
+			const rows = new SvelteMap(members.map(row => [row.id, row]));
+			return this.pageIds.flatMap(id => rows.get(id) ?? []);
+		}
 		const classNameById = new SvelteMap(this.classes.map(classGroup => [classGroup.id, classGroup.name]));
-		return filterStaffList(members, this.filters.values, { classNameById });
+		return filterStaffList(members, this.committed ?? this.filters.values, { classNameById });
 	}
 
 	get visibleStaff() {
@@ -247,11 +311,14 @@ export class StaffPageState {
 	}
 
 	appendStaff(member: StaffMember) {
+		if (directoryQueries && !this.pageIds.includes(member.id))
+			this.pageIds.push(member.id);
 		this.mergeStaff([member]);
 		this.totalStaff += 1;
 	}
 
 	removeStaff(id: string) {
+		this.pageIds = this.pageIds.filter(key => key !== id);
 		this.staff = this.staff.filter(member => member.id !== id);
 		this.fullRosterStaff = this.fullRosterStaff.filter(member => member.id !== id);
 		this.totalStaff = Math.max(0, this.totalStaff - 1);
@@ -319,9 +386,6 @@ export class StaffPageState {
 	}
 
 	async refreshList() {
-		if (this.usesFullRoster) {
-			return;
-		}
 		await this.loadFirstPage();
 	}
 
@@ -330,17 +394,26 @@ export class StaffPageState {
 		this.loadingFullRoster = false;
 	}
 
-	async loadFirstPage() {
+	async loadFirstPage(parent?: AbortSignal) {
+		this.controller?.abort();
+		this.controller = new AbortController();
+		const signal = parent ? AbortSignal.any([this.controller.signal, parent]) : this.controller.signal;
+		this.listLoadingMore = false;
+		this.loadingFullRoster = false;
+		if (this.usesFullRoster)
+			return this.loadFullRoster(signal);
 		const version = ++this.listRequestVersion;
 		this.listLoading = true;
 		this.fullRosterStaff = [];
 		try {
+			if (directoryQueries)
+				return await this.readPage(0, signal);
 			const result = await fetchStaffMembersPage(
-				getBrowserSchoolClient(),
+				routeReadClient(signal),
 				this.staffScope(),
 				{ offset: 0, limit: SCHOOL_STAFF_PAGE_SIZE },
 			);
-			if (version !== this.listRequestVersion) {
+			if (signal?.aborted || version !== this.listRequestVersion) {
 				return;
 			}
 			this.seedPage(result.staff, result.totalStaff, [], result.classSubjects);
@@ -356,19 +429,22 @@ export class StaffPageState {
 		if (this.listLoading || this.listLoadingMore || this.usesFullRoster) {
 			return;
 		}
-		if (this.staff.length >= this.totalStaff) {
+		if (this.loadedCount >= this.totalStaff) {
 			return;
 		}
 
 		const version = this.listRequestVersion;
 		this.listLoadingMore = true;
+		const signal = this.controller?.signal;
 		try {
+			if (directoryQueries && signal)
+				return await this.readPage(this.loadedCount, signal);
 			const result = await fetchStaffMembersPage(
-				getBrowserSchoolClient(),
+				routeReadClient(signal),
 				this.staffScope(),
 				{ offset: this.staff.length, limit: SCHOOL_STAFF_PAGE_SIZE },
 			);
-			if (version !== this.listRequestVersion) {
+			if (signal?.aborted || version !== this.listRequestVersion) {
 				return;
 			}
 			this.mergeStaff(result.staff);
@@ -383,7 +459,7 @@ export class StaffPageState {
 		}
 	}
 
-	async loadFullRoster() {
+	async loadFullRoster(signal?: AbortSignal) {
 		const version = ++this.listRequestVersion;
 		this.listLoading = true;
 		this.loadingFullRoster = true;
@@ -395,15 +471,18 @@ export class StaffPageState {
 
 			while (true) {
 				const result = await fetchStaffMembersPage(
-					getBrowserSchoolClient(),
+					routeReadClient(signal),
 					this.staffScope(),
 					{ offset, limit: SCHOOL_STAFF_PAGE_SIZE },
 				);
-				if (version !== this.listRequestVersion) {
+				if (signal?.aborted || version !== this.listRequestVersion) {
 					return;
 				}
 				total = result.totalStaff;
+				const previous = members.length;
 				members = mergeById(members, result.staff);
+				if (members.length === previous && previous < total)
+					throw new Error('Directory pagination made no progress');
 				classSubjects = mergeById(classSubjects, result.classSubjects);
 				if (members.length >= total) {
 					break;
@@ -434,7 +513,8 @@ export class StaffPageState {
 	}
 
 	hydrateFiltersFromUrl() {
-		this.filters.hydrate(readStaffListFilters(this.getUrl()));
+		this.committed = readStaffListFilters(this.getUrl());
+		this.filters.restore(this.committed);
 	}
 
 	queryListPage() {

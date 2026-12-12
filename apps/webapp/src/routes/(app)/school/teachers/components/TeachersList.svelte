@@ -6,6 +6,7 @@
 	import type { Teacher } from '$lib/types/school';
 	import type { TeacherSortColumn } from '../lib/teacher-list-filters';
 	import { page } from '$app/stores';
+	import { directoryQueries } from '$lib/api/performance';
 	import PersonAvatar from '$lib/components/school/shared/PersonAvatar.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import FilterSelect from '$lib/components/ui/filter-select.svelte';
@@ -30,7 +31,7 @@
 	import { DirectoryColumnsState } from '$lib/smart-components/directory-columns/directory-columns-state.svelte';
 	import DirectoryColumnData from '$lib/smart-components/directory-columns/DirectoryColumnData.svelte';
 	import { cn } from '$lib/utils';
-	import { cycleTeacherListSort, teacherListUsesFullRoster } from '../lib/teacher-list-filters';
+	import { cycleTeacherListSort } from '../lib/teacher-list-filters';
 	import { getTeachersPageState, SCHOOL_TEACHERS_PAGE_SIZE } from '../teachers-page.svelte';
 	import TeacherCreateModal from './TeacherCreateModal.svelte';
 
@@ -45,7 +46,7 @@
 		modals.hydrate();
 	});
 	const createOpen = bindUrlModal(modals, 'create');
-	const usesFullRoster = $derived(teacherListUsesFullRoster(teachersPage.filters.values));
+	const usesFullRoster = $derived(teachersPage.usesFullRoster);
 	const filtered = $derived(teachersPage.filterVisible(usesFullRoster
 		? (teachersPage.fullRosterTeachers.length > 0
 			? teachersPage.fullRosterTeachers
@@ -55,7 +56,7 @@
 	const listTotal = $derived(usesFullRoster ? filtered.length : teachersPage.totalTeachers);
 	const listLoading = $derived(usesFullRoster ? teachersPage.loadingFullRoster : teachersPage.listLoading);
 	const listLoadingMore = $derived(usesFullRoster ? false : teachersPage.listLoadingMore);
-	const listHasMore = $derived(usesFullRoster ? windowed.hasMore : teachersPage.teachers.length < teachersPage.totalTeachers);
+	const listHasMore = $derived(usesFullRoster ? windowed.hasMore : teachersPage.loadedCount < teachersPage.totalTeachers);
 	const listVisible = $derived(usesFullRoster ? windowed.visible : filtered);
 	const listVisibleCount = $derived(listVisible.length);
 	const selectionPool = $derived([...teachersPage.teachers, ...teachersPage.fullRosterTeachers]);
@@ -80,7 +81,7 @@
 		void teachersPage.loadMore();
 	}
 	function applyStatusFilter(value: string) {
-		teachersPage.filters.patch({ status: value });
+		teachersPage.filters.patch({ status: value === 'active' || value === 'inactive' ? value : 'all' });
 		teachersPage.filters.syncNow();
 	}
 	function cycleSort(column: TeacherSortColumn) {
@@ -98,14 +99,16 @@
 		await directoryColumns.exportCsv('teachers-selected.csv', rows, columns, exportValue);
 	}
 	async function exportMatching() {
-		const matching = await loadMatchingCollection({
-			isComplete: () => teachersPage.fullRosterTeachers.length >= teachersPage.totalTeachers
-				|| teachersPage.teachers.length >= teachersPage.totalTeachers,
-			ensureComplete: () => teachersPage.loadFullRoster(),
-			current: () => teachersPage.filterVisible(teachersPage.fullRosterTeachers.length > 0
-				? teachersPage.fullRosterTeachers
-				: teachersPage.teachers),
-		});
+		const matching = directoryQueries
+			? await teachersPage.exportMatches()
+			: await loadMatchingCollection({
+				isComplete: () => teachersPage.fullRosterTeachers.length >= teachersPage.totalTeachers
+					|| teachersPage.teachers.length >= teachersPage.totalTeachers,
+				ensureComplete: () => teachersPage.loadFullRoster(),
+				current: () => teachersPage.filterVisible(teachersPage.fullRosterTeachers.length > 0
+					? teachersPage.fullRosterTeachers
+					: teachersPage.teachers),
+			});
 		await directoryColumns.exportCsv('teachers.csv', matching, columns, exportValue);
 	}
 	function teacherHref(teacher: Teacher, modal: 'edit-profile' | 'delete' | undefined) {
@@ -126,9 +129,11 @@
 		title={$t('people.teachersCount', { n: listTotal })}
 	>
 		{#snippet search()}
-			<ListSearchField onCommit={() => teachersPage.filters.syncNow()}
+			<ListSearchField
 				value={teachersPage.filters.values.q}
 				oninput={event => teachersPage.filters.patch({ q: event.currentTarget.value })}
+				onCommit={() => teachersPage.filters.syncNow()}
+				maxlength={240}
 				placeholder={$t('common.search')}
 			/>
 		{/snippet}

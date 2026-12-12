@@ -12,23 +12,15 @@ import {
 	isOnboardingSummaryHold,
 	mergeServerOnboardingStatus,
 } from '$lib/onboarding/wizard-completion-flag';
+import { navigationStep } from '@edaya/web-auth/performance';
 import { ApiError } from '@maya-invest/edaya-api-client';
-import { authClient } from './client';
+import { authClient, restoreAccount } from './client';
 import {
 	persistSelectedSchoolId,
 	pickStaffMembership,
 	staffMembershipsFromProfiles,
 } from './school-membership';
 import { authSession } from './session.svelte';
-
-export async function getAuthenticatedAuthUser() {
-	const { data: auth } = await authClient.getSession();
-	if (!auth?.session || !auth.user?.id) {
-		return null;
-	}
-
-	return auth.user;
-}
 
 export interface BootstrapSessionResult {
 	session: SessionSnapshot | null;
@@ -48,6 +40,8 @@ export interface BootstrapSessionOptions {
 	/** A direct staff workspace visit also needs the authorized academic catalog. */
 	warmStaffShell?: boolean;
 	preferredStaffSchoolId?: string;
+	/** Only the immediately preceding session check in this navigation. */
+	verifiedAccount?: NonNullable<Awaited<ReturnType<typeof authClient.getSession>>['data']>;
 }
 
 export async function bootstrapSession(
@@ -95,7 +89,7 @@ async function runBootstrapSession(
 		authSession.markLoading();
 	}
 	try {
-		const { data: auth } = await authClient.getSession();
+		const auth = options.verifiedAccount ?? (await restoreAccount()).data;
 		if (generation !== bootstrapGeneration) {
 			return emptyResult;
 		}
@@ -104,6 +98,7 @@ async function runBootstrapSession(
 			return emptyResult;
 		}
 
+		navigationStep('sessionMs');
 		const loginEmail = auth.user.email ?? null;
 		const admittedDraft = loadDraft(auth.user.id);
 		if (!options.preferredStaffSchoolId && admittedDraft?.creationInvitationId && !admittedDraft.registeredSchoolId) {
@@ -171,6 +166,7 @@ async function runBootstrapSession(
 			return emptyResult;
 		}
 
+		navigationStep('authorizationMs');
 		let staffProfile = null;
 		let guardianSettings = null;
 		let subjectId: string | null = null;

@@ -39,6 +39,12 @@ export class ListFiltersState<T extends Record<string, string>> {
 		});
 	}
 
+	restore(next: T) {
+		clearTimeout(this.timer);
+		this.timer = undefined;
+		this.hydrate(next);
+	}
+
 	hydrate(next: T) {
 		if (this.ready && filtersEqual(this.values, next)) {
 			return;

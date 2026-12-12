@@ -109,14 +109,12 @@ describe('shell data loading', () => {
 
 	it('scopes shell entity lists by fallbackSchoolId instead of unscoped schools/list', async () => {
 		const { client, requests } = createRecordingSchoolClient([
-			{
+			{ school: {
 				id: SEED_SCHOOL_ID,
 				name: 'Demo School',
 				city: 'Paris',
 				timeZone: 'Europe/Paris',
-			},
-			listEnvelope([]),
-			listEnvelope([]),
+			}, years: [], periods: [] },
 			listEnvelope([{
 				id: 'grade-6',
 				schoolId: SEED_SCHOOL_ID,
@@ -150,13 +148,12 @@ describe('shell data loading', () => {
 		expect(shell.schools[0]?.id).toBe(SEED_SCHOOL_ID);
 		expect(shell.classes).toHaveLength(1);
 		expect(entityListRequests(requests, 'schools')).toHaveLength(0);
-		expect(requests.some(request =>
-			request.method === 'GET' && request.path === `/core/entities/schools/${SEED_SCHOOL_ID}`)).toBe(true);
-		expect(entityListRequests(requests, 'academic-years')[0]?.body).toMatchObject({
-			schoolId: SEED_SCHOOL_ID,
-			$limit: CATALOG_LIST_PAGE_SIZE,
-			$offset: 0,
-		});
+		expect(queryRequests(requests, 'get-academic-context')).toEqual([{
+			method: 'POST',
+			path: '/core/queries/get-academic-context',
+			body: { schoolId: SEED_SCHOOL_ID },
+		}]);
+		expect(entityListRequests(requests, 'academic-years')).toHaveLength(0);
 		expect(entityListRequests(requests, 'class-groups')[0]?.body).toMatchObject({
 			schoolId: SEED_SCHOOL_ID,
 			$limit: CATALOG_LIST_PAGE_SIZE,
@@ -166,13 +163,12 @@ describe('shell data loading', () => {
 
 	it('maps academic year status verbatim from API', async () => {
 		const { client } = createRecordingSchoolClient([
-			{
+			{ school: {
 				id: SEED_SCHOOL_ID,
 				name: 'Demo School',
 				city: 'Paris',
 				timeZone: 'Europe/Paris',
-			},
-			listEnvelope([
+			}, years: [
 				{
 					id: 'year-draft',
 					schoolId: SEED_SCHOOL_ID,
@@ -197,8 +193,7 @@ describe('shell data loading', () => {
 					endDate: '2025-06-30',
 					status: 'archived',
 				},
-			]),
-			listEnvelope([]),
+			], periods: [] },
 			listEnvelope([]),
 			listEnvelope([]),
 			listEnvelope([]),
@@ -230,14 +225,12 @@ describe('shell data loading', () => {
 		}));
 
 		const { client, requests } = createRecordingSchoolClient([
-			{
+			{ school: {
 				id: SEED_SCHOOL_ID,
 				name: 'Demo School',
 				city: 'Paris',
 				timeZone: 'Europe/Paris',
-			},
-			listEnvelope([]),
-			listEnvelope([]),
+			}, years: [], periods: [] },
 			listEnvelope([{
 				id: 'grade-6',
 				schoolId: SEED_SCHOOL_ID,

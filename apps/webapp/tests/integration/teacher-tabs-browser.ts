@@ -183,10 +183,11 @@ try {
   assert.equal(await page.getByTestId('teacher-timetable-session').count(), 0);
   // Old or missing year bounds keep navigation honest without altering saved school data.
   let missingBounds = false;
-  await page.route('**/entities/academic-years/list', async route => {
+  await page.route('**/queries/get-academic-context', async route => {
     const response = await route.fetch();
-    const rows = await response.json() as any[];
-    await route.fulfill({ response, json: rows.map(row => row.id === yearId ? { ...row, startDate: missingBounds ? '' : '2024-09-01T00:00:00.000Z', endDate: '2025-06-30T00:00:00.000Z' } : row) });
+    const context = await response.json();
+    const years = context.years.map((row: typeof year) => row.id === yearId ? { ...row, startDate: missingBounds ? '' : '2024-09-01T00:00:00.000Z', endDate: '2025-06-30T00:00:00.000Z' } : row);
+    await route.fulfill({ response, json: { ...context, years } });
   });
   await page.goto(timetableUrl);
   await page.locator('#teacher-timetable-date').waitFor();
@@ -198,7 +199,7 @@ try {
   await page.reload();
   await page.getByText('Select an academic year with valid dates to view the timetable.', { exact: true }).waitFor();
   assert.equal(requests, previousRequests, 'Missing year dates must not request an unrelated range');
-  await page.unroute('**/entities/academic-years/list');
+  await page.unroute('**/queries/get-academic-context');
   await page.unroute('**/queries/get-teacher-timetable');
   await page.goto(assignmentUrl); await homeroom.waitFor();
   await page.getByRole('heading', { name: 'Homeroom assignments', exact: true }).waitFor();

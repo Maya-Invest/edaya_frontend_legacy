@@ -1,26 +1,50 @@
 import type { PageQueryRequest } from '$lib/queries/page-status';
 import type { TimetablePageSlice } from './timetable-helpers';
 import { academicContext } from '$lib/academic/context.svelte';
-import { loadClassPeopleData } from '$lib/api/people-data';
-import { academicYearPlanningRange, loadClassPlanning } from '$lib/api/planning-data';
+import { timetableQuery } from '$lib/api/performance';
+import { academicYearPlanningRange, comparePlanningEvents, loadClassPlanning, mapHomeworkDuePlanningEvents, mapPlanningEvents } from '$lib/api/planning-data';
 import { safeOptionalFetch } from '$lib/api/safe-entity-access';
-import { loadClassSchedules } from '$lib/api/schedule-data';
-import { loadCalendarEvents } from '$lib/api/school-life-data';
-import { queryClient } from '$lib/queries/client';
+import { loadClassSchedules, mapTimetableSchedules } from '$lib/api/schedule-data';
+import { routeReadClient } from '$lib/api/school-client';
+import { loadCalendarEvents, mapCalendarEvents } from '$lib/api/school-life-data';
+import { loadClassSubjects, mapClassSubjects } from '$lib/api/subjects-data';
 import { resolvePageLoad } from '$lib/queries/page-status';
-import { getClassSubjects } from '$lib/queries/subjects.queries';
 import { emptyTimetableSlice } from './timetable-helpers';
 
-export async function loadTimetableSlice(classId: string): Promise<TimetablePageSlice> {
+export async function loadTimetableSlice(classId: string, signal?: AbortSignal): Promise<TimetablePageSlice> {
 	if (!classId) {
 		return emptyTimetableSlice(classId);
 	}
 
 	const periodId = academicContext.periodId;
 	const schoolId = academicContext.schools[0]?.id ?? '';
-	const client = queryClient();
+	const client = routeReadClient(signal);
 	const yearId = academicContext.yearId;
-	const [planning, schedules, people, subjects, schoolYearEvents] = await Promise.all([
+	const range = academicYearPlanningRange(academicContext.year);
+	if (timetableQuery && yearId) {
+		const data = await safeOptionalFetch(() => client.queries.getClassTimetableWorkspace({
+			classGroupId: classId,
+			academicYearId: yearId,
+			periodId: periodId || undefined,
+			...range,
+		}, { signal }), null);
+		if (data) {
+			const lessonSessionsById = new Map(data.lessonSessionsRaw.map(row => [row.id, row]));
+			const events = [
+				...mapPlanningEvents(classId, { ...data, lessonSessionsById }),
+				...mapHomeworkDuePlanningEvents(classId, { ...data, assessmentResultsRaw: [] }, range),
+			].sort(comparePlanningEvents);
+			return {
+				classId,
+				events,
+				students: [],
+				subjects: mapClassSubjects(classId, data),
+				schedules: mapTimetableSchedules(classId, data.schedulesRaw, data.classSubjectsRaw, data.subjectsRaw),
+				schoolYearEvents: mapCalendarEvents(data.calendarEventsRaw),
+			};
+		}
+	}
+	const [planning, schedules, subjects, schoolYearEvents] = await Promise.all([
 		safeOptionalFetch(
 			() => loadClassPlanning(client, classId, {
 				periodId,
@@ -29,11 +53,7 @@ export async function loadTimetableSlice(classId: string): Promise<TimetablePage
 			[],
 		),
 		safeOptionalFetch(() => loadClassSchedules(client, classId), []),
-		safeOptionalFetch(
-			() => loadClassPeopleData(client, classId, periodId),
-			{ students: [], guardians: [] },
-		),
-		safeOptionalFetch(() => getClassSubjects(classId), []),
+		safeOptionalFetch(() => loadClassSubjects(client, classId), []),
 		yearId
 			? safeOptionalFetch(() => loadCalendarEvents(client, yearId, schoolId), [])
 			: Promise.resolve([]),
@@ -43,7 +63,7 @@ export async function loadTimetableSlice(classId: string): Promise<TimetablePage
 		classId,
 		events: planning,
 		schedules,
-		students: people.students,
+		students: [],
 		subjects,
 		schoolYearEvents,
 	};
@@ -52,7 +72,12 @@ export async function loadTimetableSlice(classId: string): Promise<TimetablePage
 export function queryTimetableListPage(classId: string) {
 	return (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
 		empty: () => emptyTimetableSlice(classId),
-		load: () => loadTimetableSlice(classId),
+		waitForShell: 'academic',
+		load: signal => loadTimetableSlice(classId, signal),
 		hasItems: () => true,
 	}, request);
+}
+
+export function attendanceMembership(classGroupId: string, signal: AbortSignal) {
+	return routeReadClient(signal).queries.getClassRosterMemberIds({ classGroupId });
 }

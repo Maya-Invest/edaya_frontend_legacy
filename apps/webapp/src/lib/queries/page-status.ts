@@ -9,12 +9,12 @@ import { ApiError } from '@maya-invest/edaya-api-client';
 
 export type { PageQueryRequest } from '$lib/queries/page-query-runtime';
 
-async function ensureAppShellReady() {
+async function ensureAppShellReady(academicOnly = false) {
 	if (typeof window === 'undefined') {
 		return;
 	}
-	const { bootstrapAppShell } = await import('$lib/auth/bootstrap-app');
-	await bootstrapAppShell();
+	const { bootstrapAppShell, ensureAcademicReady } = await import('$lib/auth/bootstrap-app');
+	await (academicOnly ? ensureAcademicReady() : bootstrapAppShell());
 }
 
 /** List routes with in-view empty state + header CTA — never use full-page DataState empty. */
@@ -29,13 +29,13 @@ export async function resolvePageLoad<T>(
 		empty: () => T;
 		hasItems: (data: T) => boolean;
 		errorMessage?: string;
-		waitForShell?: boolean;
+		waitForShell?: boolean | 'academic';
 	},
 	request?: PageQueryRequest,
 ): Promise<T & PageLoadMeta> {
 	const signal = resolvePageQuerySignal(request);
 	if (options.waitForShell !== false) {
-		await ensureAppShellReady();
+		await ensureAppShellReady(options.waitForShell === 'academic');
 		signal.throwIfAborted();
 	}
 	await maybeSimulateLoading(url);

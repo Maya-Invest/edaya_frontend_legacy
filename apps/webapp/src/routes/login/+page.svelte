@@ -4,12 +4,13 @@
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/stores';
-	import { getAuthenticatedAuthUser } from '$lib/auth/bootstrap';
+
 	import { completeAuthSignIn } from '$lib/auth/complete-sign-in';
 	import {
 		isGuardianPortalGateUrl,
 		GUARDIAN_PORTAL_GATE_BANNER_TEST_ID,
 	} from '$lib/auth/guardian-portal-gate';
+	import { checkLoginSession, provideLoginMethods } from '$lib/auth/login-discovery';
 	import {
 		isStudentPortalGateUrl,
 		STUDENT_PORTAL_GATE_BANNER_TEST_ID,
@@ -59,9 +60,10 @@
 	const showGuardianPortalGate = $derived(isGuardianPortalGateUrl($page.url));
 	const showStudentPortalGate = $derived(isStudentPortalGateUrl($page.url));
 
+	const methods = provideLoginMethods();
 	onMount(() => {
 		void (async () => {
-			const capability = await loadLoginCapabilities();
+			const capability = await loadLoginCapabilities(methods);
 			showSignup = capability.publicSignup;
 			apiConnected = capability.connected;
 			apiChecking = false;
@@ -86,10 +88,14 @@
 			if (verified || !sessionAutoSignInChecked) {
 				sessionAutoSignInChecked = true;
 				try {
-					if (verified || await getAuthenticatedAuthUser()) {
+					const account = verified ? undefined : await checkLoginSession();
+					if (verified || account) {
 						completingAutoSignIn = true;
 						const signedIn = await completeAuthSignIn(
 							verified ? $t('auth.emailVerifiedSignIn') : $t('auth.welcome'),
+							undefined,
+							undefined,
+							account,
 						);
 						if (signedIn) {
 							return;

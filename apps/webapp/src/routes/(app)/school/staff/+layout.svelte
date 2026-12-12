@@ -5,6 +5,7 @@
 	import DataState from '$lib/components/ui/DataState.svelte';
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
 	import { detailHref } from '$lib/detail-hrefs';
+	import { listRouteCacheKey } from '$lib/detail-route-patterns';
 	import { t } from '$lib/i18n';
 	import { readStaffListFilters } from '$lib/list/list-url-filters';
 	import { detailNavigationSearch } from '$lib/navigation/detail-navigation';
@@ -12,7 +13,6 @@
 	import { currentRouteSurfaceHref, openDetailDrawer } from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import StaffList from './components/StaffList.svelte';
-	import { staffListUsesFullRoster } from './lib/staff-list-filters';
 	import {
 		StaffPageState,
 		setStaffPageState,
@@ -26,33 +26,9 @@
 	releaseRoutePageQueryOnDestroy(() => $page.url);
 
 	const query = staffPage.queryListPage();
-	const urlFilters = $derived(readStaffListFilters($page.url));
-
-	let wasFullRoster = false;
-
-	$effect(() => {
-		staffPage.filters.hydrate(urlFilters);
-	});
-
-	$effect(() => {
-		if (!staffPage.filters.ready) {
-			return;
-		}
-		void staffPage.filters.values.q;
-		void staffPage.filters.values.sort;
-
-		if (!staffListUsesFullRoster(staffPage.filters.values)) {
-			staffPage.clearFullRoster();
-			if (wasFullRoster) {
-				void staffPage.refreshList();
-			}
-			wasFullRoster = false;
-			return;
-		}
-
-		wasFullRoster = true;
-		void staffPage.loadFullRoster();
-	});
+	function directoryKey(url: URL) {
+		return JSON.stringify([listRouteCacheKey(url), readStaffListFilters(url)]);
+	}
 
 	function selectStaff(member: StaffMember) {
 		const path = detailHref.configStaffMember(member.id);
@@ -60,7 +36,7 @@
 	}
 </script>
 
-<PageQuery {query} loadingTitle={$t('config.staff')}>
+<PageQuery {query} cache={false} cacheKey={directoryKey} preserveWhileLoading loadingSurfaceKey={listRouteCacheKey} loadingTitle={$t('config.staff')}>
 	{#snippet children(data)}
 		<DataState
 			preserveShell

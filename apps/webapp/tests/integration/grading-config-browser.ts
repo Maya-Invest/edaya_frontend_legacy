@@ -45,7 +45,7 @@ async function main() {
         if (id === '\0fixture-environment')
           return 'export const browser = true;'
         if (id === '\0fixture-entry')
-          return `import('/src/app.css'); Promise.all([import('svelte'), import('/tests/fixtures/grading-config/Harness.svelte')]).then(([svelte, {default: Harness}]) => { svelte.mount(Harness,{target:document.getElementById('app')}); }).catch(error => console.error('BOOT',error.stack));`
+          return `import('/src/app.css'); await (await import('/src/lib/i18n')).prepareLanguage(location.pathname); Promise.all([import('svelte'), import('/tests/fixtures/grading-config/Harness.svelte')]).then(([svelte, {default: Harness}]) => { svelte.mount(Harness,{target:document.getElementById('app')}); }).catch(error => console.error('BOOT',error.stack));`
       },
       configureServer(vite) {
         vite.middlewares.use('/grading-fixture', (_request, response) => {

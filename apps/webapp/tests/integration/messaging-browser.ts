@@ -48,6 +48,7 @@ try {
     if (url.endsWith('/onboarding/account-status')) body = { wizardCompleted: true, maxReachedStep: 4, schoolStepSubmitted: true, structureStepSubmitted: true };
  if (url.includes('get-app-shell-counts')) body = { activeEnrollmentCountsByClass: {}, studentCount: 0, guardianCount: 0, staffCount: 0, teacherCount: 0 };
  if (url.endsWith('/schools/school')) body = { id: 'school', name: 'Oak School', shortName: 'Oak', timeZone: 'UTC' };
+ if (url.endsWith('/get-academic-context')) body = { school: { id: 'school', name: 'Oak School', shortName: 'Oak', timeZone: 'UTC' }, years: [], periods: [] };
     if (url.includes('list-conversations')) {
  searched.push(input);
  body = { items: input.search === 'no-matching-conversation' ? [] : [summary()], total: input.search === 'no-matching-conversation' ? 0 : 1, unreadCount: 1, offset: 0, limit: 25 };

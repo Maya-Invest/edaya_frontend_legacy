@@ -6,6 +6,7 @@
 	import type { StaffMember } from '$lib/types/school';
 	import type { StaffSortColumn } from '../lib/staff-list-filters';
 	import { page } from '$app/stores';
+	import { directoryQueries } from '$lib/api/performance';
 	import PersonAvatar from '$lib/components/school/shared/PersonAvatar.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import ListEntityTable from '$lib/components/ui/ListEntityTable.svelte';
@@ -24,7 +25,7 @@
 	import DirectoryColumnData from '$lib/smart-components/directory-columns/DirectoryColumnData.svelte';
 	import { formatStaffRoleLabel } from '$lib/staff/staff-profile-roles';
 	import { cn } from '$lib/utils';
-	import { cycleStaffListSort, staffListUsesFullRoster } from '../lib/staff-list-filters';
+	import { cycleStaffListSort } from '../lib/staff-list-filters';
 	import { getStaffPageState, SCHOOL_STAFF_PAGE_SIZE } from '../staff-page.svelte';
 	import StaffCreateModal from './StaffCreateModal.svelte';
 
@@ -40,7 +41,7 @@
 		modals.hydrate();
 	});
 	const createOpen = bindUrlModal(modals, 'create');
-	const usesFullRoster = $derived(staffListUsesFullRoster(staffPage.filters.values));
+	const usesFullRoster = $derived(staffPage.usesFullRoster);
 	const filtered = $derived(staffPage.filterVisible(usesFullRoster
 		? (staffPage.fullRosterStaff.length > 0
 			? staffPage.fullRosterStaff
@@ -50,7 +51,7 @@
 	const listTotal = $derived(usesFullRoster ? filtered.length : staffPage.totalStaff);
 	const listLoading = $derived(usesFullRoster ? staffPage.loadingFullRoster : staffPage.listLoading);
 	const listLoadingMore = $derived(usesFullRoster ? false : staffPage.listLoadingMore);
-	const listHasMore = $derived(usesFullRoster ? windowed.hasMore : staffPage.staff.length < staffPage.totalStaff);
+	const listHasMore = $derived(usesFullRoster ? windowed.hasMore : staffPage.loadedCount < staffPage.totalStaff);
 	const listVisible = $derived(usesFullRoster ? windowed.visible : filtered);
 	const listVisibleCount = $derived(listVisible.length);
 	const selectionPool = $derived([...staffPage.staff, ...staffPage.fullRosterStaff]);
@@ -86,14 +87,16 @@
 		await directoryColumns.exportCsv('staff-selected.csv', rows, columns, exportValue);
 	}
 	async function exportMatching() {
-		const matching = await loadMatchingCollection({
-			isComplete: () => staffPage.fullRosterStaff.length >= staffPage.totalStaff
-				|| staffPage.staff.length >= staffPage.totalStaff,
-			ensureComplete: () => staffPage.loadFullRoster(),
-			current: () => staffPage.filterVisible(staffPage.fullRosterStaff.length > 0
-				? staffPage.fullRosterStaff
-				: staffPage.staff),
-		});
+		const matching = directoryQueries
+			? await staffPage.exportMatches()
+			: await loadMatchingCollection({
+				isComplete: () => staffPage.fullRosterStaff.length >= staffPage.totalStaff
+					|| staffPage.staff.length >= staffPage.totalStaff,
+				ensureComplete: () => staffPage.loadFullRoster(),
+				current: () => staffPage.filterVisible(staffPage.fullRosterStaff.length > 0
+					? staffPage.fullRosterStaff
+					: staffPage.staff),
+			});
 		await directoryColumns.exportCsv('staff.csv', matching, columns, exportValue);
 	}
 </script>
@@ -107,6 +110,8 @@
 			<ListSearchField
 				value={staffPage.filters.values.q}
 				oninput={event => staffPage.filters.patch({ q: event.currentTarget.value })}
+				onCommit={() => staffPage.filters.syncNow()}
+				maxlength={240}
 				placeholder={$t('common.search')}
 			/>
 		{/snippet}

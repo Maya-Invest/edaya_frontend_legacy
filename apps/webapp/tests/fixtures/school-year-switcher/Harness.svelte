@@ -9,7 +9,7 @@
 	import ConfirmModal from '$lib/components/ui/ConfirmModal.svelte';
 	import Input from '$lib/components/ui/input/input.svelte';
 	import Label from '$lib/components/ui/label/label.svelte';
-	import { setLang, t } from '$lib/i18n';
+	import { t } from '$lib/i18n';
 	import { provideDirtyWork } from '$lib/interaction/dirty-work.svelte';
 	import { getPageQueryCache, setPageQueryCache } from '$lib/queries/page-query-cache';
 	import { shellContext } from '$lib/shell/context.svelte';
@@ -17,8 +17,6 @@
 	import { onDestroy } from 'svelte';
 	import { authSession } from './environment.svelte';
 
-	const params = new URL(location.href).searchParams;
-	setLang(params.get('lang') === 'fr' ? 'fr' : 'en');
 	const dirtyWork = provideDirtyWork();
 	const desktop = new MediaQuery('(min-width: 1024px)');
 	let headerHeight = $state<number>();

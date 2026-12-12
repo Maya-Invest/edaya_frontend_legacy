@@ -14,7 +14,7 @@ export function yearSwitcherFixtureConfig(root: string): InlineConfig {
 			},
 			load(id) {
 				if (id === '\0year-environment') return 'export const browser = true; export const dev = true;';
-				if (id === '\0year-entry') return `import '/src/app.css'; import {mount} from 'svelte'; import Harness from '/tests/fixtures/school-year-switcher/Harness.svelte'; mount(Harness,{target:document.getElementById('app')});`;
+				if (id === '\0year-entry') return `import '/src/app.css'; import { prepareLanguage, setLang } from '/src/lib/i18n'; await prepareLanguage(location.pathname); await setLang(new URL(location.href).searchParams.get('lang') === 'fr' ? 'fr' : 'en'); import {mount} from 'svelte'; import Harness from '/tests/fixtures/school-year-switcher/Harness.svelte'; mount(Harness,{target:document.getElementById('app')});`;
 			},
 			configureServer(vite) {
 				vite.middlewares.use((request, response, next) => {

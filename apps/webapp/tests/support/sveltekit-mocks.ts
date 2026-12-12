@@ -165,3 +165,6 @@ stubSvelteModule('$lib/import/preferences/import-preferences.svelte', {
 		setMultiValueSeparator() {},
 	},
 });
+
+// SvelteKit's root load initializes the active dictionary before any route renders.
+await (await import('$lib/i18n')).prepareLanguage('/school/students');

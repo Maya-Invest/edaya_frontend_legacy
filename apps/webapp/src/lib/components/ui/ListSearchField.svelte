@@ -42,7 +42,7 @@
 		}}
 		aria-label={placeholder ?? $t('common.search')}
 		onkeydown={(event) => {
-			if (event.key === 'Enter')
+			if (event.key === 'Enter' && !event.isComposing)
 				onCommit?.();
 		}}
 		placeholder={placeholder ?? $t('common.search')}

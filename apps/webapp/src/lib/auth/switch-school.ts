@@ -33,7 +33,7 @@ export async function switchActiveSchool(schoolId: string, yearId?: string): Pro
 	invalidateAppShellBootstrapCache();
 	invalidatePageQueryCache();
 	configureBrowserSchoolClient({
-		getYearId: () => (academicContext.shellReady ? academicContext.yearId : undefined),
+		getYearId: () => (academicContext.academicReady ? academicContext.yearId : undefined),
 	});
 	const { session } = await bootstrapSession();
 	if (!session)
