@@ -14,6 +14,12 @@ PUBLIC_TEST_OTP_ACCESS=true PUBLIC_APP_ENV=development bun run dev:webapp
 
 The staff UI is available at http://localhost:5173. Normal release builds disable test-OTP access.
 
+### Switch between staging APIs
+
+In staging or development, open **API settings** on the sign-in page or under **Account → Profile**. Choose **Staging** (`https://staging.api.edayaplus.com`) or **Staging (Rust)** (`https://staging.api-rs.edayaplus.com`), then select **Switch API**. Development also offers localhost on port 9999. Select the option marked **default** to clear the override.
+
+The browser saves the preset and reopens sign-in. Reload other open tabs to use the new API. Accounts and school records are separate across environments. Production always uses the configured `PUBLIC_API_URL` and ignores saved choices.
+
 ## Local demo access
 
 Use a disposable local backend with the `demo-ci` fixtures and captured OTP delivery, following the backend's current preparation instructions. Do not reset an existing database just to run a demo. `/login/demo` is available only in development; it prefills the shared passwordless form and never signs in automatically. Send the OTP, reveal/copy the test code explicitly when the backend advertises capture support, then verify it normally. Portal teachers are not included in this picker.

@@ -1,7 +1,8 @@
 import { dev } from '$app/environment';
 import * as publicEnv from '$env/static/public';
+import { apiBaseUrl } from './api-target';
 
-const { PUBLIC_API_URL, PUBLIC_APP_ENV } = publicEnv;
+const { PUBLIC_APP_ENV } = publicEnv;
 
 // Optional public flags must come through SvelteKit's environment module.
 // Vite's import.meta.env only exposes its own configured prefixes.
@@ -12,11 +13,11 @@ export function isDemoLoginEnabled(): boolean {
 }
 
 export function isLocalDevApi(): boolean {
-	if (!dev || !PUBLIC_API_URL) {
+	if (!dev || !apiBaseUrl) {
 		return false;
 	}
 	try {
-		const host = new URL(PUBLIC_API_URL).hostname;
+		const host = new URL(apiBaseUrl).hostname;
 		return host === 'localhost' || host === '127.0.0.1';
 	}
 	catch {

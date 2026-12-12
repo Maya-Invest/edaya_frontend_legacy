@@ -9,6 +9,7 @@
 	import ApiDevBanner from '$lib/components/dev/ApiDevBanner.svelte';
 	import ConfirmModal from '$lib/components/ui/ConfirmModal.svelte';
 	import ToastHost from '$lib/components/ui/ToastHost.svelte';
+	import { apiBaseUrl } from '$lib/env/api-target';
 	import { t } from '$lib/i18n';
 	import { provideDirtyWork } from '$lib/interaction/dirty-work.svelte';
 	import { appGoto, isWizardOnboardingNavigation, shouldBlockStaleOnboardingNavigation } from '$lib/navigation/app-navigation';
@@ -19,7 +20,7 @@
 	const { children } = $props();
 	const dirtyWork = provideDirtyWork();
 	if (browser && env.PUBLIC_APP_ENV === 'production')
-		startNavigation($page.url, env.PUBLIC_API_URL, release, true);
+		startNavigation($page.url, apiBaseUrl, release, true);
 
 	function blockStaleOnboardingIfNeeded(to: URL | null | undefined): boolean {
 		return shouldBlockStaleOnboardingNavigation({
@@ -31,7 +32,7 @@
 
 	beforeNavigate((navigation) => {
 		if (browser && env.PUBLIC_APP_ENV === 'production' && navigation.to)
-			startNavigation(navigation.to.url, env.PUBLIC_API_URL, release);
+			startNavigation(navigation.to.url, apiBaseUrl, release);
 		if (!browser) {
 			return;
 		}

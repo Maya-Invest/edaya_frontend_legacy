@@ -24,6 +24,7 @@ import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readStaffListFilters, writeStaffListFilters } from '$lib/list/list-url-filters';
 import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
+import { isPageQueryAbortError } from '$lib/queries/page-query-runtime';
 import { StaffPermissionFormDataState } from '$lib/school/staff-permission-form-data-state.svelte';
 import { getContext, setContext } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -95,6 +96,8 @@ export class StaffPageState {
 	private listRequestVersion = 0;
 	private controller?: AbortController;
 	private detailController?: AbortController;
+	// The URL can select a member outside the current search or page.
+	private drawerMember = $state<{ scope: number; member: StaffMember }>();
 	private pageIds = $state<string[]>([]);
 	private committed = $state<StaffListFilters>();
 
@@ -189,9 +192,17 @@ export class StaffPageState {
 		return !directoryQueries && staffListUsesFullRoster(this.committed ?? this.filters.values);
 	}
 
-	findStaff(id: string): StaffMember | undefined {
+	private rosterMember(id: string) {
 		return this.staff.find(member => member.id === id)
 			?? this.fullRosterStaff.find(member => member.id === id);
+	}
+
+	findStaff(id: string): StaffMember | undefined {
+		const drawer = this.drawerMember;
+		return this.rosterMember(id)
+			?? (drawer?.scope === academicContext.scopeGeneration && drawer.member.id === id && this.selectedId === id
+				? drawer.member
+				: undefined);
 	}
 
 	filterVisible(members: readonly StaffMember[]): StaffMember[] {
@@ -309,6 +320,8 @@ export class StaffPageState {
 		};
 		apply(this.staff);
 		apply(this.fullRosterStaff);
+		if (this.drawerMember?.member.id === id)
+			Object.assign(this.drawerMember.member, patch);
 	}
 
 	appendStaff(member: StaffMember) {
@@ -319,6 +332,10 @@ export class StaffPageState {
 	}
 
 	removeStaff(id: string) {
+		if (this.selectedId === id)
+			this.detailController?.abort();
+		if (this.drawerMember?.member.id === id)
+			this.drawerMember = undefined;
 		this.pageIds = this.pageIds.filter(key => key !== id);
 		this.staff = this.staff.filter(member => member.id !== id);
 		this.fullRosterStaff = this.fullRosterStaff.filter(member => member.id !== id);
@@ -336,20 +353,22 @@ export class StaffPageState {
 
 	async ensureSelectedStaff(id: string): Promise<boolean> {
 		this.detailController?.abort();
-		if (this.findStaff(id)) {
-			return true;
-		}
 		const scope = academicContext.scopeGeneration;
 		const controller = new AbortController();
 		this.detailController = controller;
-		const member = await fetchStaffMemberById(routeReadClient(controller.signal), id, this.staffScope().schoolId);
-		if (controller.signal.aborted || scope !== academicContext.scopeGeneration || this.selectedId !== id)
-			return false;
-		if (!member) {
-			return false;
+		try {
+			const member = this.rosterMember(id)
+				?? await fetchStaffMemberById(routeReadClient(controller.signal), id, this.staffScope().schoolId);
+			if (controller.signal.aborted || scope !== academicContext.scopeGeneration || this.selectedId !== id)
+				return false;
+			this.drawerMember = member ? { scope, member } : undefined;
+			return Boolean(member);
 		}
-		this.mergeStaff([member]);
-		return true;
+		catch (error) {
+			if (!controller.signal.aborted && this.selectedId === id)
+				this.drawerMember = undefined;
+			throw error;
+		}
 	}
 
 	async loadPermissionData(force = false) {
@@ -512,10 +531,20 @@ export class StaffPageState {
 		if (!this.versions.hasLoaded() || !this.versions.isStale()) {
 			return;
 		}
-		await this.refreshList();
-		this.staffPermissionDataKey = null;
-		if (this.selectedId) {
-			await this.reloadPermissionData();
+		try {
+			await this.refreshList();
+			this.staffPermissionDataKey = null;
+			const id = this.selectedId;
+			if (id) {
+				if (!this.selectedResolving && !await this.ensureDrawerSelection(id))
+					return;
+				await this.reloadPermissionData();
+			}
+		}
+		catch (error) {
+			// A newer navigation can supersede this background refresh.
+			if (!isPageQueryAbortError(error))
+				throw error;
 		}
 	}
 

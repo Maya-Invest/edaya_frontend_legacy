@@ -1,4 +1,4 @@
-import { PUBLIC_API_URL } from '$env/static/public';
+import { apiBaseUrl } from '$lib/env/api-target';
 import { createAccountClient } from '@edaya/web-auth';
 import { hasAuthGatePassed } from './auth-gate';
 import { accessTokens } from './bearer-fetch';
@@ -16,17 +16,17 @@ export async function restoreAccount() {
 	const session = authClient.getSession();
 	if (!warm)
 		return session;
-	const [account, token] = await Promise.all([session, accessTokens.get(PUBLIC_API_URL).catch(() => null)]);
+	const [account, token] = await Promise.all([session, accessTokens.get(apiBaseUrl).catch(() => null)]);
 	if (token) {
 		// Discard mismatched credentials if another tab changed the session during restoration.
 		try {
 			const payload = token.split('.')[1]!.replaceAll('-', '+').replaceAll('_', '/');
 			const claims = JSON.parse(atob(payload)) as { sub?: string; sid?: string };
 			if (!account.data || claims.sub !== account.data.user.id || claims.sid !== account.data.session.id)
-				accessTokens.invalidate(PUBLIC_API_URL, token);
+				accessTokens.invalidate(apiBaseUrl, token);
 		}
 		catch {
-			accessTokens.invalidate(PUBLIC_API_URL, token);
+			accessTokens.invalidate(apiBaseUrl, token);
 		}
 	}
 	return account;

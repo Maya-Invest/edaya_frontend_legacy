@@ -1,12 +1,12 @@
 import type { components } from '$lib/api/schema';
 import type { DatasetReadPort } from './dataset-loader';
-import { PUBLIC_API_URL } from '$env/static/public';
 import { parseApiResponse, resolveApiUrl } from '$lib/api/http';
 import { bearerFetch } from '$lib/auth/bearer-fetch';
+import { apiBaseUrl } from '$lib/env/api-target';
 import { resolveClientRoutePath } from '@maya-invest/edaya-api-client';
 
 async function read<T>(path: string, signal: AbortSignal): Promise<T> {
-	return parseApiResponse<T>(path, await bearerFetch(resolveApiUrl(PUBLIC_API_URL, path), { method: 'GET', headers: { Accept: 'application/json' }, signal }));
+	return parseApiResponse<T>(path, await bearerFetch(resolveApiUrl(apiBaseUrl, path), { method: 'GET', headers: { Accept: 'application/json' }, signal }));
 }
 export const datasetReadPort: DatasetReadPort = {
 	async list(country, signal) {

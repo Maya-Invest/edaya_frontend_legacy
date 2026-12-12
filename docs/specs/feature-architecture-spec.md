@@ -971,6 +971,8 @@ Account authentication is independent of school actors. `/account/security` supp
 
 ### 7.35 Account — Profile, Notifications and Security
 
+**API settings:** Development and staging builds expose the same server picker in the sign-in footer and at the end of Profile. It shows the current server, the selected URL and the build default. Choices include the configured API and both staging APIs. Development also offers localhost on port 9999. Changing the selection requires explicit confirmation. Production hides the picker and always uses its configured API.
+
 **Composition:** one X-ACCOUNT dialog with Profile, Notifications and Security section navigation. Use the compact horizontal tabs and single scrolling body defined by app-shell §1.3 and design-language §6. Embedded sections share the shell’s heading and inset. Opening the account trigger defaults to Profile; URL-selected sections are `modal=account-profile&modalTab=profile|notifications|security`.
 
 **Ordered content:** Profile shows photo, canonical identity, descriptive school role and department. Sign-in contacts belong to Security and notification destinations to Notifications. Administrative fields must stay read-only unless an existing authorized editor owns them; owner-controlled photos/signatures/notification contacts remain owner-controlled. Notifications shows the supported default/alternate delivery destinations for staff, and the existing channel/child preferences for guardians, with saved values and verified-contact prerequisites. Security contains the verified identifiers, linking, authenticator and recovery content defined in §7.30. My inbox is in the Inbox navigation group, not an account-settings section or duplicated shortcut.

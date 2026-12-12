@@ -12,6 +12,8 @@ Under X-PLATFORM-SETTINGS, `/settings` defaults to Platform administration; `tab
 
 ## 1. Ownership and lifecycle
 
+Development and staging may persist a browser-local API preset identifier. The application must resolve it against the available presets before creating the account and school transports. Production ignores saved presets. All API clients, token audiences and authenticated file requests use one origin for the lifetime of the page. Applying a different preset guards dirty work and reloads the sign-in route without carrying forward a pending challenge. Selecting the build default removes the preference.
+
 Opening `/` shows a loading status while the account session resolves. A signed-in account goes directly to its staff, onboarding or portal destination. An anonymous visitor proceeds to sign-in. Switching schools shows the same status while the selected membership’s permissions load and preserves the current route when permitted.
 
 | Owner | Data / responsibility | Lifetime |

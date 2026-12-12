@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { AccountActor } from '$lib/auth/account-actor';
 	import { authSession } from '$lib/auth/session.svelte';
+	import ApiSettings from '$lib/components/dev/ApiSettings.svelte';
 	import PersonAvatar from '$lib/components/school/shared/PersonAvatar.svelte';
 	import ProfilePhotoPicker from '$lib/components/school/shared/ProfilePhotoPicker.svelte';
 	import AccountSettingsSection from '$lib/components/ui/AccountSettingsSection.svelte';
@@ -113,6 +114,7 @@
 									{#if actor.kind === 'staff'}<div><dt class="text-xs text-muted-foreground">{$t('people.department')}</dt><dd class="mt-1 break-words text-sm">{staffProfile?.department || $t('value.notProvided')}</dd></div>{/if}
 								</dl>
 								<p class="border-t border-border pt-4 text-sm text-muted-foreground">{$t('account.settings.profileManaged')}</p>
+								<ApiSettings />
 							{/if}
 						</AccountSettingsSection>
 					{/if}
