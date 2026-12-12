@@ -16,6 +16,8 @@ import {
 	teacherNameForClassSubject,
 } from '$lib/api/teacher-display';
 
+import { workspaceQuery } from './performance';
+
 type SchoolClient = ReturnType<typeof getBrowserSchoolClient>;
 
 type LessonSessionRaw = components['schemas']['LessonSession'];
@@ -72,6 +74,8 @@ export async function fetchClassTeachingLogSources(
 	classGroupId: string,
 	classSubjectId?: string,
 ): Promise<TeachingLogSources> {
+	if (workspaceQuery('logbook'))
+		return client.queries.getClassLogbook({ classGroupId, classSubjectId });
 	const [
 		lessonSessionsRaw,
 		classSubjectsRaw,

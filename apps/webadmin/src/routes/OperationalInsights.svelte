@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PlatformMe } from '$lib/auth/platform-session';
+	import type { createOverviewState } from './state.svelte';
 	import { resolve } from '$app/paths';
 	import { can } from '$lib/auth/platform-session';
 	import RecordCell from '$lib/components/RecordCell.svelte';
@@ -7,10 +8,10 @@
 	import { t } from '$lib/ui.svelte';
 	import { operationalInsights } from './state.svelte';
 
-	const { me, refresh }: { me: PlatformMe; refresh: () => void } = $props();
+	const { me, refresh, current }: { me: PlatformMe; refresh: () => void; current: ReturnType<typeof createOverviewState>['current'] } = $props();
 	const state = operationalInsights();
 	const trend = $derived(state.trend.data);
-	const counts = $derived(state.current.data);
+	const counts = $derived(current.data);
 	const deliveries = $derived(can(me, 'PLATFORM_NOTIFICATION_LOG_READ'));
 	const jobs = $derived(can(me, 'PLATFORM_OPERATIONS_READ'));
 	const support = $derived(can(me, 'PLATFORM_SUPPORT_READ'));
@@ -77,7 +78,7 @@
 				<button
 					class={design.secondary}
 					onclick={() => {
-						state.current.refresh();
+						current.refresh();
 						state.trend.refresh();
 						refresh();
 					}}
@@ -125,8 +126,8 @@
 				design.neutralBadge,
 			)}{/if}
 		</div>
-		{#if state.current.error}<p role="alert" data-theme="edaya-feedback" class={design.error}>
-			{state.current.error}
+		{#if current.error}<p role="alert" data-theme="edaya-feedback" class={design.error}>
+			{current.error}
 		</p>{/if}
 		{#if deliveries}
 			<section data-theme="edaya-surface" class={design.panel}>

@@ -29,3 +29,7 @@ Theme selects EDaya or the built-in daisyUI light and dark themes (Default). Col
 Root `bun run verify` checks both applications, shared packages, builds and tests. `bun run test:integration:webadmin` starts disposable Account/School databases and loopback admin/school Vite servers. It exercises real authentication, admin mutations, permission loss, invitations, onboarding, ownership and MFA recovery. Captured codes, tokens and keys stay in memory and are excluded from screenshots/logs. Artifacts are in `apps/webapp/.webadmin-run`.
 
 The fixture requires the sibling backend checkout and Playwright. No production deployment or external email delivery is part of local qualification.
+
+## Optional workspace reads
+
+Build with `VITE_PLATFORM_OVERVIEW_QUERY=true` to combine analytics and attention for operators who can see both. Delivery trends use their own date range. Build with `VITE_TENANT_LABELS_QUERY=true` to include organization labels for authorized visible school rows. Organization search, selected records outside the page and invitation lists keep separate refreshes. Both switches default to off. Remove either switch and rebuild to restore the previous request sequence.

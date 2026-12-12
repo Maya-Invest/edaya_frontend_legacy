@@ -14,7 +14,7 @@
 		{t('Signed in as', 'Connecté en tant que')}
 		<strong>{state.admission.me.email}</strong>
 	</p>
-	<OperationalInsights me={state.admission.me} refresh={state.refresh} />
+	<OperationalInsights current={state.current} me={state.admission.me} refresh={state.refresh} />
 	{#if state.loading}<p role="status" class={design.notice}>
 		{t('Loading activity…', 'Chargement de l’activité…')}
 	</p>{:else if state.error}<p role="alert" data-theme="edaya-feedback" class={design.error}>{state.error}</p>

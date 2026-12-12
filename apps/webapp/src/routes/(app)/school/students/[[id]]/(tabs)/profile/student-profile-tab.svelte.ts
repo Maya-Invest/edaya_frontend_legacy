@@ -6,6 +6,7 @@ import { academicContext } from '$lib/academic/context.svelte';
 import { recordsForStudent, listAllEntityPages, listAllEntityPagesByIds, uniqueIds } from '$lib/api/entity-list-filters';
 import { updateStudentStatusMutation, upsertStudentHealthProfileMutation } from '$lib/api/mutations/student-ops.mutations';
 import { mapGuardians } from '$lib/api/people-data';
+import { workspaceQuery } from '$lib/api/performance';
 import { stableRequestId, studentPhotoCommandStorageKey } from '$lib/api/profile-photo-request';
 import { displayProfilePhotoUrl, uploadProfilePhoto } from '$lib/api/profile-photo-upload';
 import { safeOptionalEntityList } from '$lib/api/safe-entity-access';
@@ -45,7 +46,7 @@ export interface StudentProfileTabSlice {
     health?: HealthRecord;
     pedagogicalNotes: PedagogicalNote[];
     guardians: Guardian[];
-    staff: StaffMember[];
+    staff: Pick<StaffMember, 'id' | 'name'>[];
 }
 export type StudentProfileTabSeed = Partial<Omit<StudentProfileTabSlice, 'studentId'>>;
 function emptySlice(studentId: string): StudentProfileTabSlice {
@@ -188,12 +189,21 @@ return {};
                         const rows = await client.entities.studentHealthProfiles.list(recordsForStudent(studentId));
                         data = { health: mapHealthProfiles(rows)[studentId] };
                     }
+                    else if (section === 'notes' && workspaceQuery('notes')) {
+                        const includeAuthors = Boolean(hasPermission('STAFF_READ') && schoolId() && academicContext.yearId);
+                        const { notes, authors } = await client.queries.getStudentNotesWithAuthors({ studentId, includeAuthors }, { signal });
+                        data = { pedagogicalNotes: mapPedagogicalNotes(notes), staff: authors };
+                    }
                     else if (section === 'notes') {
                         const [notes, staff] = await Promise.all([
                             client.entities.studentNotes.list(recordsForStudent(studentId)),
                             hasPermission('STAFF_READ') && schoolId() && academicContext.yearId ? safeOptionalEntityList(() => fetchStaffMembers(client, { schoolId: schoolId(), academicYearId: academicContext.yearId })) : Promise.resolve([]),
                         ]);
                         data = { pedagogicalNotes: mapPedagogicalNotes(notes), staff };
+                    }
+                    else if (section === 'guardians' && workspaceQuery('contacts')) {
+                        const { guardians, links } = await client.queries.getStudentContacts({ studentId }, { signal });
+                        data = { guardians: mapGuardians(guardians, links) };
                     }
                     else if (section === 'guardians') {
                         const links = await listAllEntityPages(query => client.entities.guardianLinks.list(query), { baseQuery: recordsForStudent(studentId) });

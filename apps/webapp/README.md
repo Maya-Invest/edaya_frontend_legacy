@@ -58,3 +58,21 @@ Each repetition opens a fresh context, then revisits the route with the browser 
 - The same report accepts newline-delimited `performance.navigation` and `performance.api` event objects from Worker logs. Compare equivalent traffic windows by release, region, device and route. Keep samples free of URLs, identities and search text.
 
 Release the additive API and refresh the generated client before enabling these reads. Build with `VITE_CONTEXT_QUERY=false`, `VITE_DIRECTORY_QUERIES=false` or `VITE_TIMETABLE_QUERY=false` to revert that path independently. Do not retry authorization errors against the older endpoints.
+
+### Workspace read qualification
+
+Deploy the API first. Set `VITE_WORKSPACE_QUERIES` to a comma-separated allowlist at build time. The default is empty. Remove an entry and rebuild to roll it back. Names are `shell`, `student`, `guardian`, `staff`, `attendance`, `roster`, `sheet`, `subjects`, `logbook`, `contacts`, `notes`, `placements`, `sanctions` and `labels`. Never automatically switch paths on an authorization error. Shell catalogs remain secondary to academic readiness. The notes, contact, health and portrait sections retain separate permissions and refresh boundaries.
+
+For a paired comparison, use two production builds with the same API origin as above and separate output directories. Start from the frontend root. The candidate below exercises all paths checked by the comparison runner.
+
+```sh
+export PUBLIC_API_URL=http://127.0.0.1:19872 PUBLIC_APP_ENV=production PUBLIC_TEST_OTP_ACCESS=false
+export EDAYA_PERF_BASELINE="$(mktemp -d)" EDAYA_PERF_BUILD="$(mktemp -d)"
+(cd apps/webapp && VITE_WORKSPACE_QUERIES='' bun run build && cp -R build/. "$EDAYA_PERF_BASELINE/")
+(cd apps/webapp && VITE_WORKSPACE_QUERIES=shell,student,guardian,staff,attendance,contacts,notes bun run build && cp -R build/. "$EDAYA_PERF_BUILD/")
+export EDAYA_PERF_RUNNER="$PWD/apps/webapp/scripts/workspace-comparison.ts"
+export EDAYA_PERF_OUT="$PWD/apps/webapp/.cache/workspace-comparison.json"
+(cd ../edaya_backend/tooling/integration-tests && EDAYA_PERF_WORKSPACES=1 EDAYA_PERF_RUNS=10 bun test src/browser/performance.integration.test.ts)
+```
+
+The comparison alternates the baseline and candidate against one seeded school with a 100 ms API delay. Each sample uses a new browser context, followed by a reload. The first marker on the students route is the populated sidebar count. Other markers cover the student profile, off-page Staff and Guardian deep links and a daily attendance row. The report includes p50, p75, p95, request totals and encoded API response sizes. Use `EDAYA_PERF_TIMING_GATE=1` only in a controlled environment. Both cold and warm conditions need fewer business requests, a non-increasing median and p95 at or below 110% of baseline. Browser CI runs deterministic query and transfer budgets with `EDAYA_PERF_WORKSPACES=append`. A combined build measures a complete navigation. Isolate individual switches for attribution before rollout.

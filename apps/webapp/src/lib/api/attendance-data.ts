@@ -10,11 +10,12 @@ import {
 	listAllEntityPagesByIds,
 	listAllEntityPagesForIdFilters,
 } from '$lib/api/entity-list-filters';
-import { mapStudents, fetchClassPeopleSources } from '$lib/api/people-data';
+import { fetchClassPeopleSources, mapStudents } from '$lib/api/people-data';
 import { buildOccurrenceAttendanceDetail } from '$lib/api/session-detail-data';
 import { t } from '$lib/i18n';
 import { ApiError } from '@maya-invest/edaya-api-client';
 import { get } from 'svelte/store';
+import { workspaceQuery } from './performance';
 
 type SchoolClient = ReturnType<typeof getBrowserSchoolClient>;
 type AttendanceSheetRaw = components['schemas']['AttendanceSheet'];
@@ -111,6 +112,19 @@ export async function loadClassAttendancePageData(
 	client: SchoolClient,
 	classGroupId: string,
 ): Promise<{ attendanceDays: AttendanceDay[] }> {
+	if (workspaceQuery('attendance')) {
+		const { days, studentCount } = await client.queries.getClassAttendanceOverview({ classGroupId });
+		const label = get(t)('attendanceDay.dailyRollCall');
+		return {
+			attendanceDays: days.map(day => ({
+				...day,
+				classId: classGroupId,
+				label,
+				date: formatDate(day.date),
+				totalStudents: studentCount,
+			})).sort((a, b) => b.date.localeCompare(a.date)),
+		};
+	}
 	const { sheetsRaw, recordsRaw, studentCount } = await fetchClassAttendanceDaysSources(
 		client,
 		classGroupId,
@@ -124,6 +138,22 @@ export async function loadAttendanceDayDetail(
 	client: SchoolClient,
 	sheetId: string,
 ): Promise<SessionDetail | null> {
+	if (workspaceQuery('sheet')) {
+		const detail = await client.queries.getAttendanceSheetDetail({ sheetId });
+		return buildOccurrenceAttendanceDetail({
+			occurrenceId: sheetId,
+			classGroupId: detail.classGroupId,
+			classSubjectId: '',
+			startsAt: detail.date,
+			students: detail.students.map(student => ({
+				id: student.id,
+				name: `${student.firstName} ${student.lastName}`,
+				initials: `${student.firstName[0] ?? ''}${student.lastName[0] ?? ''}`,
+			})),
+			attendanceRaw: detail.marks,
+			displayLabel: get(t)('attendanceDay.dailyRollCall'),
+		});
+	}
 	let sheet: AttendanceSheetRaw;
 	try {
 		sheet = await client.entities.attendanceSheets.get(sheetId);
@@ -155,6 +185,8 @@ export async function loadAttendanceDayDetail(
 
 /** Attendance needs the complete active roster, without guardian read permissions. */
 export async function loadAttendanceRoster(client: SchoolClient, classGroupId: string): Promise<SessionAttendanceRow[]> {
+	if (workspaceQuery('roster'))
+		return mapRoster((await client.queries.getAttendanceRoster({ classGroupId })).students);
 	const enrollments = await listAllEntityPages(
 		query => client.entities.enrollments.list(query),
 		{ baseQuery: activeEnrollmentsForClass(classGroupId) },
@@ -164,6 +196,10 @@ export async function loadAttendanceRoster(client: SchoolClient, classGroupId: s
 	if (ids.some(id => !students.some(student => student.id === id))) {
 		throw new Error('Incomplete attendance roster');
 	}
+	return mapRoster(students);
+}
+
+function mapRoster(students: { id: string; firstName: string; lastName: string }[]): SessionAttendanceRow[] {
 	return students.map(student => ({
 		studentId: student.id,
 		studentName: `${student.firstName} ${student.lastName}`.trim(),

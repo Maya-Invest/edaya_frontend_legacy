@@ -35,6 +35,7 @@ export abstract class StudentDirectoryState {
 	private readonly versions = new RouteVersionSnapshot(STUDENTS_VERSION_FAMILIES);
 
 	private detailReadVersion = 0;
+	private detailController?: AbortController;
 
 	constructor(protected readonly getUrl: () => URL, private readonly pageSize: number) {}
 
@@ -77,9 +78,11 @@ export abstract class StudentDirectoryState {
 	async ensureSelectedStudent(id: string, force = false): Promise<boolean> {
 		const scope = this.scopeKey();
 		const version = ++this.detailReadVersion;
+		this.detailController?.abort();
 		if (!force && this.detailScope === scope && this.detailStudent?.id === id)
 			return true;
-		const student = await fetchStudentById(getBrowserSchoolClient(), id, this.detailClassScope());
+		this.detailController = new AbortController();
+		const student = await fetchStudentById(getBrowserSchoolClient(), id, this.detailClassScope(), this.detailController.signal);
 		if (version !== this.detailReadVersion || scope !== this.scopeKey())
 			return false;
 		this.detailScope = scope;
@@ -112,6 +115,7 @@ export abstract class StudentDirectoryState {
 		this.listRequestVersion++;
 		this.photoReadVersion++;
 		this.detailReadVersion++;
+		this.detailController?.abort();
 		this.controller.abort();
 	}
 

@@ -104,7 +104,7 @@ return false;
 					const assessmentId = evaluationDetailIdFromUrl(url);
 					if (!assessmentId)
 throw new Error(get(t)('form.targetUnavailable'));
-					const review = await getBrowserSchoolClient().queries.getAssessmentMarksReview({ assessmentId });
+					const review = await getBrowserSchoolClient().queries.getAssessmentMarksReview({ assessmentId }, { signal });
 					signal.throwIfAborted();
 					if (epoch !== this.epoch || scope !== this.scope)
 throw new DOMException('Stale grading read', 'AbortError');

@@ -13,7 +13,7 @@ import { buildClassHierarchy } from '$lib/academic/hierarchy';
 import { listAllEntityPages, schoolScopedEntityList, schoolWideEntityList } from '$lib/api/entity-list-filters';
 import { mapSchoolFromApi } from '$lib/api/school-data';
 import { ApiError } from '@maya-invest/edaya-api-client';
-import { contextQuery } from './performance';
+import { contextQuery, workspaceQuery } from './performance';
 
 type SchoolClient = ReturnType<typeof getBrowserSchoolClient>;
 
@@ -215,10 +215,14 @@ async function fetchSupplementalShellForSchool(
 	section: ReadSection = (_, read) => read(),
 ): Promise<AppShellData | null> {
 	const { schools, academicYears, academicPeriods } = catalog ?? await fetchAcademicContext(client, schoolId);
-	const grades = section('grades', () => safeEntityList(() => schoolCatalogPages(query => client.entities.gradeLevels.list(query), schoolId)));
-	const definitions = section('definitions', () => safeEntityList(() => schoolCatalogPages(query => client.entities.periodDefinitions.list(query), schoolId)));
-	const groups = section('classes', () => safeEntityList(() => schoolCatalogPages(query => client.entities.classGroups.list(query), schoolId)));
-	const counts = groups.then(rows => section('counts', () => safeAppShellCounts(client, schoolId, rows.map(row => row.id))));
+	// Lazily share only within this load. A retry gets a fresh request.
+	let pending: ReturnType<typeof client.queries.getStaffShellSupplement> | undefined;
+	const supplement = () => pending ??= client.queries.getStaffShellSupplement({ schoolId });
+	const combined = workspaceQuery('shell');
+	const grades = section('grades', () => combined ? supplement().then(data => data.grades) : safeEntityList(() => schoolCatalogPages(query => client.entities.gradeLevels.list(query), schoolId)));
+	const definitions = section('definitions', () => combined ? supplement().then(data => data.definitions) : safeEntityList(() => schoolCatalogPages(query => client.entities.periodDefinitions.list(query), schoolId)));
+	const groups = section('classes', () => combined ? supplement().then(data => data.classes) : safeEntityList(() => schoolCatalogPages(query => client.entities.classGroups.list(query), schoolId)));
+	const counts = groups.then(rows => section('counts', () => combined ? supplement().then(data => data.counts) : safeAppShellCounts(client, schoolId, rows.map(row => row.id))));
 	const [gradeLevelsRaw, periodDefsRaw, classGroupsRaw, totals] = await Promise.all([grades, definitions, groups, counts]);
 	const periodDefinitions: PeriodDefinition[] = (periodDefsRaw ?? []).map(def => ({
 		id: def.id,

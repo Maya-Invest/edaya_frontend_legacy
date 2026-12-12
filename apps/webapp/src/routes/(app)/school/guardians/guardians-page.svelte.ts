@@ -47,6 +47,7 @@ export class GuardiansPageState {
 
 	private listRequestVersion = 0;
 	private controller?: AbortController;
+	private detailController?: AbortController;
 	private pageIds = $state<string[]>([]);
 	private committed = $state<GuardianListFilters>();
 
@@ -215,10 +216,16 @@ export class GuardiansPageState {
 	}
 
 	async ensureSelectedGuardian(id: string): Promise<boolean> {
+		this.detailController?.abort();
 		if (this.findGuardian(id)) {
 			return true;
 		}
-		const guardian = await fetchGuardianById(getBrowserSchoolClient(), id);
+		const scope = academicContext.scopeGeneration;
+		const controller = new AbortController();
+		this.detailController = controller;
+		const guardian = await fetchGuardianById(routeReadClient(controller.signal), id);
+		if (controller.signal.aborted || scope !== academicContext.scopeGeneration || this.selectedId !== id)
+			return false;
 		if (!guardian) {
 			return false;
 		}

@@ -8,7 +8,18 @@ const port = Number(process.env.EDAYA_PERF_PORT ?? 19871)
 const base = 'http://127.0.0.1:' + port
 const api = 'http://127.0.0.1:' + (port + 1)
 const root = resolve(process.env.EDAYA_PERF_BUILD ?? resolve(import.meta.dir, '../build'))
-const routes = ['/dashboard', '/', '/school/guardians', '/school/students', '/school/staff', '/school/teachers', '/classes/ci-6a/timetable']
+const workflows: Record<string, { marker: string, text?: string }> = {
+  '/school/students': { marker: 'a[href="/school/students"] span.tabular-nums', text: '[1-9]' },
+  '/school/students/ci-s1': { marker: '[data-testid=student-profile]' },
+  '/school/staff/ci-st3?q=nonexistent': { marker: '.ui-drawer', text: 'Assi' },
+  '/school/guardians/ci-g1?q=nonexistent': { marker: '.ui-drawer', text: 'Mariam' },
+  '/classes/ci-6b/attendance': { marker: 'button[data-attendance-id]' },
+}
+const workspaces = !!process.env.EDAYA_PERF_WORKSPACES
+const standardRoutes = ['/dashboard', '/', '/school/guardians', '/school/students', '/school/staff', '/school/teachers', '/classes/ci-6a/timetable']
+const append = process.env.EDAYA_PERF_WORKSPACES === 'append'
+const routes = append ? [...standardRoutes, ...Object.keys(workflows).filter(route => !standardRoutes.includes(route))]
+  : workspaces ? Object.keys(workflows) : standardRoutes
 const samples = Number(process.env.EDAYA_PERF_RUNS ?? 10)
 if (!Number.isInteger(samples) || samples < 1)
   throw new Error('EDAYA_PERF_RUNS must be a positive integer')
@@ -68,7 +79,8 @@ try {
         continue
       if (profile === 'bandwidth' && route !== '/dashboard')
         continue
-      const marker = route.startsWith('/school/') ? 'tr[data-entity-id]' : route.includes('timetable') ? '#planning-week-picker' : '#school-health-title'
+      const workflow = workspaces && !(append && standardRoutes.includes(route)) ? workflows[route] : undefined
+      const marker = workflow ? workflow.marker : route.startsWith('/school/') ? 'tr[data-entity-id]' : route.includes('timetable') ? '#planning-week-picker' : '#school-health-title'
       for (let i = 0; i < samples; i++) {
         await fetch(`${api}/__perf`, { method: 'POST', body: profile === 'delay' ? '100' : '0' })
         const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, locale: 'fr-FR' })
@@ -83,19 +95,34 @@ try {
         await session.send('Network.enable')
         if (profile === 'bandwidth')
           nextChunk = 0
+        const failed = new Set<string>()
+        page.on('response', (response) => {
+          if (response.status() >= 400 && response.url().startsWith(api + '/core/queries/'))
+            failed.add(new URL(response.url()).pathname)
+        })
         const calls: string[] = []
         let options = 0
-        session.on('Network.requestWillBeSent', ({ request }) => {
+        let responseBytes = 0
+        const apiRequests = new Set<string>()
+        session.on('Network.loadingFinished', ({ requestId, encodedDataLength }) => {
+          if (apiRequests.delete(requestId))
+            responseBytes += encodedDataLength
+        })
+        session.on('Network.requestWillBeSent', ({ request, requestId }) => {
           if (request.url.startsWith(`${api}/`)) {
             if (request.method === 'OPTIONS')
               options++
-            else calls.push(new URL(request.url).pathname)
+            else {
+              apiRequests.add(requestId)
+              calls.push(new URL(request.url).pathname)
+            }
           }
         })
         for (const state of ['cold', 'warm']) {
-          calls.length = options = 0
+          calls.length = options = responseBytes = 0
+          apiRequests.clear()
           if (state === 'cold') {
-            await page.addInitScript(({ selector }) => {
+            await page.addInitScript(({ selector, expected }) => {
               performance.setResourceTimingBufferSize(2000)
               const stability = new PerformanceObserver((list) => {
                 for (const entry of list.getEntries() as (PerformanceEntry & { hadRecentInput: boolean, value: number })[]) {
@@ -106,14 +133,14 @@ try {
               stability.observe({ type: 'layout-shift', buffered: true })
               const observer = new MutationObserver(() => {
                 const element = document.querySelector(selector)
-                if (!element)
+                if (!element || (expected && !new RegExp(expected).test(element.textContent ?? '')))
                   return
                 const key = element.getAttribute('data-entity-id') ?? selector
                 if (performance.getEntriesByName(key).length === 0)
                   performance.mark(key)
               })
-              observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-entity-id'] })
-            }, { selector: marker })
+              observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-entity-id'] })
+            }, { selector: marker, expected: workflow?.text })
           }
           await page.goto(base + route, { waitUntil: 'commit', timeout: 60000 })
           await page.locator(marker).first().waitFor({ timeout: 30000 }).catch(async (error) => {
@@ -121,6 +148,8 @@ try {
             throw error
           })
           await page.waitForLoadState('networkidle', { timeout: 60000 })
+          if (workflow?.text)
+            await page.locator(marker).filter({ hasText: new RegExp(workflow.text) }).first().waitFor({ timeout: 5000 })
           await page.evaluate(() => document.fonts.ready.then(() => undefined))
           const metrics = await page.evaluate((selector) => {
             const element = document.querySelector(selector)!
@@ -149,8 +178,11 @@ try {
               fonts: bytes('.woff2'),
             }
           }, marker)
-          const row = { profile, route, state, ...metrics, calls: calls.length, options, search: 0 }
-          if (state === 'warm' && route.startsWith('/school/')) {
+          if (workspaces && failed.size)
+            throw new Error('Query failure in ' + route + ' ' + [...failed].join(', '))
+          const business = calls.filter(path => path.startsWith('/core/') && !/^\/core\/(authorization|onboarding|files|inbox)\//.test(path) && !path.startsWith('/core/entities/staff-members/ci-'))
+          const row = { profile, route, state, ...metrics, calls: calls.length, business: business.length, responseBytes, options, search: 0 }
+          if (!workflow && state === 'warm' && route.startsWith('/school/')) {
             const before = calls.length
             const input = page.locator('input[placeholder*="echerch" i]:visible, input[type=search]:visible, main input[type=text]:visible').last()
             await input.pressSequentially('kon', { delay: 95, timeout: 4000 })
@@ -165,6 +197,23 @@ try {
                 throw new Error(name + ' budget failed ' + JSON.stringify(row))
             }
             check(calls.filter(path => path === '/auth/edaya/session').length === 1, 'session')
+            if (workspaces) {
+              const expectQuery = (key: string) => check(calls.filter(path => path === '/core/queries/get-' + key).length === 1, key)
+              expectQuery('staff-shell-supplement')
+              check(!calls.includes('/core/queries/get-app-shell-counts'), 'duplicate shell counts')
+              if (route === '/school/students/ci-s1') {
+                expectQuery('student-profile')
+                expectQuery('student-notes-with-authors')
+                expectQuery('student-contacts')
+                check(!calls.includes('/core/entities/staff-members/list'), 'full staff directory in notes')
+              }
+              if (route.includes('/staff/'))
+                expectQuery('staff-profile')
+              if (route.includes('/guardians/'))
+                expectQuery('guardian-profile')
+              if (route.endsWith('/attendance'))
+                expectQuery('class-attendance-overview')
+            }
             if (route === '/dashboard' && state === 'cold') {
               // FontFaceSet.load also fetches the fallback face and changes warm-cache measurements.
               const accented = await page.evaluate(() => {
@@ -177,7 +226,7 @@ try {
             }
             if (route.includes('timetable'))
               check(row.calls <= 20, 'timetable')
-            if (route.startsWith('/school/')) {
+            if (!workflow && route.startsWith('/school/')) {
               const expected = '/core/directory/' + route.split('/').at(-1)
               check(calls.filter(path => path === expected).length === (state === 'warm' ? 2 : 1), 'directory')
               if (state === 'warm' && route !== '/school/students')

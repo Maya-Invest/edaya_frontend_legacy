@@ -94,6 +94,7 @@ export class StaffPageState {
 
 	private listRequestVersion = 0;
 	private controller?: AbortController;
+	private detailController?: AbortController;
 	private pageIds = $state<string[]>([]);
 	private committed = $state<StaffListFilters>();
 
@@ -334,10 +335,16 @@ export class StaffPageState {
 	}
 
 	async ensureSelectedStaff(id: string): Promise<boolean> {
+		this.detailController?.abort();
 		if (this.findStaff(id)) {
 			return true;
 		}
-		const member = await fetchStaffMemberById(getBrowserSchoolClient(), id, this.staffScope().schoolId);
+		const scope = academicContext.scopeGeneration;
+		const controller = new AbortController();
+		this.detailController = controller;
+		const member = await fetchStaffMemberById(routeReadClient(controller.signal), id, this.staffScope().schoolId);
+		if (controller.signal.aborted || scope !== academicContext.scopeGeneration || this.selectedId !== id)
+			return false;
 		if (!member) {
 			return false;
 		}

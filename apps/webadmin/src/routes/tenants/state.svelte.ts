@@ -3,7 +3,7 @@ import { page } from '$app/state';
 import { adminSession, errorMessage, platform } from '$lib/api/client';
 import { can } from '$lib/auth/platform-session';
 import { createAdministrationList, createAdministrationMutation } from '$lib/state/administration.svelte';
-import { SvelteSet } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { fromStore } from 'svelte/store';
 
 type School = components['schemas']['ListSchoolsResponse']['items'][number];
@@ -17,11 +17,17 @@ export function createSchoolsState() {
 			|| (!can(admission.current.me, 'PLATFORM_SCHOOL_READ') && !can(admission.current.me, 'PLATFORM_ORGANIZATION_READ')))
 		? 'invitations'
 		: 'schools');
-	const schools = createAdministrationList('PLATFORM_SCHOOL_READ', input => platform.platformUsers.listSchools({
-		...input,
-		...(organization !== null ? { organizationId: organization || null } : {}),
-		...(access === 'active' || access === 'suspended' ? { active: access === 'active' } : {}),
-	}), () => tab === 'schools');
+	type Row = School & { organization?: components['schemas']['ListOrganizationsResponse']['items'][number] | null };
+	const schools = createAdministrationList<Row>('PLATFORM_SCHOOL_READ', (input) => {
+		const filter = {
+			...input,
+			...(organization !== null ? { organizationId: organization || null } : {}),
+			...(access === 'active' || access === 'suspended' ? { active: access === 'active' } : {}),
+		};
+		if (import.meta.env.VITE_TENANT_LABELS_QUERY === 'true' && can(admission.current.me, 'PLATFORM_ORGANIZATION_READ'))
+			return platform.platformUsers.listSchoolsWithOrganizations(filter);
+		return platform.platformUsers.listSchools(filter);
+	}, () => tab === 'schools');
 	const invitations = createAdministrationList('PLATFORM_INVITATION_READ', input => platform.platformUsers.listCreationInvitations(input), () => tab === 'invitations');
 	const mutation = createAdministrationMutation(() => {
 		schools.refresh();
@@ -44,8 +50,11 @@ export function createSchoolsState() {
 	let offset = $state(0);
 	let next = $state(false);
 	const pageSize = 25;
-	const listed = $derived([...organizations, ...labels.filter(label => !organizations.some(row => row.id === label.id))]);
 	const allowed = $derived(tab === 'schools' && can(admission.current.me, 'PLATFORM_ORGANIZATION_READ'));
+	const pageLabels = $derived(schools.rows.flatMap(row => row.organization ? [row.organization] : []));
+	const listed = $derived(allowed
+		? Array.from(new SvelteMap([...pageLabels, ...labels, ...organizations].map(row => [row.id, row])).values())
+		: []);
 	$effect(() => {
 		const value = query.trim();
 		const commit = () => {
@@ -93,7 +102,7 @@ current = false;
 		labelError = '';
 		if (allowed && !organizationsLoading) {
 			const references = [...schools.rows.map(row => row.policy.organizationId), organization, editing === 'school' && draft.organizationId];
-			const ids = Array.from(new SvelteSet(references.filter((id): id is string => !!id && !organizations.some(row => row.id === id))));
+			const ids = Array.from(new SvelteSet(references.filter((id): id is string => !!id && !organizations.some(row => row.id === id) && !pageLabels.some(row => row.id === id))));
 			if (ids.length) {
 				void platform.platformUsers.listOrganizations({ ids, limit: ids.length, offset: 0 }).then(({ items }) => {
 					if (current)
