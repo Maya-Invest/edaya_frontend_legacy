@@ -7,6 +7,9 @@ const out = process.env.EDAYA_PERF_OUT
 if (!baseline || !candidate || !out?.endsWith('.json'))
   throw new Error('Supply baseline and candidate production builds and a JSON output path')
 const runner = resolve(import.meta.dir, 'performance.ts')
+const sqlPair = process.env.EDAYA_PERF_SQL_PAIR === '1'
+if (sqlPair && baseline !== candidate)
+  throw new Error('SQL comparisons must use the same production build')
 const workflows = (process.env.EDAYA_PERF_ROUTES ?? '/school/students,/school/students/ci-s1,/school/staff/ci-st3?q=nonexistent,/school/guardians/ci-g1?q=nonexistent,/classes/ci-6b/attendance').split(',')
 const rows: { route: string, state: string, variant: string, ms: number, business: number, responseBytes: number }[] = []
 const runs = Number(process.env.EDAYA_PERF_RUNS ?? 10)
@@ -18,6 +21,12 @@ for (const route of workflows) {
     let failed = false
     const variants = ['baseline', 'candidate']
     for (const variant of i % 2 ? variants.reverse() : variants) {
+      if (sqlPair) {
+        const port = Number(process.env.EDAYA_PERF_PORT ?? 19871)
+        const selected = await fetch(`http://127.0.0.1:${port + 1}/__variant`, { method: 'POST', body: variant })
+        if (!selected.ok)
+          throw new Error('Could not select SQL implementation')
+      }
       const filename = out + '.sample'
       const child = Bun.spawn(['bun', runner], {
         stdout: 'inherit', stderr: 'inherit',
@@ -50,7 +59,7 @@ function summarize(route: string, state: string, variant: string) {
 const report = workflows.flatMap(route => ['cold', 'warm'].map((state) => {
   const before = summarize(route, state, 'baseline')
   const after = summarize(route, state, 'candidate')
-  const passed = runs >= 10 && before.n === runs && after.n === runs && after.max < before.min && after.median <= before.median && after.p95 <= 1.1 * before.p95
+  const passed = runs >= 10 && before.n === runs && after.n === runs && (sqlPair ? after.max <= before.max : after.max < before.min) && after.median <= before.median && after.p95 <= 1.1 * before.p95
   return { route, state, before, after, passed }
 }))
 await Bun.write(out.replace(/\.json$/, '-report.json'), JSON.stringify(report, null, 2))

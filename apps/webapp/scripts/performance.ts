@@ -20,6 +20,7 @@ const standardRoutes = ['/dashboard', '/', '/school/guardians', '/school/student
 const append = process.env.EDAYA_PERF_WORKSPACES === 'append'
 const routes = append ? [...standardRoutes, ...Object.keys(workflows).filter(route => !standardRoutes.includes(route))]
   : workspaces ? Object.keys(workflows) : standardRoutes
+const alternate = process.env.EDAYA_PERF_ALTERNATE_SQL === '1'
 const samples = Number(process.env.EDAYA_PERF_RUNS ?? 10)
 if (!Number.isInteger(samples) || samples < 1)
   throw new Error('EDAYA_PERF_RUNS must be a positive integer')
@@ -81,7 +82,13 @@ try {
         continue
       const workflow = workspaces && !(append && standardRoutes.includes(route)) ? workflows[route] : undefined
       const marker = workflow ? workflow.marker : route.startsWith('/school/') ? 'tr[data-entity-id]' : route.includes('timetable') ? '#planning-week-picker' : '#school-health-title'
-      for (let i = 0; i < samples; i++) {
+      for (let i = 0; i < samples * (alternate ? 2 : 1); i++) {
+        const variant = i % 4 === 0 || i % 4 === 3 ? 'baseline' : 'candidate'
+        if (alternate) {
+          const selected = await fetch(`${api}/__variant`, { method: 'POST', body: variant })
+          if (!selected.ok)
+            throw new Error('SQL comparison requires a paired API fixture')
+        }
         await fetch(`${api}/__perf`, { method: 'POST', body: profile === 'delay' ? '100' : '0' })
         const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, locale: 'fr-FR' })
         await context.addInitScript(() => sessionStorage.setItem('edaya:auth-gate', '1'))
@@ -181,7 +188,7 @@ try {
           if (workspaces && failed.size)
             throw new Error('Query failure in ' + route + ' ' + [...failed].join(', '))
           const business = calls.filter(path => path.startsWith('/core/') && !/^\/core\/(authorization|onboarding|files|inbox)\//.test(path) && !path.startsWith('/core/entities/staff-members/ci-'))
-          const row = { profile, route, state, ...metrics, calls: calls.length, business: business.length, responseBytes, options, search: 0 }
+          const row = { ...(alternate ? { variant } : {}), profile, route, state, ...metrics, calls: calls.length, business: business.length, responseBytes, options, search: 0 }
           if (!workflow && state === 'warm' && route.startsWith('/school/')) {
             const before = calls.length
             const input = page.locator('input[placeholder*="echerch" i]:visible, input[type=search]:visible, main input[type=text]:visible').last()
@@ -232,6 +239,13 @@ try {
               if (state === 'warm' && route !== '/school/students')
                 check(row.search === 1, 'search')
             }
+          }
+          if (alternate && i % 2) {
+            const other = rows.at(-2)
+            const candidate = variant === 'candidate' ? row : other
+            const reference = variant === 'baseline' ? row : other
+            if (!reference || !candidate || reference.route !== route || reference.state !== state || Number(candidate.business) > Number(reference.business) || Number(candidate.calls) > Number(reference.calls))
+              throw new Error(`SQL switch increased requests for ${route} ${state}`)
           }
           rows.push(row)
           await Bun.write(out, JSON.stringify(rows, null, 2))
