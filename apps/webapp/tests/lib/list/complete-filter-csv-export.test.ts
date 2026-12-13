@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { listAllEntityPages } from '$lib/api/entity-list-filters';
+import { prepareLanguage } from '$lib/i18n';
 import { csvText, exportMatchingList, loadMatchingCollection } from '$lib/list/list-csv-export';
 import { parseCivilDate, formatLocaleDate } from '$lib/date/format';
 import { collectedTotalsByCurrency, formatPaymentCivilDate } from '../../../src/routes/(app)/finance/payment/lib/payment-helpers';
@@ -51,6 +52,7 @@ describe('payment civil dates', () => {
 
 describe('complete-filter CSV export', () => {
 	it('loads every matching page and toasts the exported count', async () => {
+		await prepareLanguage('/school/students');
 		const catalog = Array.from({ length: 51 }, (_, index) => ({
 			id: `row-${index + 1}`,
 			status: index === 0 ? 'draft' : 'active',

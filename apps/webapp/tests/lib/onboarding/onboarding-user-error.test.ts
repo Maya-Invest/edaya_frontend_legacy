@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'bun:test';
+import { beforeAll, describe, expect, it } from 'bun:test';
+import { prepareLanguage } from '$lib/i18n';
 import { dictionaries } from '$lib/i18n/dictionaries';
 import { onboardingUserErrorMessage } from '$lib/onboarding/onboarding-user-error';
 import { ApiError } from '@maya-invest/edaya-api-client';
 
 describe('onboardingUserErrorMessage', () => {
+	beforeAll(() => prepareLanguage('/onboarding'));
+
 	it('maps known API codes to user-facing copy', () => {
 		const error = new ApiError(409, { code: 'STRUCTURE_ALREADY_CONFIGURED' });
 		expect(onboardingUserErrorMessage(error, 'onboarding.completeStep.failed')).toBe(
