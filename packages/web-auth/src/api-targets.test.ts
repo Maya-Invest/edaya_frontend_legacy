@@ -64,3 +64,51 @@ describe('API selection', () => {
     }
   })
 })
+
+describe('invitation API selection', () => {
+  const link = (path: string) => new URL(path, 'https://staging.app.edayaplus.com')
+
+  it('selects the issuing API before the first request and keeps it for sign-in', () => {
+    const storage = preferences()
+    const open = (path: string) => createApiTargets(staging, 'staging', false, storage, link(path))
+    const page = open('/invite/staff/abc?b=1')
+    expect(page.active.url).toBe(rust)
+    expect(open('/login').active.url).toBe(rust)
+    expect(page.requiresReload(link('/account_linking/teacher/def?b=0'))).toBe(true)
+    expect(page.requiresReload(link('/invite/teacher/def?b=1'))).toBe(false)
+    expect(page.requiresReload(new URL('https://untrusted.test/invite/staff/abc?b=0'))).toBe(false)
+    expect(open('/account_linking/guardian/abc?b=0').active.url).toBe(staging)
+    expect(storage().getItem()).toBeNull()
+    expect(open('/invite/school-creation/link?b=1#token=abc').active.url).toBe(rust)
+    expect(open('/invite/school-ownership/link?b=0#token=xyz').active.url).toBe(staging)
+  })
+
+  it('ignores unrelated routes, malformed hints, and untagged links', () => {
+    for (const path of ['/login?b=0', '/invite/teacher/t', '/invite/teacher/t?b=', '/invite/staff/t?b=2', '/invite/staff/t?b=0&b=1', '/invite/staff/t?b=https://example.test', '/invite/missing/t?b=0', '/invite/school-creation/link?b=0']) {
+      const storage = preferences('rust')
+      expect(createApiTargets(staging, 'staging', false, storage, link(path)).active.url).toBe(rust)
+      expect(storage().getItem()).toBe('rust')
+    }
+  })
+
+  it('can switch with blocked storage and respects a local fixture API', () => {
+    const entry = link('/invite/teacher/t?b=1')
+    const api = createApiTargets(staging, 'staging', false, () => {
+      throw new Error('blocked')
+    }, entry)
+    expect(api.active.url).toBe(rust)
+    const local = 'http://127.0.0.1:9876'
+    expect(createApiTargets(local, 'staging', false, preferences(), entry).active.url).toBe(local)
+  })
+
+  it('keeps production invitation selection separate from the developer picker', () => {
+    const storage = preferences('rust')
+    const open = (path: string) => createApiTargets('https://api.edayaplus.com', 'production', false, storage, new URL(path, 'https://app.edayaplus.com'))
+    expect(open('/login').active.url).toBe('https://api.edayaplus.com')
+    const selected = open('/invite/guardian/t?b=1')
+    expect(selected.active.url).toBe('https://api-rs.edayaplus.com')
+    expect(selected.options).toEqual([])
+    expect(open('/login').active.url).toBe(selected.active.url)
+    expect(open('/invite/guardian/t?b=0').active.url).toBe('https://api.edayaplus.com')
+  })
+})

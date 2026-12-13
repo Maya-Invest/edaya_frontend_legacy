@@ -18,7 +18,9 @@ The staff UI is available at http://localhost:5173. Normal release builds disabl
 
 In staging or development, open **API settings** on the sign-in page or under **Account → Profile**. Choose **Staging** (`https://staging.api.edayaplus.com`) or **Staging (Rust)** (`https://staging.api-rs.edayaplus.com`), then select **Switch API**. Development also offers localhost on port 9999. Select the option marked **default** to clear the override.
 
-The browser saves the preset and reopens sign-in. Reload other open tabs to use the new API. Accounts and school records are separate across environments. Production always uses the configured `PUBLIC_API_URL` and ignores saved choices.
+The browser saves the preset and reopens sign-in. Reload other open tabs to use the new API. Accounts and school records are separate across environments. Production ignores developer presets.
+
+Invitation links use `b=1` for Rust or `b=0` for TypeScript. The WebApp remembers the selected issuer across sign-in and reloads. A production invitation can select only `https://api.edayaplus.com` or `https://api-rs.edayaplus.com`. A configured local fixture API stays pinned. WebAdmin has its own selection.
 
 ## Local demo access
 
