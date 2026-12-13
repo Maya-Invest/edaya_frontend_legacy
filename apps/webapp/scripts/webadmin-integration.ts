@@ -149,7 +149,7 @@ async function run(api: string) {
 		await page.getByRole('button', { name: 'Continue', exact: true }).click();
 	}
 	try {
-		services.start('webadmin', ['bun', 'x', 'vite', 'dev', '--force', '--host', '127.0.0.1', '--port', '14176', '--strictPort'], root, { ...process.env, NODE_ENV: 'development', API_URL: api, PUBLIC_API_URL: api, PUBLIC_TEST_OTP_ACCESS: 'true' });
+		services.start('webadmin', ['bun', 'x', 'vite', 'dev', '--force', '--host', '127.0.0.1', '--port', '14176', '--strictPort'], root, { ...process.env, NODE_ENV: 'development', PUBLIC_APP_ENV: 'development', API_URL: api, PUBLIC_API_URL: api, PUBLIC_TEST_OTP_ACCESS: 'true' });
 		await waitForUrl(base, 120, () => services.assertRunning());
 		services.start('schoolapp', ['bun', 'x', 'vite', 'dev', '--force', '--host', '127.0.0.1', '--port', '14177', '--strictPort'], resolve(import.meta.dirname, '..'), { ...process.env, NODE_ENV: 'development', API_URL: api, PUBLIC_API_URL: api });
 		await waitForUrl('http://127.0.0.1:14177', 120, () => services.assertRunning());
@@ -162,7 +162,9 @@ async function run(api: string) {
 			await unsupported.route('**/auth/edaya/testing/capabilities', route => route.fulfill({ status: 404, json: { code: 'not_found' } }));
 			const page = await unsupported.newPage();
 			await page.addInitScript(() => {
-				Object.defineProperty(window, 'localStorage', { get() { throw new Error('Storage unavailable'); } });
+				Object.defineProperty(window, 'localStorage', {
+					get() { throw new Error('Storage unavailable'); },
+				});
 			});
 			await page.goto(`${base}/login`);
 			await page.getByRole('combobox', { name: 'Thème' }).selectOption('default');
@@ -174,6 +176,13 @@ async function run(api: string) {
 			await page.getByRole('button', { name: 'Continue', exact: true }).click();
 			await page.getByLabel('Verification code', { exact: true }).waitFor();
 			assert.equal(await page.getByTestId('auth-test-reveal').count(), 0, 'Unsupported backends must not expose OTP capture');
+			await page.getByRole('button', { name: /API settings/ }).click();
+			const server = page.getByRole('combobox', { name: 'API server' });
+			assert.equal(await server.inputValue(), 'configured');
+			await server.selectOption('rust');
+			await page.getByRole('button', { name: 'Switch API' }).click();
+			await page.getByRole('alert').filter({ hasText: 'Could not save your choice' }).waitFor();
+			assert(await page.getByLabel('Verification code', { exact: true }).isVisible(), 'Failed API switch must preserve the challenge');
 		}
 		finally { await unsupported.close(); }
 		const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });

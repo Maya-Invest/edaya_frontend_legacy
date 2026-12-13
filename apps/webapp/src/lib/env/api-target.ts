@@ -1,6 +1,6 @@
 import { dev } from '$app/environment';
 import * as publicEnv from '$env/static/public';
-import { createApiTargets } from './api-targets';
+import { createApiTargets } from '@edaya/web-auth/api-targets';
 
 export const apiTargets = createApiTargets(
 	publicEnv.PUBLIC_API_URL,

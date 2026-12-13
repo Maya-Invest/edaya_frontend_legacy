@@ -1,5 +1,4 @@
 import type { components } from '@maya-invest/edaya-api-client/schema';
-import { PUBLIC_API_URL } from '$env/static/public';
 import {
 	createAccessTokenManager,
 	createAccountClient,
@@ -11,9 +10,10 @@ import {
 	createSchoolClient,
 } from '@maya-invest/edaya-api-client';
 import { createPlatformSession } from '../auth/platform-session';
+import { apiBaseUrl } from './api-target';
 import { createPlatformTransport } from './platform-transport';
 
-const accountTransport = createAccountTransport(PUBLIC_API_URL.trim());
+const accountTransport = createAccountTransport(apiBaseUrl);
 const account = createAuthClient(accountTransport);
 const tokens = createAccessTokenManager(resource =>
 	account.accessToken({ resource }),
@@ -25,7 +25,7 @@ export const { authClient, authRequest } = createAccountClient(
 let onDenied: (status: number) => void = () => {};
 const transport = createPlatformTransport(
 	(path, init) => {
-		const origin = PUBLIC_API_URL.trim() || window.location.origin;
+		const origin = apiBaseUrl || window.location.origin;
 		return createBearerFetch(tokens, origin)(path, init);
 	},
 	status => onDenied(status),

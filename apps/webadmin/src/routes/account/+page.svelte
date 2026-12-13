@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ApiSettings from '$lib/components/ApiSettings.svelte';
 	import { design } from '$lib/design';
 	import { t } from '$lib/ui.svelte';
 	import { createAccountState } from './state.svelte';
@@ -30,4 +31,5 @@
 	</dl>{:else}<p role="status" class={design.notice}>
 		{t('Loading security status…', 'Chargement de l’état de sécurité…')}
 	</p>{/if}
+	<ApiSettings />
 </section>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ApiSettings from '$lib/components/ApiSettings.svelte';
 	import { design } from '$lib/design';
 	import { t } from '$lib/ui.svelte';
 	import TestOtpPanel from '$testOtpPanel';
@@ -204,4 +205,7 @@
 	{#if !state.loaded && !state.error}<p role="status" class={design.notice}>
 		{t('Loading sign-in options…', 'Chargement des options…')}
 	</p>{/if}
+	{#if !state.recoveryCodes.length}
+		<ApiSettings disabled={state.busy} />
+	{/if}
 </section>

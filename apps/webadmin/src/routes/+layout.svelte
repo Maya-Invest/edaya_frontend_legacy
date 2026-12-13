@@ -3,6 +3,8 @@
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as env from '$env/static/public';
+	import { apiBaseUrl } from '$lib/api/api-target';
+	import ApiSettings from '$lib/components/ApiSettings.svelte';
 	import Overlay from '$lib/components/Overlay.svelte';
 	import { visibleNavigation } from '$lib/config/navigation';
 	import { design } from '$lib/design';
@@ -30,10 +32,10 @@
 
 	const { children } = $props();
 	if ((env as Record<string, string>).PUBLIC_APP_ENV === 'production' && typeof window !== 'undefined') {
-		startNavigation(page.url, env.PUBLIC_API_URL, release, true);
+		startNavigation(page.url, apiBaseUrl, release, true);
 		beforeNavigate(({ to }) => {
 			if (to)
-				startNavigation(to.url, env.PUBLIC_API_URL, release);
+				startNavigation(to.url, apiBaseUrl, release);
 		});
 	}
 	const state = createShellState();
@@ -207,6 +209,7 @@
 				<button class={design.primary} onclick={() => state.refreshAdmission()}>
 					{t('Check again', 'Vérifier à nouveau')}
 				</button>
+				<ApiSettings />
 			{:else if state.admission.status === 'error'}
 				<div data-theme="edaya-title"><h1 class={design.title}>
 					{t('Unable to verify access', 'Impossible de vérifier l’accès')}
@@ -214,6 +217,7 @@
 				<button class={design.primary} onclick={() => state.refreshAdmission()}>
 					{t('Retry', 'Réessayer')}
 				</button>
+				<ApiSettings />
 			{:else}
 				<p role="status" class={design.notice}>
 					<span class={design.spinner}></span>

@@ -27,6 +27,8 @@ Admin route contracts:
 
 Platform permissions never grant school authority. Notification inspection uses existing platform endpoints and their privacy/audit rules. Missing permissions, unavailable APIs, empty collections and failed requests have distinct visible states. Navigation lists only implemented, authorized routes.
 
+Development and staging expose the same API settings as the staff application on sign-in, My account and restricted or unavailable access screens. Switching is unavailable during sign-in submission and recovery code acknowledgement. Production hides these controls and ignores saved presets.
+
 Settings orders **Platform administration** into Invitation delivery and School creation. Invitation delivery controls the master switch for account, creation and ownership-transfer email invitations; School creation controls creation invitation availability and validity. **School defaults and limits** orders Portraits, Account invitations, Teacher sign-in codes and Ownership transfers: portrait byte limit; automatic invitation default and account-link validity; teacher-code availability and default; transfer-link validity. Limits apply across schools, defaults affect every inheriting school including existing schools, and school preferences remain in the school app. Availability restrictions override school preferences. Each section edits only its declared fields, preserves all others, requires a reason and submits the current server revision. Spark remains visibly Blocked with no editable controls until consumer enforcement is verified. Loading, denial and retryable failures replace settings values; successful saves are announced and failed saves retain the draft.
 
 ## 2. Shell, routes and navigation
