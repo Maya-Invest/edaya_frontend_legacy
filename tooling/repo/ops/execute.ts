@@ -64,6 +64,11 @@ export async function executeCommand(args: string[]): Promise<void> {
       await run(['bun', '--no-env-file', `tooling/repo/${script}`])
     return
   }
+  if (group === 'test' && (name === 'rust' || name === 'rust-benchmark')) {
+    const { rustIntegration } = await import('./rust-worker')
+    const { selectedIntegrationSuite } = await import('./integration')
+    return rustIntegration(selectedIntegrationSuite(rest), name === 'rust-benchmark')
+  }
   if (group === 'test' && (!rest.length || name === 'integration')) {
     if (name === 'unit') {
       await recordStage('unit', () => run(['bun', 'x', '--bun', 'turbo', 'run', 'test', '--concurrency=1', '--force']))

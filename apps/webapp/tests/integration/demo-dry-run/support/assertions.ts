@@ -5,10 +5,11 @@ import { waitForMutationDialog } from '../../support/ui-command';
 import { assertNoFatalError } from './visit';
 
 /** Structure lists are scoped by the level rail, with URL-backed text search. */
-export async function assertStructureListShell(ctx: DemoContext, scene: string, step: string, menuAction = /export|exporter/i): Promise<boolean> {
+export async function assertStructureListShell(ctx: DemoContext, scene: string, step: string, menuAction = /export/i): Promise<boolean> {
 	const { page, reporter, shot, pageErrors } = ctx;
 	const errorMark = pageErrors.snapshot();
-	if (!await assertListShell(ctx, scene, `${step} — collection menu`, { requireFilter: false, menuAction })) return false;
+	if (!await assertListShell(ctx, scene, `${step} — collection menu`, { requireFilter: false, menuAction }))
+		return false;
 	try {
 		await waitForPageQuery(page);
 		const originalUrl = page.url();
@@ -49,7 +50,8 @@ export async function assertStructureListShell(ctx: DemoContext, scene: string, 
 		assert(pageErrors.assertCleanSince(errorMark, scene, step));
 		reporter.log(scene, step, 'pass');
 		return true;
-	} catch (error) {
+	}
+	catch (error) {
 		console.error('Structure list failure:', { url: page.url(), search: await page.getByTestId('list-search').inputValue().catch(() => null), error: error instanceof Error ? error.stack : String(error) });
 		reporter.log(scene, step, 'fail', error instanceof Error ? error.message : String(error));
 		await shot(`${scene}-structure-list`).catch(() => {});
@@ -83,7 +85,8 @@ export async function assertReportCardWorkspace(ctx: DemoContext, scene: string,
 			if (canConfigureReports) {
 				await gradingScale.and(page.locator(':enabled')).waitFor({ state: 'visible' });
 				assert(await gradingScale.isEnabled(), 'Report configuration grant must enable grading policy editing');
-			} else {
+			}
+			else {
 				assert.equal(await gradingScale.count(), 0, 'Grading policy controls must be hidden without report configuration authority');
 			}
 			await page.keyboard.press('Escape');
@@ -99,6 +102,13 @@ export async function assertReportCardWorkspace(ctx: DemoContext, scene: string,
 		await page.waitForURL(url => url.searchParams.get('gradeLevel') === selectedLevel);
 		await waitForPageQuery(page);
 		await assertCreateAccess();
+		// Escape uses history.go(). The URL can change before Chromium has
+		// finished traversing history, so an immediate reload reopens the form.
+		await page.locator('[data-dialog-overlay]').waitFor({ state: 'detached' });
+		await page.evaluate(() => new Promise<void>((resolve) => {
+			requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+		}));
+		assert(!new URL(page.url()).searchParams.has('modal'), 'Close the level editor before reload');
 		await page.reload({ waitUntil: 'domcontentloaded' });
 		await waitForPageQuery(page);
 		assert.equal(new URL(page.url()).searchParams.get('gradeLevel'), selectedLevel, 'Selected level must survive reload');
@@ -109,7 +119,8 @@ export async function assertReportCardWorkspace(ctx: DemoContext, scene: string,
 		await waitForPageQuery(page);
 		reporter.log(scene, step, 'pass');
 		return true;
-	} catch (error) {
+	}
+	catch (error) {
 		reporter.log(scene, step, 'fail', error instanceof Error ? error.message : String(error));
 		await shot(`${scene}-report-card-workspace`).catch(() => {});
 		return false;
@@ -120,7 +131,7 @@ export async function assertListShell(
 	ctx: DemoContext,
 	scene: string,
 	step: string,
-	{ requireFilter = true, menuAction = /export|exporter/i }: { requireFilter?: boolean; menuAction?: RegExp } = {},
+	{ requireFilter = true, menuAction = /export/i }: { requireFilter?: boolean; menuAction?: RegExp } = {},
 ): Promise<boolean> {
 	const { page, reporter, shot, pageErrors } = ctx;
 	const errorMark = pageErrors.snapshot();
