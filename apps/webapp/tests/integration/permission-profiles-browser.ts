@@ -330,17 +330,20 @@ try {
 	assert.equal(await manualRow.locator('..').locator('..').getAttribute('data-permission-category'), 'ASSESSMENT');
 	const warnedRows = additional.locator('[data-assignment-id]').filter({ has: page.getByTestId('permission-scope-warning') });
 	assert.match(await additional.getByTestId('additional-permission-warning-summary').innerText(), new RegExp(`^${await warnedRows.count()} `));
-	await manualRow.getByRole('button', { name: /edit permission|modifier la permission/i }).click();
-	await page.locator('[role="dialog"]:not(.ui-drawer)').waitFor();
-	assert.equal(new URL(page.url()).searchParams.get('modalTarget'), manualId);
-	await page.keyboard.press('Escape');
-	await page.locator('[role="dialog"]:not(.ui-drawer)').waitFor({ state: 'hidden' });
-	assert.equal(await additionalToggle.getAttribute('aria-expanded'), 'true');
-	await manualRow.getByRole('button', { name: /delete|supprimer/i }).click();
-	await page.locator('[role="dialog"]:not(.ui-drawer)').waitFor();
-	assert.equal(new URL(page.url()).searchParams.get('modalTarget'), manualId);
-	await page.keyboard.press('Escape');
-	await page.locator('[role="dialog"]:not(.ui-drawer)').waitFor({ state: 'hidden' });
+	// The dialog updates immediately, while SvelteKit commits the URL asynchronously.
+	const permissionDialog = page.locator('[role="dialog"]:not(.ui-drawer)');
+	for (const { name, modal } of [
+		{ name: /edit permission|modifier la permission/i, modal: 'add-permission' },
+		{ name: /delete|supprimer/i, modal: 'delete-permission' },
+	]) {
+		await manualRow.getByRole('button', { name }).click();
+		await page.waitForURL(url => url.searchParams.get('modal') === modal && url.searchParams.get('modalTarget') === manualId);
+		await permissionDialog.waitFor();
+		await page.keyboard.press('Escape');
+		await waitForMutationDialog(page);
+		assert(!new URL(page.url()).searchParams.has('modalTarget'));
+		assert.equal(await additionalToggle.getAttribute('aria-expanded'), 'true');
+	}
 
 	await open('default-scopes');
 	const restored = page.locator('[role="dialog"]:not(.ui-drawer)').locator('[data-scope-grain="class_group"]');
