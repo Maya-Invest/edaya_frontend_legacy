@@ -1,6 +1,7 @@
 import type { DemoContext } from './types';
 import assert from 'node:assert/strict';
 import { waitForPageQuery } from '../../../../scripts/qa-harness-ui';
+import { waitForMutationDialog } from '../../support/ui-command';
 import { assertNoFatalError } from './visit';
 
 /** Structure lists are scoped by the level rail, with URL-backed text search. */
@@ -75,6 +76,7 @@ export async function assertReportCardWorkspace(ctx: DemoContext, scene: string,
 				return;
 			}
 			await edit.click();
+			await page.waitForURL(url => url.searchParams.get('modal') === 'edit-level');
 			const form = page.getByTestId('form-modal');
 			await form.waitFor({ state: 'visible' });
 			const gradingScale = form.locator('#grading-scale');
@@ -85,7 +87,7 @@ export async function assertReportCardWorkspace(ctx: DemoContext, scene: string,
 				assert.equal(await gradingScale.count(), 0, 'Grading policy controls must be hidden without report configuration authority');
 			}
 			await page.keyboard.press('Escape');
-			await form.waitFor({ state: 'hidden' });
+			await waitForMutationDialog(page);
 		};
 		await assertCreateAccess();
 		const links = page.locator('aside').filter({ has: page.locator('#structure-level') }).getByRole('link');

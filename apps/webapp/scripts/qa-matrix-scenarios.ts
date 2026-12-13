@@ -781,7 +781,8 @@ async function runPageScenario(row: QaTemplateRow, ctx: DemoContext, browser: Br
 		await expandSidebarModuleForPath(sidebar, resolvedPath);
 
 		const link = sidebar.locator(`a[href="${resolvedPath}"], a[href^="${resolvedPath}/"]`).first();
-		if (!(await link.isVisible({ timeout: 10_000 }).catch(() => false))) {
+		// Class-specific links can arrive after the shell resolves the academic year.
+		if (!(await link.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false))) {
 			if (isClassDailyAttendanceSidebarPath(resolvedPath)) {
 				return na(row, 'Onglet assiduité masqué hors appel quotidien');
 			}
