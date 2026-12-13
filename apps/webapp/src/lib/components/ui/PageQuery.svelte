@@ -19,6 +19,7 @@
 	} from '$lib/queries/page-query-runtime';
 	import { pageQueryStatus } from '$lib/queries/page-query-status.svelte';
 	import { PAGE_QUERY_RETRY } from '$lib/queries/retry-context';
+	import { navigationReady } from '@edaya/web-auth/performance';
 	import { onDestroy, untrack, setContext } from 'svelte';
 
 	const {
@@ -27,6 +28,7 @@
 		cache = true,
 		preserveWhileLoading = false,
 		compactLoading = false,
+		backgroundLoading = false,
 		loadingSurfaceKey = (url: URL) => url.pathname,
 		loadingTitle,
 		children,
@@ -37,6 +39,8 @@
 		/** Keep mounted forms during a refresh of the same route and account scope. */
 		preserveWhileLoading?: boolean;
 		compactLoading?: boolean;
+		/** Supplementary reads keep the primary table in place. */
+		backgroundLoading?: boolean;
 		/** Shared list/detail owners can preserve their collection while selection changes. */
 		loadingSurfaceKey?: (url: URL) => string;
 		loadingTitle?: string;
@@ -54,13 +58,15 @@
 		loadedKey = null;
 	});
 
+	// Detail drawer URLs share the list's request identity, including while a read is pending.
+	const queryKey = $derived(cacheKey($page.url));
+	const querySurface = $derived(loadingSurfaceKey($page.url));
 	$effect(() => {
-		const url = $page.url;
+		const url = untrack(() => $page.url);
 		const generation = academicContext.scopeGeneration;
-		const resolveKey = untrack(() => cacheKey);
-		const key = resolveKey(url);
+		const key = queryKey;
 		const identity = composePageQueryIdentity(key, generation);
-		const surface = `${untrack(() => loadingSurfaceKey)(url)}|${generation}`;
+		const surface = `${querySurface}|${generation}`;
 		instanceCacheKey = key;
 
 		const controller = new AbortController();
@@ -78,6 +84,8 @@
 			loadedKey = identity;
 			loadedSurface = surface;
 			untrack(() => pageQueryStatus.markReady(key));
+			if (!backgroundLoading && (cached.status === 'ready' || cached.status === 'empty'))
+				navigationReady();
 			return () => {
 				controller.abort();
 			};
@@ -102,6 +110,8 @@
 					setPageQueryCache(key, data);
 				}
 				pageQueryStatus.markReady(key);
+				if (!backgroundLoading && (data.status === 'ready' || data.status === 'empty'))
+					navigationReady();
 			})
 			.catch((error: unknown) => {
 				if (
@@ -135,6 +145,8 @@
 
 {#if result}
 	{@render children(result)}
+{:else if backgroundLoading}
+	<span class="sr-only" role="status">{loadingTitle ?? $t('dataState.loading')}</span>
 {:else}
 	<div
 		class={compactLoading ? 'flex items-center gap-3 py-4' : 'flex min-h-[40vh] flex-col items-center justify-center gap-4 p-8 animate-fade-in'}

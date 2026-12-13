@@ -14,8 +14,10 @@
 	import AppLoading from '$lib/components/layout/AppLoading.svelte';
 	import AppSidebar from '$lib/components/layout/AppSidebar.svelte';
 	import MobileSidebar from '$lib/components/layout/MobileSidebar.svelte';
+	import Button from '$lib/components/ui/button/button.svelte';
 	import DataState from '$lib/components/ui/DataState.svelte';
 	import { entityVersions } from '$lib/entity-versions.svelte';
+	import { t } from '$lib/i18n';
 	import { bindUrlModal, createUrlSyncedModals } from '$lib/modal/modal-state.svelte';
 	import {
 		MODAL_QUERY_KEY,
@@ -196,7 +198,7 @@
 		class="flex h-dvh w-full overflow-hidden bg-background text-foreground"
 		data-testid="app-shell" style:--app-header-height={headerHeight ? `${headerHeight}px` : undefined}
 		data-school-id={academicContext.schoolScopeId}
-		data-year-id={academicContext.shellReady ? academicContext.yearId : ''}
+		data-year-id={academicContext.academicReady ? academicContext.yearId : ''}
 	>
 		{#if desktop.current}
 			<div
@@ -234,6 +236,12 @@
 				}}
 				onLogout={() => accountState.logout()} />
 
+			{#if academicContext.shellFailed}
+				<div role="alert" class="flex items-center gap-2 p-2">
+					{$t('dataState.errorTitle')}
+					<Button variant="outline" onclick={() => bootstrapAppShell().catch(() => {})}>{$t('common.retry')}</Button>
+				</div>
+			{/if}
 			{#if pathAllowed}
 				{@render children()}
 			{:else}

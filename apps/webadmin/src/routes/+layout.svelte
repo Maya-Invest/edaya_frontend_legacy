@@ -1,11 +1,14 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { version as release } from '$app/environment';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import * as env from '$env/static/public';
 	import Overlay from '$lib/components/Overlay.svelte';
 	import { visibleNavigation } from '$lib/config/navigation';
 	import { design } from '$lib/design';
 	import { createTheme } from '$lib/theme.svelte';
 	import { selectLocale, t, ui } from '$lib/ui.svelte';
+	import { startNavigation } from '@edaya/web-auth/performance';
 	import Activity from 'lucide-svelte/icons/activity';
 	import Building2 from 'lucide-svelte/icons/building-2';
 	import CircleUserRound from 'lucide-svelte/icons/circle-user-round';
@@ -26,6 +29,13 @@
 	import '../app.css';
 
 	const { children } = $props();
+	if ((env as Record<string, string>).PUBLIC_APP_ENV === 'production' && typeof window !== 'undefined') {
+		startNavigation(page.url, env.PUBLIC_API_URL, release, true);
+		beforeNavigate(({ to }) => {
+			if (to)
+				startNavigation(to.url, env.PUBLIC_API_URL, release);
+		});
+	}
 	const state = createShellState();
 	const theme = createTheme();
 	const desktop = new MediaQuery('(min-width: 64rem)');

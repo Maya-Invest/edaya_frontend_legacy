@@ -23,6 +23,8 @@
 		flat?: boolean;
 	} = $props();
 	const state = new AccountLinkingState(() => ({ kind, targetId, subjectId, contactEmail, contactPhone, displayName }));
+	// Refreshing the same profile must preserve its open invitation dialog.
+	const invitationTarget = $derived(JSON.stringify([kind, targetId, subjectId]));
 	const linkStatus = $derived(state.linkStatus);
 	const controlId = $props.id();
 	async function restoreRevokeFocus(event: Event) {
@@ -35,9 +37,7 @@
 			document.getElementById(`${controlId}-status`)?.focus();
 	}
 	$effect(() => {
-		void kind;
-		void targetId;
-		void subjectId;
+		void invitationTarget;
 		untrack(() => {
 			void state.loadPending();
 		});

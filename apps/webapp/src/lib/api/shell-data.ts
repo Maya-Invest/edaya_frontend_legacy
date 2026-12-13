@@ -13,6 +13,7 @@ import { buildClassHierarchy } from '$lib/academic/hierarchy';
 import { listAllEntityPages, schoolScopedEntityList, schoolWideEntityList } from '$lib/api/entity-list-filters';
 import { mapSchoolFromApi } from '$lib/api/school-data';
 import { ApiError } from '@maya-invest/edaya-api-client';
+import { contextQuery, workspaceQuery } from './performance';
 
 type SchoolClient = ReturnType<typeof getBrowserSchoolClient>;
 
@@ -168,51 +169,23 @@ export async function fetchSchoolYears(client: SchoolClient, schoolId: string): 
 	return years.map(mapAcademicYearFromApi);
 }
 
-async function fetchSupplementalShellForSchool(
-	client: SchoolClient,
-	schoolId: string,
-): Promise<AppShellData | null> {
-	const [
-		schoolRaw,
-		yearsRaw,
-		periodsRaw,
-		gradeLevelsRaw,
-		periodDefsRaw,
-		classGroupsRaw,
-	] = await Promise.all([
-		client.entities.schools.get(schoolId).catch((error: unknown) => {
-			if (error instanceof ApiError && [401, 403, 404].includes(error.status))
-				return null;
-			throw error;
-		}),
-		safeEntityList(() => schoolCatalogPages(query => client.entities.academicYears.list(query), schoolId)),
-		safeEntityList(() => schoolCatalogPages(query => client.entities.academicPeriods.list(query), schoolId)),
-		safeEntityList(() => schoolCatalogPages(query => client.entities.gradeLevels.list(query), schoolId)),
-		safeEntityList(() => schoolCatalogPages(query => client.entities.periodDefinitions.list(query), schoolId)),
-		safeEntityList(() => schoolCatalogPages(query => client.entities.classGroups.list(query), schoolId)),
-	]);
-
-	if (!schoolRaw && yearsRaw.length === 0 && periodsRaw.length === 0) {
-		return null;
-	}
-
+export async function fetchAcademicContext(client: SchoolClient, schoolId: string) {
+	const raw = contextQuery ? await client.queries.getAcademicContext({ schoolId }) : undefined;
+	const [schoolRaw, yearsRaw, periodsRaw] = raw
+		? [raw.school, raw.years, raw.periods] as const
+		: await Promise.all([
+				client.entities.schools.get(schoolId).catch((error: unknown) => {
+					if (error instanceof ApiError && [401, 403, 404].includes(error.status))
+						return null;
+					throw error;
+				}),
+				safeEntityList(() => schoolCatalogPages(query => client.entities.academicYears.list(query), schoolId)),
+				safeEntityList(() => schoolCatalogPages(query => client.entities.academicPeriods.list(query), schoolId)),
+			]);
 	const schools: School[] = schoolRaw?.id && schoolRaw.name
 		? [mapSchoolFromApi(schoolRaw)]
 		: [];
 	const academicYears: AcademicYear[] = (yearsRaw ?? []).map(mapAcademicYearFromApi);
-	const periodDefinitions: PeriodDefinition[] = (periodDefsRaw ?? []).map(def => ({
-		id: def.id,
-		schoolId: def.schoolId,
-		academicYearId: def.academicYearId,
-		label: def.name,
-		shortName: def.shortName,
-		dayOfWeek: def.dayOfWeek,
-		order: def.order,
-		startTime: def.startTime,
-		endTime: def.endTime,
-		isBreak: def.isBreak ?? false,
-		isTeachingSlot: def.isTeachingSlot ?? !def.isBreak,
-	}));
 	const academicPeriods: AcademicPeriod[] = (periodsRaw ?? []).map((p) => {
 		return {
 			id: p.id,
@@ -227,6 +200,43 @@ async function fetchSupplementalShellForSchool(
 			status: p.isPublished ? 'published' as const : 'draft' as const,
 		};
 	});
+	return { schools, academicYears, academicPeriods };
+}
+
+export type AcademicCatalog = Awaited<ReturnType<typeof fetchAcademicContext>>;
+
+export type ShellSection = 'grades' | 'definitions' | 'classes' | 'counts';
+export type ReadSection = <T>(key: ShellSection, read: () => Promise<T>) => Promise<T>;
+
+async function fetchSupplementalShellForSchool(
+	client: SchoolClient,
+	schoolId: string,
+	catalog?: AcademicCatalog,
+	section: ReadSection = (_, read) => read(),
+): Promise<AppShellData | null> {
+	const { schools, academicYears, academicPeriods } = catalog ?? await fetchAcademicContext(client, schoolId);
+	// Lazily share only within this load. A retry gets a fresh request.
+	let pending: ReturnType<typeof client.queries.getStaffShellSupplement> | undefined;
+	const supplement = () => pending ??= client.queries.getStaffShellSupplement({ schoolId });
+	const combined = workspaceQuery('shell');
+	const grades = section('grades', () => combined ? supplement().then(data => data.grades) : safeEntityList(() => schoolCatalogPages(query => client.entities.gradeLevels.list(query), schoolId)));
+	const definitions = section('definitions', () => combined ? supplement().then(data => data.definitions) : safeEntityList(() => schoolCatalogPages(query => client.entities.periodDefinitions.list(query), schoolId)));
+	const groups = section('classes', () => combined ? supplement().then(data => data.classes) : safeEntityList(() => schoolCatalogPages(query => client.entities.classGroups.list(query), schoolId)));
+	const counts = groups.then(rows => section('counts', () => combined ? supplement().then(data => data.counts) : safeAppShellCounts(client, schoolId, rows.map(row => row.id))));
+	const [gradeLevelsRaw, periodDefsRaw, classGroupsRaw, totals] = await Promise.all([grades, definitions, groups, counts]);
+	const periodDefinitions: PeriodDefinition[] = (periodDefsRaw ?? []).map(def => ({
+		id: def.id,
+		schoolId: def.schoolId,
+		academicYearId: def.academicYearId,
+		label: def.name,
+		shortName: def.shortName,
+		dayOfWeek: def.dayOfWeek,
+		order: def.order,
+		startTime: def.startTime,
+		endTime: def.endTime,
+		isBreak: def.isBreak ?? false,
+		isTeachingSlot: def.isTeachingSlot ?? !def.isBreak,
+	}));
 	const gradeLevels: GradeLevel[] = (gradeLevelsRaw ?? []).map(gl => ({
 		id: gl.id,
 		gradingPolicies: gl.gradingPolicies,
@@ -236,25 +246,8 @@ async function fetchSupplementalShellForSchool(
 		cycle: gl.cycle ?? '',
 		order: gl.order,
 	}));
-	const classGroupIds = classGroupsRaw.map(classGroup => classGroup.id);
-	const shellCounts = await safeAppShellCounts(client, schoolId, classGroupIds);
+	const { classesList, shellCounts } = await resolveClasses(gradeLevels, classGroupsRaw, totals);
 	const studentCountByClass = shellCounts.activeEnrollmentCountsByClass;
-	const classesList: ClassNode[] = (classGroupsRaw ?? []).map((cg) => {
-		const gradeLevel = gradeLevels.find(gl => gl.id === cg.gradeLevelId);
-		return {
-			id: cg.id,
-			schoolId: cg.schoolId,
-			academicYearId: cg.academicYearId,
-			gradeLevelId: cg.gradeLevelId,
-			name: cg.name,
-			shortName: cg.shortName,
-			level: gradeLevel?.cycle ?? '',
-			studentCount: studentCountByClass[cg.id] ?? 0,
-			capacity: cg.capacity ?? null,
-			attendanceMode: cg.attendanceMode ?? 'session',
-			homeroomStaffId: cg.homeroomStaffId ?? null,
-		};
-	});
 	const hierarchy = buildClassHierarchy(classesList, gradeLevels);
 	const activeStudentCount = Object.values(studentCountByClass).reduce((total, count) => total + count, 0);
 
@@ -273,7 +266,37 @@ async function fetchSupplementalShellForSchool(
 	};
 }
 
+function resolveClasses(gradeLevels: GradeLevel[], classGroupsRaw: import('./schema').components['schemas']['ClassGroup'][], shellCounts: AppShellCounts) {
+	const studentCountByClass = shellCounts.activeEnrollmentCountsByClass;
+	const classesList: ClassNode[] = (classGroupsRaw ?? []).map((cg) => {
+		const gradeLevel = gradeLevels.find(gl => gl.id === cg.gradeLevelId);
+		return {
+			id: cg.id,
+			schoolId: cg.schoolId,
+			academicYearId: cg.academicYearId,
+			gradeLevelId: cg.gradeLevelId,
+			name: cg.name,
+			shortName: cg.shortName,
+			level: gradeLevel?.cycle ?? '',
+			studentCount: studentCountByClass[cg.id] ?? 0,
+			capacity: cg.capacity ?? null,
+			attendanceMode: cg.attendanceMode ?? 'session',
+			homeroomStaffId: cg.homeroomStaffId ?? null,
+		};
+	});
+	return { classesList, shellCounts };
+}
+
+export async function refreshClassCatalog(client: SchoolClient, schoolId: string, levels: GradeLevel[], classId: string) {
+	const group = await client.entities.classGroups.get(classId);
+	if (!group || group.schoolId !== schoolId)
+		throw new Error('Class unavailable in the active school');
+	return resolveClasses(levels, [group], await safeAppShellCounts(client, schoolId, [classId]));
+}
+
 export interface FetchAppShellDataOptions {
+	catalog?: AcademicCatalog;
+	section?: ReadSection;
 	/** Session school — when set, shell loads are school-scoped (avoids multi-tenant list 403s). */
 	fallbackSchoolId?: string | null;
 }
@@ -287,7 +310,7 @@ export async function fetchAppShellData(
 	// as soon as the local DB has more than one school (seed + onboarding).
 	const scopedSchoolId = options.fallbackSchoolId?.trim() || null;
 	if (scopedSchoolId) {
-		const scoped = await fetchSupplementalShellForSchool(client, scopedSchoolId);
+		const scoped = await fetchSupplementalShellForSchool(client, scopedSchoolId, options.catalog, options.section);
 		return scoped ?? emptyAppShellData();
 	}
 

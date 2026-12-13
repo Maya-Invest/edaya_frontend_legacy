@@ -6,6 +6,7 @@
 	import { design } from '$lib/design';
 	import { t, timestamp } from '$lib/ui.svelte';
 	import MailPlus from 'lucide-svelte/icons/mail-plus';
+	import OrganizationPager from '../organizations/OrganizationPager.svelte';
 	import OrganizationPanel from '../organizations/OrganizationPanel.svelte';
 	import DirectoryResults from './DirectoryResults.svelte';
 	import { createSchoolsState } from './state.svelte';
@@ -151,23 +152,29 @@
 					'La suspension bloque les requêtes de l’école et met en pause ses tâches métier. Les liens de fichiers déjà émis conservent leur courte durée de validité.',
 				)}
 			</p>
-			{#if can(state.schools.admission.me, 'PLATFORM_ORGANIZATION_READ')}<label
-				class="flex min-w-0 flex-col gap-1"
-			>
-				{t('Organization', 'Organisation')}
-				<select
-					data-theme="edaya-field" class={[design.select, 'w-full']}
-					disabled={state.organizationsLoading || !!state.organizationsError}
-					bind:value={state.draft.organizationId}
+			{#if can(state.schools.admission.me, 'PLATFORM_ORGANIZATION_READ')}
+				<input type="search" class={design.input} maxlength={120}
+					aria-label={t('Find organization', 'Rechercher une organisation')}
+					placeholder={t('Find organization', 'Rechercher une organisation')}
+					bind:value={state.organizationQuery} />
+				<OrganizationPager directory={state} />
+				<label
+					class="flex min-w-0 flex-col gap-1"
 				>
-					<option value={null}>{t('No organization', 'Aucune organisation')}</option>
-					{#each state.organizations.filter(row => !row.archived) as organization (organization.id)}<option
-						value={organization.id}
+					{t('Organization', 'Organisation')}
+					<select
+						data-theme="edaya-field" class={[design.select, 'w-full']}
+						disabled={state.organizationsLoading || !!state.organizationsError}
+						bind:value={state.draft.organizationId}
 					>
-						{organization.name}
-					</option>{/each}
-				</select>
-			</label>
+						<option value={null}>{t('No organization', 'Aucune organisation')}</option>
+						{#each state.organizationOptions as organization (organization.id)}<option
+							value={organization.id}
+						>
+							{organization.name}
+						</option>{/each}
+					</select>
+				</label>
 				{#if state.organizationsError}<p role="alert" data-theme="edaya-feedback" class={design.error}>
 					{state.organizationsError}
 				</p>

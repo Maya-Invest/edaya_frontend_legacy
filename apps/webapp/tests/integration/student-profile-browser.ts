@@ -77,6 +77,7 @@ async function main() {
 			response = { activeEnrollmentCountsByClass: { class: 1 }, studentCount: 1, guardianCount: 1, staffCount: 1, teacherCount: 0 };
 		if (path.endsWith('/schools/school'))
 			response = { id: 'school', name: 'Oak School', shortName: 'Oak', timeZone: 'Africa/Abidjan', currency: 'XOF' };
+		if (path.endsWith('/get-academic-context')) response = { school: { id: 'school', name: 'Oak School', shortName: 'Oak', timeZone: 'Africa/Abidjan', currency: 'XOF' }, years: years, periods: [] };
 		if (path.endsWith('/academic-years/list'))
 			response = years;
 		if (path.endsWith('/class-groups/list'))
@@ -129,6 +130,9 @@ async function main() {
 		}
 		if (path.endsWith('/directory/students')) {
 			response = { rows: [{ ...student, classId: 'class', enrollmentId: enrollment.id, guardianName: guardian.firstName, pendingPhoto: false }], total: 1, limit: 50, offset: 0 };
+		}
+		if (path.endsWith('/directory/guardians')) {
+			response = { total: 1, guardiansRaw: [guardian], studentsRaw: [student], linksRaw: [link], enrollmentsRaw: [enrollment] };
 		}
 		if (path.endsWith('/guardians/list')) {
 			response = Array.from({ length: fixture.guardianCount }, (_, i) => i ? { ...guardian, id: `guardian-${i}`, firstName: `Guardian ${i}` } : guardian);
@@ -257,7 +261,7 @@ async function main() {
 		if (process.argv.includes('--invitation-only')) { assert.deepEqual(errors, []); return; }
 		reviewInvitation = false;
 		await page.goto(server.url);
-		await checkStudentReportCards(page, new URL(server.url).origin, output);
+		await checkStudentReportCards(page, new URL(server.url).origin, output, years);
 		if (process.env.REPORT_CARD_ONLY) { assert.deepEqual(errors, []); return; }
 		const tabs = page.getByTestId('drawer-tab-bar');
 		const enrollmentTab = page.getByTestId('student-enrollment');

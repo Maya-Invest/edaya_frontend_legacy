@@ -74,6 +74,7 @@ const client = {
 	},
 };
 export const getBrowserSchoolClient = () => client;
+export const routeReadClient = getBrowserSchoolClient;
 export const requestDocumentIssuanceMutation = async () => {};
 export const attendanceSheetSourceId = () => '';
 export function appPath(path: string, params: Record<string, string> = {}) {

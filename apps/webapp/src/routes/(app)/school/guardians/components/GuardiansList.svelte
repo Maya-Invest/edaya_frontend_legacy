@@ -6,6 +6,7 @@
 	import type { Guardian } from '$lib/types/school';
 	import type { GuardianSortColumn } from '../lib/guardian-list-filters';
 	import { page } from '$app/stores';
+	import { directoryQueries } from '$lib/api/performance';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import ListEntityTable from '$lib/components/ui/ListEntityTable.svelte';
 	import ListMoreMenu from '$lib/components/ui/ListMoreMenu.svelte';
@@ -23,7 +24,7 @@
 	import DirectoryColumnData from '$lib/smart-components/directory-columns/DirectoryColumnData.svelte';
 	import { cn } from '$lib/utils';
 	import { getGuardiansPageState, SCHOOL_GUARDIANS_PAGE_SIZE } from '../guardians-page.svelte';
-	import { cycleGuardianListSort, guardianListUsesFullRoster } from '../lib/guardian-list-filters';
+	import { cycleGuardianListSort } from '../lib/guardian-list-filters';
 	import GuardianCreateModal from './GuardianCreateModal.svelte';
 
 	const { onSelect, selectedId }: {
@@ -37,7 +38,7 @@
 		modals.hydrate();
 	});
 	const createOpen = bindUrlModal(modals, 'create');
-	const usesFullRoster = $derived(guardianListUsesFullRoster(guardiansPage.filters.values));
+	const usesFullRoster = $derived(guardiansPage.usesFullRoster);
 	const filtered = $derived(guardiansPage.filterVisible(usesFullRoster
 		? (guardiansPage.fullRosterGuardians.length > 0
 			? guardiansPage.fullRosterGuardians
@@ -47,7 +48,7 @@
 	const listTotal = $derived(usesFullRoster ? filtered.length : guardiansPage.totalGuardians);
 	const listLoading = $derived(usesFullRoster ? guardiansPage.loadingFullRoster : guardiansPage.listLoading);
 	const listLoadingMore = $derived(usesFullRoster ? false : guardiansPage.listLoadingMore);
-	const listHasMore = $derived(usesFullRoster ? windowed.hasMore : guardiansPage.guardians.length < guardiansPage.totalGuardians);
+	const listHasMore = $derived(usesFullRoster ? windowed.hasMore : guardiansPage.loadedCount < guardiansPage.totalGuardians);
 	const listVisible = $derived(usesFullRoster ? windowed.visible : filtered);
 	const listVisibleCount = $derived(listVisible.length);
 	const selectionPool = $derived([...guardiansPage.guardians, ...guardiansPage.fullRosterGuardians]);
@@ -84,14 +85,16 @@
 		await directoryColumns.exportCsv('guardians-selected.csv', rows, columns, exportValue);
 	}
 	async function exportMatching() {
-		const matching = await loadMatchingCollection({
-			isComplete: () => guardiansPage.fullRosterGuardians.length >= guardiansPage.totalGuardians
-				|| guardiansPage.guardians.length >= guardiansPage.totalGuardians,
-			ensureComplete: () => guardiansPage.loadFullRoster(),
-			current: () => guardiansPage.filterVisible(guardiansPage.fullRosterGuardians.length > 0
-				? guardiansPage.fullRosterGuardians
-				: guardiansPage.guardians),
-		});
+		const matching = directoryQueries
+			? await guardiansPage.exportMatches()
+			: await loadMatchingCollection({
+				isComplete: () => guardiansPage.fullRosterGuardians.length >= guardiansPage.totalGuardians
+					|| guardiansPage.guardians.length >= guardiansPage.totalGuardians,
+				ensureComplete: () => guardiansPage.loadFullRoster(),
+				current: () => guardiansPage.filterVisible(guardiansPage.fullRosterGuardians.length > 0
+					? guardiansPage.fullRosterGuardians
+					: guardiansPage.guardians),
+			});
 		await directoryColumns.exportCsv('guardians.csv', matching, columns, exportValue);
 	}
 </script>
@@ -105,6 +108,8 @@
 			<ListSearchField
 				value={guardiansPage.filters.values.q}
 				oninput={event => guardiansPage.filters.patch({ q: event.currentTarget.value })}
+				onCommit={() => guardiansPage.filters.syncNow()}
+				maxlength={240}
 				placeholder={$t('picker.searchGuardian')}
 			/>
 		{/snippet}

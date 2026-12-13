@@ -23,6 +23,7 @@ import {
 } from '$lib/api/entity-list-filters';
 import { formatDateInput } from '$lib/date/format';
 import { ApiError } from '@maya-invest/edaya-api-client';
+import { workspaceQuery } from './performance';
 
 type SchoolClient = ReturnType<typeof getBrowserSchoolClient>;
 
@@ -112,7 +113,7 @@ function mapPreferredContact(guardian: GuardianRaw): Guardian['preferredContact'
 }
 
 function guardianDisplayName(
-	guardian: GuardianRaw | null | undefined,
+	guardian: Pick<GuardianRaw, 'firstName' | 'lastName'> | null | undefined,
 ): string {
 	if (!guardian) {
 		return 'Non renseigné';
@@ -773,8 +774,24 @@ export async function fetchStudentById(
 	client: SchoolClient,
 	studentId: string,
 	classScope?: { classGroupId: string; periodId: string },
+	signal?: AbortSignal,
 ): Promise<Student | null> {
 	try {
+		if (workspaceQuery('student')) {
+			const { profile } = await client.queries.getStudentProfile({ studentId, classScope }, { signal });
+			if (!profile)
+				return null;
+			const [student] = mapStudents({ studentsRaw: [profile.student], enrollmentsRaw: [], guardiansRaw: [], linksRaw: [] });
+			return {
+				...student,
+				classId: profile.classId,
+				enrollmentId: profile.enrollmentId,
+				guardian: guardianDisplayName(profile.guardian),
+				average: profile.average,
+				academicBadge: mapStudentAcademicBadge(profile.average),
+				attendance: profile.attendance,
+			};
+		}
 		const studentsRaw = await client.entities.students.list(entitiesByIds([studentId]));
 		const studentRaw = studentsRaw?.[0];
 		if (!studentRaw) {
@@ -825,6 +842,10 @@ export async function fetchGuardianById(
 	guardianId: string,
 ): Promise<Guardian | null> {
 	try {
+		if (workspaceQuery('guardian')) {
+			const { guardian, links } = await client.queries.getGuardianProfile({ guardianId });
+			return guardian ? mapGuardians([guardian], links)[0] ?? null : null;
+		}
 		const guardianRaw = await client.entities.guardians.get(guardianId);
 		const linksRaw = await client.entities.guardianLinks.list(
 			guardianLinksForGuardians([guardianId]),

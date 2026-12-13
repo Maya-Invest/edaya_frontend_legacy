@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { PlanningEvent, SchoolYearEvent, Student, Subject } from '$lib/types/school';
+	import type { PlanningEvent, SchoolYearEvent, Subject } from '$lib/types/school';
 	import { page } from '$app/stores';
 	import { academicContext } from '$lib/academic/context.svelte';
 
@@ -43,7 +43,6 @@
 	}: {
 		classId: string;
 		events: PlanningEvent[];
-		students: Student[];
 		subjects: Subject[];
 		schoolYearEvents?: SchoolYearEvent[];
 		focusDate?: string;

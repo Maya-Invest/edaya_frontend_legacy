@@ -22,8 +22,11 @@
 	const memberships = $derived(authSession.staffMemberships);
 	const schoolName = $derived(authSession.school?.shortName?.trim() || authSession.activeStaffMembership?.schoolShortName?.trim() || authSession.activeStaffMembership?.schoolName || $t('sidebar.module'));
 	const activeYears = $derived(workspaceYearChoices(academicContext.years, authSession.schoolId));
-	const ready = $derived(academicContext.shellReady && academicContext.schoolScopeId === authSession.schoolId);
-	const current = $derived(ready ? activeYears.find(year => year.id === academicContext.yearId) : undefined);
+	const sameSchool = $derived(academicContext.schoolScopeId === authSession.schoolId);
+	// Display the resolved year while the rest of the shell loads. Switching still waits for the shell.
+	const yearsReady = $derived(sameSchool && (academicContext.academicReady || academicContext.shellReady));
+	const ready = $derived(sameSchool && academicContext.shellReady);
+	const current = $derived(yearsReady ? activeYears.find(year => year.id === academicContext.yearId) : undefined);
 	const identity = $derived(JSON.stringify([authSession.authUserId, authSession.schoolId, authSession.sessionKind, authSession.userId]));
 	let open = $state(false);
 	let openedIdentity = $state('');
@@ -41,7 +44,7 @@
 	const selected = $derived(years.find(year => year.id === selectedId));
 	const canSwitch = $derived(catalogReady && !dirtyWork?.pending && (differentSchool ? Boolean(selected) || years.length === 0 : Boolean(selected) && selectedId !== academicContext.yearId));
 	const triggerDisabled = $derived(memberships.length <= 1 && (!ready || !activeYears.length));
-	const triggerLabel = $derived(!ready ? $t('academic.yearSwitcher.loading') : !activeYears.length ? $t('academic.yearSwitcher.empty') : current?.label ?? $t('academic.selectYear'));
+	const triggerLabel = $derived(!yearsReady ? $t('academic.yearSwitcher.loading') : !activeYears.length ? $t('academic.yearSwitcher.empty') : current?.label ?? $t('academic.selectYear'));
 
 	async function previewSchool() {
 		const request = ++previewRequest;

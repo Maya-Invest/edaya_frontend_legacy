@@ -9,7 +9,7 @@ export function querySchoolStaffPage(state: StaffPageState) {
 		load: async (signal) => {
 			signal.throwIfAborted();
 			state.hydrateFiltersFromUrl();
-			await state.loadFirstPage();
+			await state.loadFirstPage(signal);
 			signal.throwIfAborted();
 			return { totalStaff: state.totalStaff };
 		},

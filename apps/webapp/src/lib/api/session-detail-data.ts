@@ -180,7 +180,7 @@ export function buildOccurrenceAttendanceDetail(input: {
 	classGroupId: string;
 	classSubjectId: string;
 	startsAt: unknown;
-	students: Student[];
+	students: Pick<Student, 'id' | 'name' | 'initials'>[];
 	attendanceRaw: readonly AttendanceMark[];
 	notes?: string | null;
 	displayLabel?: string;

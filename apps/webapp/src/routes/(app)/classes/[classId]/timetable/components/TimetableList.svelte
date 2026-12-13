@@ -31,7 +31,6 @@
 	expandCalendar
 	{classId}
 	events={timetablePage.events}
-	students={timetablePage.students}
 	subjects={timetablePage.subjects}
 	schoolYearEvents={timetablePage.schoolYearEvents}
 	focusDate={timetablePage.focusDate}

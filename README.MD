@@ -72,6 +72,15 @@ The [tooling README](tooling/repo/README.md) owns the complete generated command
 
 `bun repo test integration --suite onboarding` runs one supervised browser suite against the prepared backend revision. Use `bun repo test integration --help` to list suite IDs. Selected runs invalidate previous qualification success and do not produce a qualifying integration stage. Run the full command without `--suite` for qualification.
 
+### Local Rust Worker
+
+After preparing the generated client, install the Worker tools in the sibling `edaya_backend_rust` checkout. Set `EDAYA_RUST_ROOT` to use a different checkout. The schema fingerprint must match the prepared client.
+
+- `bun run repo test rust` runs the browser suites. Add `--suite webadmin` or another suite ID for a focused run.
+- `bun run repo test rust-benchmark` measures five Staff journeys in Chromium. Set `WEB_SAMPLES` to change the default of 10 rounds. Results go to `apps/webapp/.ci-evidence/rust-browser.json`.
+
+Both commands build and launch a disposable Worker. Set `EDAYA_RUST_REUSE_BUILD=1` to reuse a matching `cargo xtask build fixtures` output. Release qualification continues to use `test integration`.
+
 ## Deployment
 
 Both apps deploy static assets on Cloudflare Workers. Set `PUBLIC_API_URL` at build time.

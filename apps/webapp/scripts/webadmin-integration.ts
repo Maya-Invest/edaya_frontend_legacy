@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from 'playwright';
+import type { Page } from 'playwright';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -99,17 +99,6 @@ async function run(api: string) {
 	const outcomes: { id: string; status: string }[] = [];
 	let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 	const headers = { 'origin': base, 'content-type': 'application/json' };
-	async function post(context: BrowserContext, path: string, data: object) {
-		const cookies = await context.cookies(api);
-		const cookie = cookies.map(entry => `${entry.name}=${entry.value}`).join('; ');
-		const response = await fetch(`${api}/auth/edaya/${path}`, {
-			method: 'POST',
-			headers: { ...headers, ...(cookie ? { cookie } : {}) },
-			body: JSON.stringify(data),
-		});
-		assert(response.ok, `${path} returned ${response.status}`);
-		return response.json();
-	}
 	async function seed(email: string) {
 		const jar = new Map<string, string>();
 		const authPost = async (path: string, data: object) => {
@@ -261,8 +250,6 @@ async function run(api: string) {
 		await page.getByRole('heading', { name: 'Opérateurs', exact: true }).waitFor();
 		await page.getByRole('combobox', { name: /^(Language|Langue)$/ }).selectOption('en');
 		outcomes.push({ id: 'bootstrap-login-directory-deep-link-refresh', status: 'passed' });
-		const token = await post(context, 'access-token', { resource: api });
-		const platformHeaders = { 'authorization': `Bearer ${token.accessToken}`, 'x-actor-kind': 'platform', 'content-type': 'application/json' };
 		await page.getByRole('button', { name: 'Add operator' }).click();
 		await page.getByLabel('Verified account email').fill('reader@edaya.test');
 		await page.getByLabel('Inspect notification deliveries', { exact: true }).check();
@@ -329,13 +316,18 @@ async function run(api: string) {
 		// A separate operator session verifies backend deactivation without altering the reader's browser.
 		await login(page, 'admin@edaya.test');
 		await page.getByRole('heading', { name: 'Overview', exact: true }).waitFor();
-		const currentToken = await post(context, 'access-token', { resource: api });
-		const deactivated = await fetch(`${api}/core/platform-users/${reader.id}/deactivate`, {
-			method: 'POST',
-			headers: { ...platformHeaders, authorization: `Bearer ${currentToken.accessToken}` },
-			body: JSON.stringify({ requestId: crypto.randomUUID(), revision: reader.revision, reason: 'Browser privilege loss qualification' }),
+		const tokenResponse = await context.request.post(`${api}/auth/edaya/access-token`, {
+			headers: { origin: base },
+			data: { resource: api },
+			maxRetries: 1,
 		});
-		assert(deactivated.ok, `Deactivate operator: ${deactivated.status}`);
+		assert(tokenResponse.ok(), `Access token: ${tokenResponse.status()}`);
+		const { accessToken } = await tokenResponse.json();
+		const deactivated = await context.request.post(`${api}/core/platform-users/${reader.id}/deactivate`, {
+			headers: { 'authorization': `Bearer ${accessToken}`, 'x-actor-kind': 'platform' },
+			data: { requestId: crypto.randomUUID(), revision: reader.revision, reason: 'Browser privilege loss qualification' },
+		});
+		assert(deactivated.ok(), `Deactivate operator: ${deactivated.status()}`);
 		await readerPage.reload();
 		await readerPage.getByRole('heading', { name: 'Platform access required', exact: true }).waitFor().catch(async (error) => {
 			console.error('Deactivation admission', new URL(readerPage.url()).pathname, await readerPage.locator('h1').allTextContents(), await readerPage.locator('[role=alert]').allTextContents());

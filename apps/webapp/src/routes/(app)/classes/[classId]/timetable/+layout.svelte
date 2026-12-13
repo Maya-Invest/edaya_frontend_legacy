@@ -1,16 +1,20 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/stores';
+	import { academicContext } from '$lib/academic/context.svelte';
 	import DataState from '$lib/components/ui/DataState.svelte';
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
 	import { listRouteCacheKey } from '$lib/detail-route-patterns';
 	import { t } from '$lib/i18n';
 	import { setDrawerUrlModals } from '$lib/modal/drawer-url-modals.svelte';
+	import { readModal } from '$lib/modal/modal-url';
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import TimetableList from './components/TimetableList.svelte';
 	import TimetablePageHydrator from './components/TimetablePageHydrator.svelte';
+	import { attendanceMembership } from './lib/timetable-queries';
 	import { PlanningState, setPlanningState } from './planning-state.svelte';
+	import { PLANNING_MODAL_KEYS } from './planning-surface';
 	import { PlanningTimetableState, setPlanningTimetableState } from './planning-timetable-state.svelte';
 	import {
 		TimetablePageState,
@@ -36,14 +40,32 @@
 	const query = $derived(timetablePage.queryListPage(classId));
 
 	$effect(() => {
+		const url = $page.url;
 		const eventsReady = timetablePage.slice?.classId === classId;
-		planning.hydrateFromUrl($page.url, {
-			eventIds: timetablePage.events.map(event => event.id),
-			events: timetablePage.events,
+		const events = timetablePage.events;
+		const scope = academicContext.scopeGeneration;
+		const hydrate = (studentIds: string[]) => planning.hydrateFromUrl(url, {
+			eventIds: events.map(event => event.id),
+			events,
 			validateEventTargets: eventsReady,
-			studentIds: timetablePage.students.map(student => student.id),
+			studentIds,
 			validateStudentTargets: eventsReady,
 		});
+		if (readModal(url, PLANNING_MODAL_KEYS) !== 'session-attendance') {
+			hydrate([]);
+			return;
+		}
+		if (!eventsReady)
+			return;
+		const controller = new AbortController();
+		void attendanceMembership(classId, controller.signal).then(({ studentIds }) => {
+			if (!controller.signal.aborted && scope === academicContext.scopeGeneration)
+				hydrate(studentIds);
+		}).catch(() => {
+			if (!controller.signal.aborted && scope === academicContext.scopeGeneration)
+				hydrate([]);
+		});
+		return () => controller.abort();
 	});
 </script>
 

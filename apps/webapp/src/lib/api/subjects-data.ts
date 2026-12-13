@@ -20,6 +20,7 @@ import {
 	teacherNameForClassSubject,
 } from '$lib/api/teacher-display';
 import { buildSubjectChapterSummary } from '$lib/subjects/chapter-summary';
+import { workspaceQuery } from './performance';
 
 type SchoolClient = ReturnType<typeof getBrowserSchoolClient>;
 
@@ -266,6 +267,8 @@ export async function fetchClassSubjectsSources(
 	client: SchoolClient,
 	classGroupId: string,
 ): Promise<ClassSubjectsSources> {
+	if (workspaceQuery('subjects'))
+		return client.queries.getClassTeachingWorkspace({ classGroupId });
 	const classSubjectsRaw = await listAllEntityPages(
 		query => client.entities.classSubjects.list(query),
 		{ baseQuery: classGroupScope(classGroupId) },
@@ -364,6 +367,15 @@ export async function loadClassSubjects(client: SchoolClient, classGroupId: stri
 
 /** Compact labels shared by the teacher assignment, evaluation and feedback drawers. */
 export async function loadClassSubjectLabels(client: SchoolClient, classSubjectIds: readonly string[]) {
+	if (workspaceQuery('labels')) {
+		const ids = uniqueIds(classSubjectIds);
+		const labels: { id: string; name: string; classId: string }[] = [];
+		for (let offset = 0; offset < ids.length; offset += 100) {
+			const data = await client.queries.getClassSubjectLabels({ classSubjectIds: ids.slice(offset, offset + 100) });
+			labels.push(...data.items);
+		}
+		return labels;
+	}
 	const offerings = await listAllEntityPagesByIds(
 		query => safeOptionalEntityList(() => client.entities.classSubjects.list(query)),
 		classSubjectIds,

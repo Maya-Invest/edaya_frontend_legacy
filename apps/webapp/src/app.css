@@ -1,21 +1,7 @@
 @import './lib/design-system/shared-controls.css';
 @import './lib/design-system/tokens.css';
 
-@font-face {
-	font-family: 'Inter';
-	font-style: normal;
-	font-weight: 100 900;
-	font-display: swap;
-	src: url('/fonts/Inter-Variable.woff2') format('woff2');
-}
-
-@font-face {
-	font-family: 'Poppins';
-	font-style: normal;
-	font-weight: 600;
-	font-display: swap;
-	src: url('/fonts/Poppins-SemiBold.woff2') format('woff2');
-}
+@import './lib/fonts.css';
 
 @tailwind base;
 @tailwind components;

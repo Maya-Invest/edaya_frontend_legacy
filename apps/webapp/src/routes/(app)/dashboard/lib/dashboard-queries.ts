@@ -13,6 +13,7 @@ export async function loadDashboardSlice(signal?: AbortSignal) {
 
 export function queryDashboardListPage(state: DashboardPageState) {
 	return (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
+		waitForShell: 'academic',
 		empty: () => emptyDashboardSlice(),
 		load: async (signal) => {
 			state.clear();

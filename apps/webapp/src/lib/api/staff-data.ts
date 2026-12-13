@@ -12,6 +12,7 @@ import {
 } from '$lib/api/entity-list-filters';
 import { safeOptionalEntityList } from '$lib/api/safe-entity-access';
 import { ApiError } from '@maya-invest/edaya-api-client';
+import { workspaceQuery } from './performance';
 
 type SchoolClient = ReturnType<typeof getBrowserSchoolClient>;
 
@@ -273,6 +274,12 @@ export async function fetchStaffMemberById(
 	staffId: string,
 	schoolId: string,
 ): Promise<StaffMember | null> {
+	if (workspaceQuery('staff')) {
+		const { profile } = await client.queries.getStaffProfile({ staffId, schoolId });
+		if (!profile)
+			return null;
+		return mapStaffMembers([profile.staff], profile.groups, profile.assignments, profile.classSubjects, profile.subjects, profile.ownerSubjectId)[0] ?? null;
+	}
 	const [staff] = await client.entities.staffMembers.list({ id: staffId, schoolId, accountKind: 'human', $limit: 1 });
 	if (!staff) {
 		return null;

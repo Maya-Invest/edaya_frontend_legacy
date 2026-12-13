@@ -92,7 +92,7 @@
 			label: $t(it.labelKey),
 			icon: it.icon,
 			href: key === 'classes' ? classItemHref(classId, it.href) : it.href,
-			badge: key === 'school' ? schoolBadges[it.key] : key === 'inbox' && it.key === 'messages' ? messageCount?.count ?? undefined : it.badge,
+			badge: key === 'school' ? (academicContext.shellReady ? schoolBadges[it.key] : undefined) : key === 'inbox' && it.key === 'messages' ? messageCount?.count ?? undefined : it.badge,
 		}));
 	}
 

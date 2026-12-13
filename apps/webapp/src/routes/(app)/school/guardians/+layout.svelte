@@ -5,6 +5,7 @@
 	import DataState from '$lib/components/ui/DataState.svelte';
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
 	import { detailHref } from '$lib/detail-hrefs';
+	import { listRouteCacheKey } from '$lib/detail-route-patterns';
 	import { t } from '$lib/i18n';
 	import { readGuardianListFilters } from '$lib/list/list-url-filters';
 	import { detailNavigationSearch } from '$lib/navigation/detail-navigation';
@@ -16,7 +17,6 @@
 		GuardiansPageState,
 		setGuardiansPageState,
 	} from './guardians-page.svelte';
-	import { guardianListUsesFullRoster } from './lib/guardian-list-filters';
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
@@ -26,33 +26,9 @@
 	releaseRoutePageQueryOnDestroy(() => $page.url);
 
 	const query = guardiansPage.queryListPage();
-	const urlFilters = $derived(readGuardianListFilters($page.url));
-
-	let wasFullRoster = false;
-
-	$effect(() => {
-		guardiansPage.filters.hydrate(urlFilters);
-	});
-
-	$effect(() => {
-		if (!guardiansPage.filters.ready) {
-			return;
-		}
-		void guardiansPage.filters.values.q;
-		void guardiansPage.filters.values.sort;
-
-		if (!guardianListUsesFullRoster(guardiansPage.filters.values)) {
-			guardiansPage.clearFullRoster();
-			if (wasFullRoster) {
-				void guardiansPage.refreshList();
-			}
-			wasFullRoster = false;
-			return;
-		}
-
-		wasFullRoster = true;
-		void guardiansPage.loadFullRoster();
-	});
+	function directoryKey(url: URL) {
+		return JSON.stringify([listRouteCacheKey(url), readGuardianListFilters(url)]);
+	}
 
 	function selectGuardian(guardian: Guardian) {
 		const path = detailHref.schoolGuardian(guardian.id);
@@ -60,7 +36,7 @@
 	}
 </script>
 
-<PageQuery {query} loadingTitle={$t('school.guardians')}>
+<PageQuery {query} cache={false} cacheKey={directoryKey} preserveWhileLoading loadingSurfaceKey={listRouteCacheKey} loadingTitle={$t('school.guardians')}>
 	{#snippet children(data)}
 		<DataState
 			preserveShell

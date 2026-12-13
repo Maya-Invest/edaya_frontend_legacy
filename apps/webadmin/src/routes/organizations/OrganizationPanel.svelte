@@ -17,21 +17,18 @@
 	import Plus from 'lucide-svelte/icons/plus';
 	import Search from 'lucide-svelte/icons/search';
 	import { SvelteURL } from 'svelte/reactivity';
+	import OrganizationPager from './OrganizationPager.svelte';
 	import { createOrganizationsState } from './state.svelte';
 
 	const { directory }: { directory: ReturnType<typeof createSchoolsState> } = $props();
 	const editor = createOrganizationsState(() => directory.refreshOrganizations());
-	let query = $state('');
+	const query = $derived(directory.organizationQuery);
 	let expanded = $state(false);
 	const current = $derived(page.url.searchParams.get('organization'));
 	const split = $derived(directory.schools.allowed);
 	let selectedId = $state<string>();
 	const selected = $derived(directory.organizations.find(o => o.id === selectedId));
-	const visible = $derived(
-		directory.organizations.filter(o =>
-			[o.name, o.email, o.id].join(' ').toLowerCase().includes(query.toLowerCase().trim()),
-		),
-	);
+	const visible = $derived(directory.organizationPage);
 	const manage = $derived(can(directory.schools.admission.me, 'PLATFORM_ORGANIZATION_MANAGE'));
 	function choose(event: MouseEvent) {
 		expanded = false;
@@ -81,7 +78,8 @@
 			<input
 				class="min-w-0"
 				type="search"
-				bind:value={query}
+				bind:value={directory.organizationQuery}
+				maxlength={120}
 				aria-label={t('Find organization', 'Rechercher une organisation')}
 				placeholder={t('Find organization', 'Rechercher…')}
 			/>
@@ -152,6 +150,7 @@
 		{:else if !query && !directory.organizationsLoading && !directory.organizationsError}
 			<small class="block">{t('No organizations yet', 'Aucune organisation pour le moment')}</small>
 		{/if}
+		<OrganizationPager {directory} />
 	</div>
 </aside>
 

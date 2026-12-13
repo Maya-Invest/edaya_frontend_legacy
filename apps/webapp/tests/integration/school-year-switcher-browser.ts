@@ -237,6 +237,7 @@ async function main() {
     for (const language of ['en', 'fr']) for (const width of [360, 768, 1280]) for (const scale of [1, 2]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${server.url}?lang=${language}`);
+      await page.waitForFunction(() => Boolean((window as any).yearFixture));
       await trigger.waitFor({ state: width < 1024 ? 'hidden' : 'visible' });
       await page.evaluate(scale => { document.documentElement.style.fontSize = `${16 * scale}px`; }, scale);
       await external('longHeaderNames');

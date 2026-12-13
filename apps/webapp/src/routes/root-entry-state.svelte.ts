@@ -1,5 +1,6 @@
-import { authClient } from '$lib/auth/client';
+import { restoreAccount } from '$lib/auth/client';
 import { completeAuthSignIn } from '$lib/auth/complete-sign-in';
+import { openAnonymousLogin } from '$lib/auth/login-discovery';
 import { appGoto, appPath } from '$lib/navigation/app-navigation';
 
 export class RootEntryState {
@@ -10,7 +11,7 @@ export class RootEntryState {
 		const generation = ++this.generation;
 		this.failed = false;
 		try {
-			const { data, error } = await authClient.getSession();
+			const { data, error } = await restoreAccount();
 			if (generation !== this.generation)
 				return;
 			if (error && error.status !== 401) {
@@ -18,10 +19,10 @@ export class RootEntryState {
 				return;
 			}
 			if (!data?.session) {
-				await appGoto(appPath('/login'), { replaceState: true });
+				await openAnonymousLogin(() => appGoto(appPath('/login'), { replaceState: true }));
 				return;
 			}
-			const completed = await completeAuthSignIn(undefined, { replaceState: true });
+			const completed = await completeAuthSignIn(undefined, { replaceState: true }, undefined, data);
 			if (generation === this.generation)
 				this.failed = !completed;
 		}

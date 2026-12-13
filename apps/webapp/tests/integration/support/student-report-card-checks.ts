@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { chooseOption } from './custom-select';
 
 /** Run the production school/class drawers against isolated report fixtures. */
-export async function checkStudentReportCards(page: Page, origin: string, output: string) {
+export async function checkStudentReportCards(page: Page, origin: string, output: string, years: readonly unknown[]) {
  const periods = [
   { id: 'term1', name: 'Term 1', startDate: '2026-09-01', endDate: '2026-12-31' },
   { id: 'term2', name: 'Term 2', startDate: '2027-01-01', endDate: '2027-06-30' },
@@ -35,6 +35,7 @@ export async function checkStudentReportCards(page: Page, origin: string, output
    const permissions = ['STUDENT_READ', 'ENROLLMENT_READ', 'STAFF_READ', 'DOCUMENT_READ', ...(read ? ['REPORT_CARD_READ'] : []), ...(writes ? ['REPORT_CARD_GENERATE', 'REPORT_CARD_PUBLISH', 'REPORT_CARD_EXPORT', 'REPORT_CARD_REVIEW_COMMENTS'] : [])];
    data = { kind: 'staff', actorId: 'secretary', schoolId: 'school', grants: permissions.map(permission => ({ permission, scopes: [{ kind: 'school' }] })) };
   } else if (path.endsWith('/academic-periods/list')) data = periods;
+  else if (path.endsWith('/get-academic-context')) data = { school: { id: 'school', name: 'Oak School', shortName: 'Oak', timeZone: 'Africa/Abidjan', currency: 'XOF' }, years, periods };
   else if (path.endsWith('/results/list')) {
    requests.push({ path, body });
    if (denied || fail) { if (fail) fail--; return route.fulfill({ status: denied ? 403 : 503, json: { message: 'Report read unavailable' } }); }
@@ -110,8 +111,14 @@ export async function checkStudentReportCards(page: Page, origin: string, output
     await subject.getByRole('button').press('Enter');
     await page.getByRole('menuitem', { name: locale === 'en' ? 'Add comment' : 'Ajouter un commentaire', exact: true }).click();
     await commentForm.getByRole('textbox').waitFor();
-    await page.goBack(); await commentForm.waitFor({ state: 'hidden' });
-    await page.goForward(); await commentForm.getByRole('textbox').waitFor();
+    // The optimistic dialog can render before the router has pushed its history entry.
+    await page.waitForURL(url => url.searchParams.get('modal') === 'report-comments' && url.searchParams.get('modalTarget') === 'math');
+    await page.goBack();
+    await page.waitForURL(url => !url.searchParams.has('modal'));
+    await commentForm.waitFor({ state: 'hidden' });
+    await page.goForward();
+    await page.waitForURL(url => url.searchParams.get('modal') === 'report-comments');
+    await commentForm.getByRole('textbox').waitFor();
     await page.keyboard.press('Escape'); await commentForm.waitFor({ state: 'hidden' });
     reports = initialReports(); await page.goto(url); await status.waitFor();
     const date = new Date('2026-10-01T12:00:00').toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' });

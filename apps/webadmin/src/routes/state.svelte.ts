@@ -1,17 +1,37 @@
-import { adminSession, platform, errorMessage } from '$lib/api/client';
+import { adminSession, errorMessage, platform } from '$lib/api/client';
 import { can } from '$lib/auth/platform-session';
 import { fromStore } from 'svelte/store';
 
 export function createOverviewState() {
 	const admission = fromStore(adminSession);
 	const allowed = () => can(admission.current.me, 'PLATFORM_ANALYTICS_READ');
-	const metrics = resource(allowed, () => platform.platformUsers.getMetrics({}));
+	const attentionAllowed = () => can(admission.current.me, 'PLATFORM_OPERATIONS_READ')
+		|| can(admission.current.me, 'PLATFORM_SUPPORT_READ')
+		|| can(admission.current.me, 'PLATFORM_SCHOOL_READ');
+	const combined = () => import.meta.env.VITE_PLATFORM_OVERVIEW_QUERY === 'true' && allowed() && attentionAllowed();
+	// The two resources have the same owner and refresh action. Trend selection is independent.
+	const overview = resource(combined, () => platform.platformUsers.getPlatformOverview({}));
+	const metrics = resource(() => allowed() && !combined(), () => platform.platformUsers.getMetrics({}));
+	const attention = resource(() => attentionAllowed() && !combined(), () => platform.platformUsers.getAttention({}));
+	const values = $derived(combined() ? overview.data?.metrics : metrics.data);
+	const failure = $derived(combined() ? overview.error : metrics.error);
+	const current = {
+		get data() { return combined() ? overview.data?.attention : attention.data; },
+		get error() { return combined() ? '' : attention.error; },
+		refresh: attention.refresh,
+	};
 	return {
 		get admission() { return admission.current; },
-		get metrics() { return metrics.data; },
-		get loading() { return allowed() && !metrics.data && !metrics.error; },
-		get error() { return metrics.error; },
-		refresh: metrics.refresh,
+		current,
+		get metrics() { return values; },
+		get loading() { return allowed() && !values && !failure; },
+		get error() { return failure; },
+		refresh() {
+			if (combined())
+				overview.refresh();
+			else
+				metrics.refresh();
+		},
 	};
 }
 
@@ -55,19 +75,11 @@ function resource<T>(enabled: () => boolean, request: () => Promise<T>) {
 export function operationalInsights() {
 	const session = fromStore(adminSession);
 	let days = $state<7 | 30>(7);
-	const current = resource(
-		() =>
-			can(session.current.me, 'PLATFORM_OPERATIONS_READ')
-			|| can(session.current.me, 'PLATFORM_SUPPORT_READ')
-			|| can(session.current.me, 'PLATFORM_SCHOOL_READ'),
-		() => platform.platformUsers.getAttention({}),
-	);
 	const trend = resource(
 		() => can(session.current.me, 'PLATFORM_NOTIFICATION_LOG_READ'),
 		() => platform.platformUsers.getDeliveryTrend({ days }),
 	);
 	return {
-		current,
 		trend,
 		get days() {
 			return days;

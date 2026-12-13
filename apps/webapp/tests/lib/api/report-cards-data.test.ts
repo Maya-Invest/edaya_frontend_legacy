@@ -112,14 +112,14 @@ describe('report cards subject resolution', () => {
 		expect(subjectLabelForCatalogId('subj-advmath', classSubjectsSources)).toBe('Advanced Mathematics');
 	});
 
-	it('maps catalog subject ids to English labels when the UI language is English', () => {
-		setLang('en');
+	it('maps catalog subject ids to English labels when the UI language is English', async () => {
+		await setLang('en');
 		try {
 			expect(subjectLabelForCatalogId('subj-math', classSubjectsSources)).toBe('Mathematics');
 			expect(subjectLabelForCatalogId('subj-advmath', classSubjectsSources)).toBe('Advanced Mathematics');
 		}
 		finally {
-			setLang('fr');
+			await setLang('fr');
 		}
 	});
 });

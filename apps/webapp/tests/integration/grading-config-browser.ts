@@ -43,9 +43,9 @@ async function main() {
         if (id === '\0fixture-assets') return 'export const privateAttachmentContentPath = id => id; export const loadPrivateImage = async () => ({url: null, dispose(){}});'
         if (id === '\0fixture-public-env') return 'export const PUBLIC_API_URL = "http://127.0.0.1:1"; export const PUBLIC_IDENTITY_URL = "http://127.0.0.1:1";'
         if (id === '\0fixture-environment')
-          return 'export const browser = true;'
+          return 'export const browser = true; export const dev = true;'
         if (id === '\0fixture-entry')
-          return `import('/src/app.css'); Promise.all([import('svelte'), import('/tests/fixtures/grading-config/Harness.svelte')]).then(([svelte, {default: Harness}]) => { svelte.mount(Harness,{target:document.getElementById('app')}); }).catch(error => console.error('BOOT',error.stack));`
+          return `import('/src/app.css'); await (await import('/src/lib/i18n')).prepareLanguage(location.pathname); Promise.all([import('svelte'), import('/tests/fixtures/grading-config/Harness.svelte')]).then(([svelte, {default: Harness}]) => { svelte.mount(Harness,{target:document.getElementById('app')}); }).catch(error => console.error('BOOT',error.stack));`
       },
       configureServer(vite) {
         vite.middlewares.use('/grading-fixture', (_request, response) => {

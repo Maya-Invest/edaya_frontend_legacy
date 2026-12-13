@@ -36,7 +36,10 @@ class AcademicContext {
 	guardianCount = $state(0);
 	staffCount = $state(0);
 	teacherCount = $state(0);
+	academicReady = $state(false);
 	shellReady = $state(false);
+	shellFailed = $state(false);
+	shellSections = $state<Partial<Record<import('$lib/api/shell-data').ShellSection, 'loading' | 'ready' | 'error'>>>({});
 	yearId = $state('');
 	periodId = $state('');
 	schoolScopeId = $state('');
@@ -243,7 +246,15 @@ class AcademicContext {
 		}
 	}
 
+	initAcademic(catalog: Pick<AppShellData, 'schools' | 'academicYears' | 'academicPeriods'>) {
+		this.schools = clone(catalog.schools);
+		this.init(catalog.academicYears, catalog.academicPeriods, this.canonicalClasses);
+		this.academicReady = true;
+	}
+
 	initFromShell(shell: AppShellData) {
+		this.shellFailed = false;
+		this.academicReady = true;
 		this.schools = clone(shell.schools);
 		this.canonicalGradeLevels = clone(shell.gradeLevels);
 		this.canonicalPeriodDefinitions = clone(shell.periodDefinitions);
@@ -305,6 +316,9 @@ class AcademicContext {
 		this.staffCount = 0;
 		this.teacherCount = 0;
 		this.shellReady = false;
+		this.shellSections = {};
+		this.academicReady = false;
+		this.shellFailed = false;
 		if (browser && !this.yearId) {
 			this.hydrateSelection();
 		}

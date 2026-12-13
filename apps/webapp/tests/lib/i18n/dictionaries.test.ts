@@ -1,11 +1,26 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PERMISSION_SCOPE_GRAINS } from '$lib/api/grant-scopes';
+import { core as englishCore } from '$lib/i18n/dictionaries/en-core';
+import { core as frenchCore } from '$lib/i18n/dictionaries/fr-core';
 import { en } from '$lib/i18n/dictionaries/en';
 import { fr } from '$lib/i18n/dictionaries/fr';
 import { describe, expect, it } from 'bun:test';
 
 describe('translation dictionaries', () => {
+	it('includes dynamic header roles in the startup language chunks', () => {
+		for (const key of Object.keys(en).filter(key => key.startsWith('staff.role.') || key.startsWith('account.kind.'))) {
+			expect(englishCore[key]).toBe(en[key]);
+			expect(frenchCore[key]).toBe(fr[key]);
+		}
+	});
+	it('keeps the initial locale chunks complete for both languages', () => {
+		expect(Object.keys(englishCore).sort()).toEqual(Object.keys(frenchCore).sort());
+		for (const key of Object.keys(englishCore)) {
+			expect(en[key]).toBe(englishCore[key]);
+			expect(fr[key]).toBe(frenchCore[key]);
+		}
+	});
 	it('keeps English and French key sets aligned', () => {
 		const enKeys = Object.keys(en).sort();
 		const frKeys = Object.keys(fr).sort();

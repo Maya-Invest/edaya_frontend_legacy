@@ -1,7 +1,7 @@
 import type { DocumentDownloadGrant } from '$lib/api/documents-types';
-import { PUBLIC_API_URL } from '$env/static/public';
 import { bearerFetch } from '$lib/auth/bearer-fetch';
 import { isAuthenticatedSchoolFileUrl } from '$lib/documents/school-file-url';
+import { apiBaseUrl } from '$lib/env/api-target';
 
 function triggerDownload(href: string, fileName?: string): void {
 	const link = document.createElement('a');
@@ -16,7 +16,7 @@ function triggerDownload(href: string, fileName?: string): void {
 }
 
 export async function openDocumentDownload(grant: DocumentDownloadGrant): Promise<void> {
-	if (!isAuthenticatedSchoolFileUrl(grant.downloadUrl, PUBLIC_API_URL)) {
+	if (!isAuthenticatedSchoolFileUrl(grant.downloadUrl, apiBaseUrl)) {
 		window.open(grant.downloadUrl, '_blank', 'noopener,noreferrer');
 		return;
 	}

@@ -1,8 +1,8 @@
 import type { PortraitReference } from './student-portrait-cache';
-import { PUBLIC_API_URL } from '$env/static/public';
 import { academicContext } from '$lib/academic/context.svelte';
 import { bearerFetch } from '$lib/auth/bearer-fetch';
 import { authSession } from '$lib/auth/session.svelte';
+import { apiBaseUrl } from '$lib/env/api-target';
 import { schoolRequestHeaders } from './browser-transport';
 import { fetchGrantedImageBlob, fetchPrivateImageBlob } from './private-image-fetch';
 import { getBrowserSchoolClient } from './school-client';
@@ -10,7 +10,7 @@ import { studentPortraitCache } from './student-portrait-cache';
 
 /** Private images are fetched with a header; credentials never enter image URLs. */
 export async function loadPrivateImage(source: string, signal: AbortSignal, portrait?: PortraitReference): Promise<{ url: string; dispose: () => void }> {
-	const api = new URL(PUBLIC_API_URL);
+	const api = new URL(apiBaseUrl);
 	const url = new URL(source, api.origin);
 	if (url.origin !== api.origin || !url.pathname.startsWith('/core/files/')) {
 		return { url: source, dispose: () => {} };

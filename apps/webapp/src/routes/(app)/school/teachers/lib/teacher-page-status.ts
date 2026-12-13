@@ -18,5 +18,5 @@ export function resolveTeacherPageLoad<T>(
 	},
 	request?: PageQueryRequest,
 ): Promise<T & PageLoadMeta> {
-	return resolvePageLoad(url, options, request);
+	return resolvePageLoad(url, { ...options, waitForShell: 'academic' }, request);
 }

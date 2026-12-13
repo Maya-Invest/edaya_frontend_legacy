@@ -4,8 +4,9 @@ import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import { adminSession, errorMessage } from '$lib/api/client';
 import { can } from '$lib/auth/platform-session';
+import { navigationReady } from '@edaya/web-auth/performance';
 import { SvelteURL, SvelteURLSearchParams } from 'svelte/reactivity';
-import { get, fromStore } from 'svelte/store';
+import { fromStore, get } from 'svelte/store';
 
 // Opening a detail must preserve the list DOM and its keyboard focus target.
 export function listQuery() {
@@ -18,7 +19,7 @@ export function createAdministrationList<T extends {
 }>(permission: PlatformPermission, load: (input: { offset: number; limit: number; search?: string }, params: URLSearchParams) => Promise<{
 	items: T[];
 	total?: number;
-}>) {
+}>, active: () => boolean = () => true) {
 	const admission = fromStore(adminSession);
 	let rows = $state<T[]>([]);
 	let total = $state<number>();
@@ -37,13 +38,15 @@ export function createAdministrationList<T extends {
 		rows = [];
 		total = undefined;
 		error = '';
-		const allowed = can(me, permission);
+		const allowed = can(me, permission) && active();
 		loading = allowed;
 		if (allowed) {
 			void load(input, new SvelteURLSearchParams(query)).then((result) => {
 				if (current) {
 					rows = result.items;
 					total = result.total;
+					if (permission === 'PLATFORM_SCHOOL_READ' || permission === 'PLATFORM_INVITATION_READ')
+						navigationReady();
 				}
 			}).catch((reason) => {
 				if (current)

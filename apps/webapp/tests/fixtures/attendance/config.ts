@@ -14,7 +14,7 @@ export function attendanceFixtureConfig(appRoot: string): InlineConfig {
 			},
 			load(id) {
 				if (id === '\0fixture-environment') return 'export const browser = true;';
-				if (id === '\0fixture-entry') return `import '/src/app.css'; import {mount} from 'svelte'; import Harness from '/tests/fixtures/attendance/Harness.svelte'; import SessionHarness from '/tests/fixtures/attendance/SessionHarness.svelte'; mount(location.pathname.includes('/timetable/') ? SessionHarness : Harness,{target:document.getElementById('app')});`;
+				if (id === '\0fixture-entry') return `import '/src/app.css'; import { prepareLanguage } from '/src/lib/i18n'; await prepareLanguage(location.pathname); import {mount} from 'svelte'; import Harness from '/tests/fixtures/attendance/Harness.svelte'; import SessionHarness from '/tests/fixtures/attendance/SessionHarness.svelte'; mount(location.pathname.includes('/timetable/') ? SessionHarness : Harness,{target:document.getElementById('app')});`;
 			},
 			configureServer(vite) {
 				vite.middlewares.use((request, response, next) => {

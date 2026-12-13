@@ -1,8 +1,8 @@
 import type { StaffSchoolMembership } from '$lib/auth/types';
 import type { Transport } from '@maya-invest/edaya-api-client';
-import { PUBLIC_API_URL } from '$env/static/public';
 import { bearerFetch } from '$lib/auth/bearer-fetch';
 import { authSession } from '$lib/auth/session.svelte';
+import { apiBaseUrl } from '$lib/env/api-target';
 import { lang } from '$lib/i18n';
 import { get } from 'svelte/store';
 import { directoryCache } from './directory-cache';
@@ -35,9 +35,9 @@ export function createBrowserTransport(getYearId: () => string | undefined, memb
 				headers.set('Content-Type', 'application/json');
 			}
 
-			const base = PUBLIC_API_URL;
+			const base = apiBaseUrl;
 			const url = resolveApiUrl(base, path);
-			if (method === 'GET' && new URL(url).pathname === '/core/directory/students') {
+			if (method === 'GET' && ['/core/directory/students', '/core/directory/staff', '/core/directory/teachers', '/core/directory/guardians'].includes(new URL(url).pathname)) {
 				const scope = JSON.stringify([authSession.authUserId, authSession.subjectId, authSession.grants, [...headers], base]);
 				return directoryCache.read<T>(scope, path, (etag) => {
 					const requestHeaders = new Headers(headers);

@@ -5,6 +5,7 @@
 	import DataState from '$lib/components/ui/DataState.svelte';
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
 	import { detailHref } from '$lib/detail-hrefs';
+	import { listRouteCacheKey } from '$lib/detail-route-patterns';
 	import { t } from '$lib/i18n';
 	import { readTeacherListFilters } from '$lib/list/list-url-filters';
 	import { detailNavigationSearch } from '$lib/navigation/detail-navigation';
@@ -12,7 +13,6 @@
 	import { currentRouteSurfaceHref, openDetailDrawer } from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import TeachersList from './components/TeachersList.svelte';
-	import { teacherListUsesFullRoster } from './lib/teacher-list-filters';
 	import {
 		TeachersPageState,
 		setTeachersPageState,
@@ -26,34 +26,9 @@
 	releaseRoutePageQueryOnDestroy(() => $page.url);
 
 	const query = teachersPage.queryListPage();
-	const urlFilters = $derived(readTeacherListFilters($page.url));
-
-	let wasFullRoster = false;
-
-	$effect(() => {
-		teachersPage.filters.hydrate(urlFilters);
-	});
-
-	$effect(() => {
-		if (!teachersPage.filters.ready) {
-			return;
-		}
-		void teachersPage.filters.values.q;
-		void teachersPage.filters.values.sort;
-		void teachersPage.filters.values.status;
-
-		if (!teacherListUsesFullRoster(teachersPage.filters.values)) {
-			teachersPage.clearFullRoster();
-			if (wasFullRoster) {
-				void teachersPage.refreshList();
-			}
-			wasFullRoster = false;
-			return;
-		}
-
-		wasFullRoster = true;
-		void teachersPage.loadFullRoster();
-	});
+	function directoryKey(url: URL) {
+		return JSON.stringify([listRouteCacheKey(url), readTeacherListFilters(url)]);
+	}
 
 	function selectTeacher(teacher: Teacher) {
 		const path = detailHref.schoolTeacherTab(teacher.id);
@@ -61,7 +36,7 @@
 	}
 </script>
 
-<PageQuery {query} loadingTitle={$t('school.teachers')}>
+<PageQuery {query} cache={false} cacheKey={directoryKey} preserveWhileLoading loadingSurfaceKey={listRouteCacheKey} loadingTitle={$t('school.teachers')}>
 	{#snippet children(data)}
 		<DataState
 			preserveShell

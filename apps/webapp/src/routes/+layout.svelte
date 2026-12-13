@@ -1,21 +1,26 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { version as release, browser } from '$app/environment';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/stores';
+	import * as env from '$env/static/public';
 	import favicon from '$lib/assets/favicon.svg';
 	import { bootstrapAuthOnly, bootstrapSession } from '$lib/auth/bootstrap';
 	import { shouldBootstrapAuthOnly } from '$lib/auth/bootstrap-route';
 	import ApiDevBanner from '$lib/components/dev/ApiDevBanner.svelte';
 	import ConfirmModal from '$lib/components/ui/ConfirmModal.svelte';
 	import ToastHost from '$lib/components/ui/ToastHost.svelte';
+	import { apiBaseUrl } from '$lib/env/api-target';
 	import { t } from '$lib/i18n';
 	import { provideDirtyWork } from '$lib/interaction/dirty-work.svelte';
 	import { appGoto, isWizardOnboardingNavigation, shouldBlockStaleOnboardingNavigation } from '$lib/navigation/app-navigation';
+	import { startNavigation } from '@edaya/web-auth/performance';
 	import { onMount } from 'svelte';
 	import '../app.css';
 
 	const { children } = $props();
 	const dirtyWork = provideDirtyWork();
+	if (browser && env.PUBLIC_APP_ENV === 'production')
+		startNavigation($page.url, apiBaseUrl, release, true);
 
 	function blockStaleOnboardingIfNeeded(to: URL | null | undefined): boolean {
 		return shouldBlockStaleOnboardingNavigation({
@@ -26,6 +31,8 @@
 	}
 
 	beforeNavigate((navigation) => {
+		if (browser && env.PUBLIC_APP_ENV === 'production' && navigation.to)
+			startNavigation(navigation.to.url, apiBaseUrl, release);
 		if (!browser) {
 			return;
 		}
@@ -98,7 +105,7 @@
 		}
 
 		const pathname = $page.url.pathname;
-		if (pathname === '/')
+		if (pathname === '/' || pathname === '/login')
 			return; // The entry page resolves the session before choosing a destination.
 		if (shouldBootstrapAuthOnly(pathname)) {
 			void bootstrapAuthOnly();

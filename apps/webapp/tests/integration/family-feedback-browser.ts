@@ -140,6 +140,7 @@ try {
 			body = { wizardCompleted: true, maxReachedStep: 4, schoolStepSubmitted: true, structureStepSubmitted: true };
 		if (path.endsWith('/schools/school'))
 			body = { id: 'school', name: 'Test School', shortName: 'Test', timeZone: 'UTC' };
+		if (path.endsWith('/get-academic-context')) body = { school: { id: 'school', name: 'Test School', shortName: 'Test', timeZone: 'UTC' }, years: [{ id: 'year', schoolId: 'school', name: '2026–2027', startDate: '2026-09-01', endDate: '2027-06-30', status: 'published' }], periods: [] };
 		if (path.endsWith('/academic-years/list'))
 			body = [{ id: 'year', schoolId: 'school', name: '2026–2027', startDate: '2026-09-01', endDate: '2027-06-30', status: 'published' }];
 		if (path.includes('get-app-shell-counts'))

@@ -102,6 +102,8 @@ Commands:
   unit                     Run workspace unit tests.
   tooling                  Run the complete tooling package test suite.
   integration              Run supervised integration suites; selected suites never qualify a release.
+  rust                     Run browser suites against a local Rust Worker.
+  rust-benchmark           Measure Staff browser journeys against the local Rust Worker.
 
 Options:
   -h, --help               Show help for this command.
@@ -140,6 +142,28 @@ Options:
 
 Examples:
   bun repo test integration
+
+Usage: bun repo test rust [options]
+
+Run browser suites against a local Rust Worker.
+
+Options:
+  -h, --help               Show help for this command.
+  --suite <id>
+      Select one browser suite. Values: availability, onboarding, provisioned, webadmin, demo, student-profile, grading-entry, owner-school-switching, school-year-switcher, shared-design, guardian-profile, subject-enrollment, imports-ui, account-settings-ui, notification-log-ui, inbox-pages-ui, messaging-ui, family-feedback-ui, permission-profiles, teacher-tabs, attendance-ui, assessment-permissions, grading-configuration, timetable-selection.
+
+Examples:
+  bun repo test rust
+
+Usage: bun repo test rust-benchmark
+
+Measure Staff browser journeys against the local Rust Worker.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo test rust-benchmark
 
 Usage: bun repo build <staging|production>
 

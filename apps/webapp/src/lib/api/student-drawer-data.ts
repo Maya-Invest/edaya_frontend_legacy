@@ -17,6 +17,8 @@ import {
 	uniqueIds,
 } from '$lib/api/entity-list-filters';
 
+import { workspaceQuery } from './performance';
+
 type SchoolClient = ReturnType<typeof getBrowserSchoolClient>;
 type EnrollmentRaw = components['schemas']['StudentClassEnrollment'];
 type AssessmentRaw = components['schemas']['Assessment'];
@@ -84,6 +86,10 @@ export async function loadStudentEnrollmentHistory(
 	client: SchoolClient,
 	studentId: string,
 ): Promise<StudentEnrollmentHistoryItem[]> {
+	if (workspaceQuery('placements')) {
+		const { enrollments, classes } = await client.queries.getStudentPlacementHistory({ studentId });
+		return mapStudentEnrollmentHistory(enrollments, new Map(classes.map(row => [row.id, row.name])));
+	}
 	const enrollmentsRaw = await listAllEntityPages(
 		query => client.entities.enrollments.list(query),
 		{ baseQuery: enrollmentsForStudents([studentId]) },
@@ -222,7 +228,7 @@ export async function loadStudentAttendanceHistory(
 
 export function mapIncidentSanctions(
 	sanctionsRaw: StudentDisciplinaryActionRaw[],
-	disciplinaryActionsRaw: DisciplinaryActionRaw[],
+	disciplinaryActionsRaw: Pick<DisciplinaryActionRaw, 'id' | 'name'>[],
 	studentNames: ReadonlyMap<string, string>,
 ): IncidentSanctionRow[] {
 	const actionById = new Map(disciplinaryActionsRaw.map(action => [action.id, action]));
@@ -244,6 +250,10 @@ export async function loadIncidentSanctions(
 	incidentId: string,
 	studentNames: ReadonlyMap<string, string>,
 ): Promise<IncidentSanctionRow[]> {
+	if (workspaceQuery('sanctions')) {
+		const { sanctions, actions } = await client.queries.getIncidentSanctions({ incidentId });
+		return mapIncidentSanctions(sanctions, actions, studentNames);
+	}
 	const sanctionsRaw = await listAllEntityPages(
 		query => client.entities.studentDisciplinaryActions.list(query),
 		{ baseQuery: disciplinaryActionsForIncident(incidentId) },

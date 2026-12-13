@@ -13,6 +13,6 @@
 	} = $props();
 	const query = (url: URL, request: PageQueryRequest | undefined = undefined) => owner.query(rows, url, request);
 </script>
-<PageQuery cache={false} {query} cacheKey={() => owner.identity(rows)} loadingTitle={$t('profile.additionalFields')}>
+<PageQuery backgroundLoading cache={false} {query} cacheKey={() => owner.identity(rows)} loadingTitle={$t('profile.additionalFields')}>
 	{#snippet children(data)}{#if data.status === 'error'}<p role="alert" class="mb-3 text-sm text-destructive">{data.errorMessage}</p>{/if}{/snippet}
 </PageQuery>

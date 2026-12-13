@@ -93,6 +93,7 @@ let getSessionImpl: () => Promise<{ data: { session: unknown; user: unknown } }>
 });
 
 mock.module('$lib/auth/client', () => ({
+	restoreAccount: () => getSessionImpl(),
 	authClient: {
 		getSession: () => getSessionImpl(),
 	},

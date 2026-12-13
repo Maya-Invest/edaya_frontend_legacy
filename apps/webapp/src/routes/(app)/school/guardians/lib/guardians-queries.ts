@@ -9,7 +9,7 @@ export function querySchoolGuardiansPage(state: GuardiansPageState) {
 		load: async (signal) => {
 			signal.throwIfAborted();
 			state.hydrateFiltersFromUrl();
-			await state.loadFirstPage();
+			await state.loadFirstPage(signal);
 			signal.throwIfAborted();
 			return { totalGuardians: state.totalGuardians };
 		},

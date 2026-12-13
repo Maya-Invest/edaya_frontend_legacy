@@ -37,7 +37,7 @@ async function main() {
 				if (id === '\0assessment-environment')
 					return 'export const browser = true;';
 				if (id === '\0assessment-entry')
-					return `import '/src/app.css'; import {mount} from 'svelte'; import Harness from '/tests/fixtures/assessment-permissions/Harness.svelte'; mount(Harness,{target:document.getElementById('app')});`;
+					return `import '/src/app.css'; import { prepareLanguage } from '/src/lib/i18n'; await prepareLanguage(location.pathname); import {mount} from 'svelte'; import Harness from '/tests/fixtures/assessment-permissions/Harness.svelte'; mount(Harness,{target:document.getElementById('app')});`;
 			},
 			configureServer(vite) {
 				vite.middlewares.use('/assessment-fixture', (_request, response) => {

@@ -1,4 +1,4 @@
-import { PUBLIC_API_URL } from '$env/static/public';
+import { apiBaseUrl } from '$lib/env/api-target';
 import { resolveApiUrl } from './http';
 import { exportProfilePhotoJpeg, ProfilePhotoTooLargeError, PROFILE_PHOTO_FILE_NAME, PROFILE_PHOTO_JPEG_MIME } from './profile-photo-normalize';
 import {
@@ -15,7 +15,7 @@ export function profilePhotoContentPath(attachmentId: string): string {
 }
 
 export function buildProfilePhotoContentUrl(attachmentId: string): string {
-	return resolveApiUrl(PUBLIC_API_URL, profilePhotoContentPath(attachmentId));
+	return resolveApiUrl(apiBaseUrl, profilePhotoContentPath(attachmentId));
 }
 
 export function withPhotoCacheBust(photoUrl: string): string {
