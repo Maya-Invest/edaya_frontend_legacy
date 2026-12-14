@@ -1,5 +1,6 @@
 import { checkpoint } from '../../coverage/checkpoint'
 import { expect, owner, test } from '../../fixtures/browser'
+import { expectLoginReady } from '../../fixtures/staff'
 
 test.use({ seed: 'staff' })
 test('W18 account preferences survive reload, then sign out through Security', async ({ scenario }) => {
@@ -31,8 +32,8 @@ test('W18 account preferences survive reload, then sign out through Security', a
   await expect(profile.getByTestId('account-identifier').first()).toBeVisible()
   await expect(profile.getByText('invited-school-owner@edaya.test', { exact: true }).first()).toBeVisible()
   await profile.getByRole('button', { name: /sign out/i }).click()
-  await expect(page).toHaveURL(/\/login/)
+  await expectLoginReady(page)
   await page.goto(`${scenario.staff}/dashboard?modal=account-profile`)
-  await expect(page).toHaveURL(/\/login/)
+  await expectLoginReady(page)
   checkpoint('account-logout')
 })
