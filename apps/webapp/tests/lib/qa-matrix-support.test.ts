@@ -65,6 +65,14 @@ describe('qa-matrix-support timetable paths', () => {
 		expect(resolveEndpoint('/school/messages/[id]', 'http://local', { ...entities, conversationId: null })).toBeNull();
 	});
 
+	test('a permission profile requires its own fixture even when a student is available', () => {
+		const entities = { ...emptyEntities(), studentId: 'child' };
+		const path = '/configuration/permission-profiles/[id]';
+		expect(resolveEndpoint(path, 'http://local', entities)).toBeNull();
+		expect(resolveEndpoint(path, 'http://local', { ...entities, permissionProfileId: 'staff-profile' }))
+			.toBe('http://local/configuration/permission-profiles/staff-profile');
+	});
+
 	test('resolveEndpoint substitutes family-feedback campaign ids', () => {
 		const entities = {
 			...emptyEntities(),

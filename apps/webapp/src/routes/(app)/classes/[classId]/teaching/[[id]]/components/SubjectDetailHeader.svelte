@@ -55,21 +55,7 @@
 			return;
 		offeringBusy = true;
 		try {
-			const next = !isOffered;
-			const ok = await teachingPage.performSetClassSubjectOffered({
-				classSubjectId: subject.id,
-				isOffered: next,
-				expectedParticipationRevision: subject.participationRevision ?? 0,
-				successMessage: get(t)('subjects.offeredUpdated'),
-			});
-			if (ok) {
-				teachingPage.patchSubject(subject.id, {
-					isOffered: next,
-					participationRevision: (subject.participationRevision ?? 0) + 1,
-				});
-				if (subject.classId)
-					await teachingPage.refreshSlice(subject.classId);
-			}
+			await teachingPage.toggleOffering(subject, get(t)('subjects.offeredUpdated'), subject.classId);
 		}
 		finally {
 			offeringBusy = false;

@@ -2,27 +2,18 @@ import type { GenerateSchoolResult } from '$lib/api/mutations/timetable-generati
 import type { components } from '$lib/api/schema';
 import type { TimetablePlacementOverrides } from '$lib/scheduling/timetable-placement-parameters';
 import type { ClassNode } from '$lib/types/school';
+import type { TimetablePlanningPort } from './application/timetable-planning';
 import type { TimetableMutationResult } from './lib/timetable-generation-errors';
-import { academicContext } from '$lib/academic/context.svelte';
 import { listAllEntityPagesByIds, listAllEntityPagesForIdFilters } from '$lib/api/entity-list-filters';
-import { executeMutation } from '$lib/api/mutations/execute-mutation';
-import {
-  generateSchoolTimetable,
-} from '$lib/api/mutations/timetable-generation.mutations';
 import { academicYearPlanningRange } from '$lib/api/planning-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { teacherNameForClassSubject } from '$lib/api/teacher-display';
 import { formatDateInput } from '$lib/date/format';
-import { entityVersions } from '$lib/entity-versions.svelte';
-import { lang, t } from '$lib/i18n';
 import { catalogSubjectName } from '$lib/i18n/catalog-label';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import {
   buildTimetablePlacementParameters,
 
 } from '$lib/scheduling/timetable-placement-parameters';
-import { toast } from '$lib/toast.svelte';
-import { get } from 'svelte/store';
 import {
   parseTimetableGenerationError,
   timetableErrorMessage,
@@ -33,10 +24,6 @@ import {
   sortTimetableClasses,
 
 } from './timetable-planning';
-
-function translateTimetable(key: string, vars?: Record<string, string | number>) {
-  return get(t)(key, vars);
-}
 
 export type TimetableGenerationOptions = components['schemas']['TimetableGenerationOptions'];
 export type ClassSubject = components['schemas']['ClassSubject'];
@@ -49,6 +36,8 @@ export interface TimetablePlanningRow {
 }
 
 export class TimetablePlanningPageState {
+	constructor(private readonly ports: TimetablePlanningPort) {}
+
   private readonly versions = new RouteVersionSnapshot(['planning', 'subjects', 'teachers', 'school', 'periodDefinitions']);
 
   private activeScope: string | undefined;
@@ -90,15 +79,15 @@ export class TimetablePlanningPageState {
   activeRange = $state<{ startDate: string; endDate: string } | null>(null);
 
   get academicYearRange() {
-    return academicYearPlanningRange(academicContext.year);
+    return academicYearPlanningRange(this.ports.academicContext.year);
   }
 
   get range() {
     if (this.activeRange) {
       return this.activeRange;
     }
-    const period = academicContext.period;
-    const year = academicContext.year;
+    const period = this.ports.academicContext.period;
+    const year = this.ports.academicContext.year;
     return {
       startDate: formatDateInput(period?.startDate ?? year?.startDate),
       endDate: formatDateInput(period?.endDate ?? year?.endDate),
@@ -111,8 +100,8 @@ export class TimetablePlanningPageState {
 
   get classes() {
     return sortTimetableClasses(
-      academicContext.classes.filter(row => row.academicYearId === academicContext.yearId),
-      academicContext.gradeLevels,
+      this.ports.academicContext.classes.filter(row => row.academicYearId === this.ports.academicContext.yearId),
+      this.ports.academicContext.gradeLevels,
     );
   }
 
@@ -143,28 +132,27 @@ export class TimetablePlanningPageState {
     this.loadStatus = 'loading';
     this.loadError = '';
     try {
-      const client = getBrowserSchoolClient();
-      const yearId = academicContext.yearId;
+      const yearId = this.ports.academicContext.yearId;
       const classSubjects = await listAllEntityPagesForIdFilters(
-        query => client.entities.classSubjects.list(query),
+        query => this.ports.listClassSubjects(query),
         [{ field: 'classGroupId', ids: this.classes.map(row => row.id) }],
       );
       if (generation !== this.generation)
         return;
       const classSubjectIds = classSubjects.map(row => row.id);
       const [subjects, teacherAssignments] = await Promise.all([
-        listAllEntityPagesByIds(query => client.entities.subjects.list(query), classSubjects.map(row => row.subjectId)),
-        listAllEntityPagesForIdFilters(query => client.entities.teacherAssignments.list(query), [{ field: 'classSubjectId', ids: classSubjectIds }], { extraQuery: { academicYearId: yearId, status: 'active' } }),
+        listAllEntityPagesByIds(query => this.ports.listSubjects(query), classSubjects.map(row => row.subjectId)),
+        listAllEntityPagesForIdFilters(query => this.ports.listTeacherAssignments(query), [{ field: 'classSubjectId', ids: classSubjectIds }], { extraQuery: { academicYearId: yearId, status: 'active' } }),
       ]);
       if (generation !== this.generation)
         return;
-      const teachers = await listAllEntityPagesByIds(query => client.entities.teachers.list(query), teacherAssignments.map(row => row.teacherId));
+      const teachers = await listAllEntityPagesByIds(query => this.ports.listTeachers(query), teacherAssignments.map(row => row.teacherId));
       if (generation !== this.generation)
         return;
       this.classSubjects = classSubjects;
       this.subjectLabels = Object.fromEntries(subjects.map(subject => [
         subject.id,
-        catalogSubjectName(subject.name, get(lang), subject.shortName),
+        catalogSubjectName(subject.name, this.ports.language(), subject.shortName),
       ]));
       const instructorSources = {
         teachersRaw: teachers,
@@ -185,16 +173,16 @@ export class TimetablePlanningPageState {
       if (generation !== this.generation)
         return;
       this.loadStatus = 'error';
-      this.loadError = timetableErrorMessage(error, translateTimetable);
+      this.loadError = timetableErrorMessage(error, this.ports.translate);
       throw error;
     }
   }
 
   private describeMutationError(error: unknown) {
-    return parseTimetableGenerationError(error, translateTimetable, {
+    return parseTimetableGenerationError(error, this.ports.translate, {
       classLabels: Object.fromEntries(this.classes.map(row => [row.id, row.name])),
       classSubjectLabels: Object.fromEntries(this.classSubjects.map(row => [row.id, this.subjectLabels[row.subjectId]]).filter((entry): entry is [string, string] => Boolean(entry[1]))),
-      locale: get(lang) === 'fr' ? 'fr-FR' : 'en-US',
+      locale: this.ports.language() === 'fr' ? 'fr-FR' : 'en-US',
     });
   }
 
@@ -205,7 +193,7 @@ export class TimetablePlanningPageState {
     this.busy = true;
     let failure: ReturnType<typeof parseTimetableGenerationError> | undefined;
     try {
-      const result = await executeMutation({
+      const result = await this.ports.executeMutation({
         request: async () => {
           try {
             return await request();
@@ -221,13 +209,13 @@ export class TimetablePlanningPageState {
         },
         versionKeys: ['planning'],
       }, {
-        bump: key => entityVersions.bump(key),
-        success: message => toast.success(message),
+        bump: key => this.ports.entityVersions.bump(key),
+        success: message => this.ports.toast.success(message),
         error: (message) => {
           if (!failure || !options?.reportInModal)
-            toast.error(failure?.summary ?? message);
+            this.ports.toast.error(failure?.summary ?? message);
         },
-        translate: translateTimetable,
+        translate: this.ports.translate,
       });
       return result !== null
         ? { ok: true, value: result }
@@ -245,8 +233,8 @@ export class TimetablePlanningPageState {
     endDate: string;
     options?: TimetableGenerationOptions;
   } & TimetablePlacementOverrides): Promise<TimetableMutationResult<GenerateSchoolResult>> {
-    const academicYearId = academicContext.yearId;
-    const schoolId = academicContext.schools[0]?.id;
+    const academicYearId = this.ports.academicContext.yearId;
+    const schoolId = this.ports.academicContext.schools[0]?.id;
     this.generationPhase = 'generating';
     return this.runMutation(async () => {
         let classes: ClassNode[];
@@ -254,10 +242,10 @@ export class TimetablePlanningPageState {
           classes = selectedTimetableClasses(this.classes, input.classGroupIds);
         }
         catch {
-          throw new Error(translateTimetable('timetable.invalidClassSelection'));
+          throw new Error(this.ports.translate('timetable.invalidClassSelection'));
         }
         this.generationResult = null;
-        const result = await generateSchoolTimetable({
+        const result = await this.ports.generateSchoolTimetable({
           academicYearId,
           startDate: input.startDate,
           endDate: input.endDate,
@@ -265,7 +253,7 @@ export class TimetablePlanningPageState {
           placementParameters: buildTimetablePlacementParameters(input),
           classGroupIds: classes.map(row => row.id),
         });
-        if (academicContext.yearId === academicYearId && academicContext.schools[0]?.id === schoolId) {
+        if (this.ports.academicContext.yearId === academicYearId && this.ports.academicContext.schools[0]?.id === schoolId) {
           this.generationResult = result;
           this.activeRange = { startDate: input.startDate, endDate: input.endDate };
         }

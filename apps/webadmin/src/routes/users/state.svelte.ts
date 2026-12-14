@@ -1,20 +1,22 @@
+import type { Administration } from '$lib/composition/context';
 import type { components } from '@maya-invest/edaya-api-client/schema';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
-import { adminSession, platform, errorMessage } from '$lib/api/client';
+import { errorMessage } from '$lib/application/errors';
 import { can } from '$lib/auth/platform-session';
 import { createAdministrationMutation } from '$lib/state/administration.svelte';
 import { SvelteURL } from 'svelte/reactivity';
 import { fromStore } from 'svelte/store';
 
-export function createUsersState() {
+export function createUsersState(dependencies: Pick<Administration, 'adminSession' | 'id' | 'operators'>) {
+	const { adminSession, operators: api } = dependencies;
 	const admission = fromStore(adminSession);
 	let rows = $state<components['schemas']['PlatformUserResponse'][]>([]);
 	let loading = $state(false);
 	let error = $state('');
 	let revision = $state(0);
-	const mutation = createAdministrationMutation(() => {
+	const mutation = createAdministrationMutation(dependencies, () => {
 		revision++;
 	});
 	let editing = $state(false);
@@ -33,8 +35,7 @@ export function createUsersState() {
 			return;
 		}
 		loading = true;
-		void platform.platformUsers
-			.list()
+		void api.list()
 			.then((data) => {
 			if (active) {
 				rows = data;
@@ -110,8 +111,8 @@ export function createUsersState() {
 		},
 		async save() {
 			const result = draft.id
-				? await mutation.run('operator.update', { id: draft.id, revision: draft.revision, active: draft.active, permissions: draft.permissions, reason: draft.reason }, input => platform.platformUsers.updateOperator(input))
-				: await mutation.run('operator.create', { email: draft.email, permissions: draft.permissions }, input => platform.platformUsers.create(input));
+				? await mutation.run('operator.update', { id: draft.id, revision: draft.revision, active: draft.active, permissions: draft.permissions, reason: draft.reason }, input => api.updateOperator(input))
+				: await mutation.run('operator.create', { email: draft.email, permissions: draft.permissions }, input => api.create(input));
 			if (result)
 				editing = false;
 		},

@@ -1,17 +1,18 @@
+import type { Administration } from '$lib/composition/context';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
-import { adminSession } from '$lib/api/client';
-import { restoreLocale, t } from '$lib/ui.svelte';
+import { t } from '$lib/ui.svelte';
 import { onMount } from 'svelte';
 import { fromStore } from 'svelte/store';
 
-export function createShellState() {
+export function createShellState(dependencies: Pick<Administration, 'adminSession' | 'restoreLocale'>) {
+	const { adminSession } = dependencies;
 	const admission = fromStore(adminSession);
 	let logoutError = $state('');
 	let menu = $state(false);
 	onMount(() => {
-		restoreLocale();
+		dependencies.restoreLocale();
 		void adminSession.restore();
 	});
 	$effect(() => {

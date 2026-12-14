@@ -1,13 +1,12 @@
 import type { OnboardingDraft } from '$lib/onboarding/types';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { bootstrapSession, resetBootstrapSession } from '$lib/auth/bootstrap';
 import { bootstrapAppShell, resetAppShellBootstrap } from '$lib/auth/bootstrap-app';
 import { authSession } from '$lib/auth/session.svelte';
+import { provision } from '$lib/composition/provision';
 import { t } from '$lib/i18n';
 import { saveDraft } from '$lib/onboarding/draft-storage';
 import { onboardingUserErrorMessage } from '$lib/onboarding/onboarding-user-error';
 import {
-	saveProvisionAttempt,
 	loadProvisionAttempt,
 	markProvisionAttemptBootstrapReady,
 	markProvisionAttemptCommitted,
@@ -162,12 +161,6 @@ export async function submitProvisionOnboarding(
 		}
 		const attempt = resolveProvisionAttempt(authUserId, draft, reconciled);
 		const includeStaff = (payload.invites?.length ?? 0) > 0;
-		const client = getBrowserSchoolClient();
-		if (typeof client.onboarding.provision !== 'function') {
-			console.error('[onboarding] client.onboarding.provision is missing — restart vite / clear .vite cache');
-			return failWithUserMessage(null, options?.onError);
-		}
-
 		const waitStarted = performance.now();
 		emitProgress(options?.onProgress, {
 			phase: 'provision',
@@ -181,20 +174,14 @@ export async function submitProvisionOnboarding(
 			});
 		}, 200);
 
-		let result: Awaited<ReturnType<typeof client.onboarding.provision>>;
+		let result: Awaited<ReturnType<typeof provision>>;
 		try {
-			saveProvisionAttempt(authUserId, { ...attempt, submitted: true });
-			result = await client.onboarding.provision({
-				...payload,
-				schoolId: attempt.schoolId,
-				requestId: attempt.requestId,
-			});
+			result = await provision(authUserId, attempt, payload);
 		}
 		finally {
 			clearInterval(progressInterval);
 		}
 
-		markProvisionAttemptCommitted(authUserId, result.schoolId);
 		const completedIds = completedIdsFromPhases(result.phases);
 		emitProgress(options?.onProgress, {
 			phase: 'provision',

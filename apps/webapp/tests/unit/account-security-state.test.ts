@@ -1,38 +1,38 @@
+import { fakePort } from '@edaya/web-testing';
+import type { SecurityPort } from '$lib/application/security';
 import type { AccountIdentifier, AuthFailure, AuthSnapshot } from '$lib/auth/client';
-import { readFile } from 'node:fs/promises';
-import { plugin } from 'bun';
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
+import { beforeEach, describe, expect, test } from 'bun:test';
 
-plugin({ name: 'account-security-runes', setup(builder) {
- builder.onLoad({ filter: /account-security\/security-page\.svelte\.ts$/ }, async ({ path }) => ({ contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await readFile(path, 'utf8')), { filename: path, generate: 'client' }).js.code, loader: 'js' }));
-} });
+
 const session = { authUserId: 'login' as string | null };
 let identifiers: AccountIdentifier[];
 let snapshot: { data: AuthSnapshot | null; error: AuthFailure | null };
 let status: { data: { totpEnabled: boolean; totpRequired: boolean } | null; error: AuthFailure | null };
-let unlinkResult: { data: object | null; error: AuthFailure | null };
+let unlinkResult: { data: { success: true } | null; error: AuthFailure | null };
 let readSession: () => Promise<typeof snapshot>;
 const calls: string[] = [];
 const navigated: string[] = [];
-mock.module('$lib/auth/session.svelte', () => ({ authSession: session }));
-mock.module('$lib/auth/client', () => ({ authClient: {
- getSession: () => { calls.push('session'); return readSession(); },
- security: async () => { calls.push('security'); return status; },
- unlinkIdentifier: async () => { calls.push('unlink'); return unlinkResult; },
- signOut: async () => { calls.push('signout'); return unlinkResult; },
-} }));
-mock.module('$lib/i18n', () => ({ t: { subscribe(run: (translate: (key: string) => string) => void) { run(key => key); return () => {}; } } }));
+const ports: SecurityPort = {
+	session,
+	translate: key => key,
+	navigate: href => { navigated.push(href); },
+	account: fakePort<SecurityPort['account']>({
+		getSession: () => { calls.push('session'); return readSession(); },
+		security: async () => { calls.push('security'); return status; },
+		unlinkIdentifier: async () => { calls.push('unlink'); return unlinkResult; },
+		signOut: async () => { calls.push('signout'); return unlinkResult; },
+	}),
+};
 const { SecurityPage } = await import('../../src/lib/smart-components/account-security/security-page.svelte');
 beforeEach(() => {
  session.authUserId = 'login'; calls.length = 0; navigated.length = 0;
  identifiers = [{ id: 'primary', kind: 'email', value: 'person@example.test', recoveryEligible: true }, { id: 'backup', kind: 'email', value: 'backup@example.test', recoveryEligible: false }];
  snapshot = { data: { user: { id: 'login', accountId: 'login', email: 'person@example.test', phone: null, name: 'Person', emailVerified: true }, account: { id: 'login', identifiers }, session: { id: 'session', expiresAt: '', createdAt: '' } }, error: null };
  status = { data: { totpEnabled: false, totpRequired: false }, error: null };
- unlinkResult = { data: {}, error: null };
+ unlinkResult = { data: { success: true }, error: null };
  readSession = async () => snapshot;
 });
-const create = () => new SecurityPage(href => navigated.push(href));
+const create = () => new SecurityPage(ports);
 describe('account security summary and explicit actions', () => {
  test('reads summary without mutations or a school context', async () => {
   const state = create(); expect(await state.load()).toBe(true);
@@ -62,7 +62,7 @@ describe('account security summary and explicit actions', () => {
   const state = create(); await state.load(); unlinkResult = { data: null, error: { code: 'reauthentication_required', status: 401, message: 'Verify' } };
   expect(await state.unlink('backup')).toBe(false); expect(state.needsAuthentication).toBe(true); expect(navigated).toEqual([]);
   await state.load(); expect(calls.filter(call => call === 'unlink')).toHaveLength(1);
-  unlinkResult = { data: {}, error: null }; expect(await state.unlink('backup')).toBe(true); expect(navigated).toEqual(['/login']);
+  unlinkResult = { data: { success: true }, error: null }; expect(await state.unlink('backup')).toBe(true); expect(navigated).toEqual(['/login']);
  });
  test('rejects responses after account changes or disposal', async () => {
   for (const change of ['account', 'dispose']) {

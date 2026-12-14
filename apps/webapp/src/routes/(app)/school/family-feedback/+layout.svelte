@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type { CampaignHistoryRow } from './lib/family-feedback-history.svelte';
 	import { page } from '$app/stores';
+	import { academicContext } from '$lib/academic/context.svelte';
 	import DataState from '$lib/components/ui/DataState.svelte';
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
 	import { detailHref } from '$lib/detail-hrefs';
@@ -14,6 +15,7 @@
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import { onDestroy, untrack } from 'svelte';
 	import FamilyFeedbackList from './components/FamilyFeedbackList.svelte';
+	import { createCampaigns } from './composition/campaigns';
 	import {
 		FamilyFeedbackPageState,
 		setFamilyFeedbackPageState,
@@ -21,13 +23,13 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const familyFeedbackPage = new FamilyFeedbackPageState(() => $page.url);
+	const familyFeedbackPage = new FamilyFeedbackPageState(() => $page.url, createCampaigns());
 	setFamilyFeedbackPageState(familyFeedbackPage);
-	onDestroy(() => familyFeedbackPage.history.clear());
+	onDestroy(() => familyFeedbackPage.dispose());
 	registerVersionInvalidation(familyFeedbackPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);
 
-	const query = familyFeedbackPage.queryListPage();
+	const query = familyFeedbackPage.queryListPage(() => academicContext.shellReady);
 	const urlFilters = $derived(readFamilyFeedbackListFilters($page.url));
 
 	$effect(() => {

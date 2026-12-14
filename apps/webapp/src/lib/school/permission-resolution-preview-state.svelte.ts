@@ -1,8 +1,10 @@
 import type { components } from '$lib/api/schema';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
+import type { PermissionResolutionPreviewPort } from '$lib/application/permission-resolution-preview';
 import { SvelteSet } from 'svelte/reactivity';
 
 export class PermissionResolutionPreviewState {
+	constructor(private readonly ports: PermissionResolutionPreviewPort) {}
+
   labels = $state<Record<number, string>>({});
   private version = 0;
 
@@ -10,7 +12,6 @@ export class PermissionResolutionPreviewState {
     const version = ++this.version;
     this.labels = {};
     const labels: Record<number, string> = {};
-    const client = getBrowserSchoolClient();
     const years = [...new SvelteSet(report.changes.map(change => change.academicYearId))];
     for (const academicYearId of years) {
       const items = report.changes.flatMap((change, index) => change.academicYearId === academicYearId
@@ -23,7 +24,7 @@ export class PermissionResolutionPreviewState {
       for (let offset = 0; offset < items.length; offset += 40) {
         const chunk = items.slice(offset, offset + 40);
         try {
-          const result = await client.authorization.scopeRender({ academicYearId, items: chunk.map(({ permission, scopes }) => ({ permission, scopes })) });
+          const result = await this.ports.scopeRender({ academicYearId, items: chunk.map(({ permission, scopes }) => ({ permission, scopes })) });
           for (const [position, item] of chunk.entries()) rendered[`${item.index}:${item.side}`] = result.items[position]?.scopes.filter(scope => scope.scope.kind !== 'school').map(scope => scope.label).join('; ') ?? '—';
         }
         catch {

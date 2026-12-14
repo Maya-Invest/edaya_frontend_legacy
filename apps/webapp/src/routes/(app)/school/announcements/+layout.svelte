@@ -11,15 +11,18 @@
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { currentRouteSurfaceHref, openDetailDrawer } from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import {
 		AnnouncementsPageState,
 		setAnnouncementsPageState,
 	} from './announcements-page.svelte';
 	import AnnouncementsList from './components/AnnouncementsList.svelte';
+	import { createAnnouncements } from './composition/announcements';
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const announcementsPage = new AnnouncementsPageState(() => $page.url);
+	const announcementsPage = new AnnouncementsPageState(() => $page.url, createAnnouncements());
+	onDestroy(() => announcementsPage.dispose());
 	setAnnouncementsPageState(announcementsPage);
 	registerVersionInvalidation(announcementsPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

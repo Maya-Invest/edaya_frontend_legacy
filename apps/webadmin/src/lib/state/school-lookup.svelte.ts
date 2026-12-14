@@ -1,10 +1,12 @@
+import type { Administration } from '$lib/composition/context';
 import type { components } from '@maya-invest/edaya-api-client/schema';
-import { platform, errorMessage } from '$lib/api/client';
+import { errorMessage } from '$lib/application/errors';
 import { t } from '$lib/ui.svelte';
 
 export type School = components['schemas']['LookupSchoolsResponse']['items'][number];
 
-export function createSchoolLookup(selectedId: () => string) {
+export function createSchoolLookup(dependencies: Pick<Administration, 'directory'>, selectedId: () => string) {
+	const { directory: api } = dependencies;
 	const lookup = $state({
 		query: '',
 		picked: undefined as School | undefined,
@@ -23,8 +25,7 @@ export function createSchoolLookup(selectedId: () => string) {
 		if (!id || lookup.picked?.id === id)
 			return;
 		let current = true;
-		void platform.platformUsers
-			.lookupSchools({ id, limit: 1, offset: 0 })
+		void api.lookupSchools({ id, limit: 1, offset: 0 })
 			.then((result) => {
 				if (current) {
 					lookup.picked = result.items[0];
@@ -54,7 +55,7 @@ export function createSchoolLookup(selectedId: () => string) {
 		const timer = setTimeout(
 			async () => {
 				try {
-					const result = await platform.platformUsers.lookupSchools({ search, offset: start, limit: lookup.limit });
+					const result = await api.lookupSchools({ search, offset: start, limit: lookup.limit });
 					if (current) {
 						lookup.items = result.items;
 						lookup.total = result.total;

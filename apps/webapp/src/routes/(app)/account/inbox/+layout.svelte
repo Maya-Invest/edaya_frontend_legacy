@@ -10,7 +10,9 @@
 		openDetailDrawer,
 	} from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import NotificationsInboxView from './components/NotificationsInboxView.svelte';
+	import { createInbox } from './composition/inbox';
 	import {
 		InboxPageState,
 		setInboxPageState,
@@ -18,7 +20,8 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const inboxPage = new InboxPageState(() => $page.url);
+	const inboxPage = new InboxPageState(() => $page.url, createInbox());
+	onDestroy(() => inboxPage.clear());
 	setInboxPageState(inboxPage);
 	registerVersionInvalidation(inboxPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

@@ -80,20 +80,40 @@ async function main() {
     await page.getByRole('checkbox', { name: 'Amount', exact: true }).uncheck();
     await page.getByRole('textbox', { name: 'Find a column', exact: true }).press('Escape');
     assert.equal(await section.getByRole('columnheader', { name: 'Amount', exact: true }).count(), 0);
-    await section.getByRole('button', { name: 'Aminata Mariam Koné-Diabaté', exact: true }).click();
     const drawer = page.getByTestId('gallery-drawer');
-    await page.waitForFunction(() => document.querySelector('[data-testid="gallery-drawer"]')?.getAnimations().some(animation => animation.effect?.getTiming().duration === 250));
-    const entering = await drawer.evaluate(el => el.getAnimations().map(animation => ({ duration: animation.effect?.getTiming().duration, frames: (animation.effect as KeyframeEffect).getKeyframes() })));
-    assert(entering.some(animation => animation.duration === 250 && animation.frames.some(frame => String(frame.transform).includes('translate'))), 'Shared drawer must slide in using the enter-motion token');
+    // Observe before clicking and read the frames in the same browser task that
+    // detects the animation. A second round trip can outlast the 250 ms slide.
+    const observeSlide = async (click: () => Promise<void>) => {
+      const [snapshot] = await Promise.all([
+        page.waitForFunction(() => {
+          const el = document.querySelector('[data-testid="gallery-drawer"]');
+          if (!el) return false;
+          const slides = el.getAnimations().filter(animation => animation.effect?.getTiming().duration === 250);
+          if (!slides.length) return false;
+          return {
+            text: el.textContent,
+            transforms: slides.flatMap(animation => (animation.effect as KeyframeEffect).getKeyframes().map(frame => String(frame.transform))),
+          };
+        }),
+        click(),
+      ]);
+      try {
+        const sample = await snapshot.jsonValue();
+        assert(sample);
+        return sample;
+      } finally {
+        await snapshot.dispose();
+      }
+    };
+    const entering = await observeSlide(() => section.getByRole('button', { name: 'Aminata Mariam Koné-Diabaté', exact: true }).click());
+    assert(entering.transforms.some(frame => frame.includes('translate')), 'Shared drawer must slide in using the enter-motion token');
     await drawer.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
     assert.equal(Math.round((await drawer.boundingBox())!.width), 640);
     assert.equal(await drawer.evaluate(el => getComputedStyle(el).borderRadius), '0px');
     await page.screenshot({ path: resolve(output, 'drawer.png') });
-    await page.getByTestId('reference-drawer-close').click();
-    await page.waitForFunction(() => document.querySelector('[data-testid="gallery-drawer"]')?.getAnimations().some(animation => animation.effect?.getTiming().duration === 250));
-    const leaving = await drawer.evaluate(el => ({ text: el.textContent, animations: el.getAnimations().map(animation => ({ duration: animation.effect?.getTiming().duration, frames: (animation.effect as KeyframeEffect).getKeyframes() })) }));
+    const leaving = await observeSlide(() => page.getByTestId('reference-drawer-close').click());
     assert(leaving.text?.includes('Aminata'), 'Closing must retain the message content through the exit');
-    assert(leaving.animations.some(animation => animation.duration === 250 && animation.frames.some(frame => String(frame.transform).includes('translate'))), `Unmounted drawers must finish their slide-out transition: ${JSON.stringify(leaving.animations)}`);
+    assert(leaving.transforms.some(frame => frame.includes('translate')), 'Unmounted drawers must finish their 250 ms slide-out transition');
     await drawer.waitFor({ state: 'hidden' });
     assert(await section.getByRole('button', { name: 'Aminata Mariam Koné-Diabaté', exact: true }).evaluate(el => el === document.activeElement));
 

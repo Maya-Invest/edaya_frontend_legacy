@@ -1,3 +1,5 @@
+import { createSessionBootstrap, type SessionBootstrapPort } from '$lib/application/session-bootstrap';
+import { fakePort } from '@edaya/web-testing';
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { ApiError } from '@maya-invest/edaya-api-client';
 
@@ -8,29 +10,6 @@ const effectiveGrants = mock(async () => ({
 	schoolId: 'sch1',
 	assuranceLevel: 'verified',
 	grants: [{ source: 'owner' }],
-}));
-
-mock.module('$lib/api/school-client', () => ({
-	getBrowserSchoolClient: () => ({
-		authorization: { profiles, effectiveGrants },
-	}),
-}));
-
-mock.module('$lib/api/staff-data', () => ({
-	fetchSessionStaffProfile: async () => ({
-		profile: { subjectId: 'user-1', name: 'Staff' },
-		notificationEmail: null,
-		notificationPhone: null,
-	}),
-}));
-
-mock.module('$lib/onboarding/sync-account-status', () => ({
-	fetchServerOnboardingAccountStatus: async () => ({
-		wizardCompleted: true,
-		maxReachedStep: 4,
-		schoolStepSubmitted: true,
-		structureStepSubmitted: true,
-	}),
 }));
 
 const authSession = {
@@ -84,22 +63,30 @@ const authSession = {
 	setOnboardingStatusUnknown: mock(() => {}),
 };
 
-mock.module('$lib/auth/session.svelte', () => ({
-	authSession,
-}));
-
 let getSessionImpl: () => Promise<{ data: { session: unknown; user: unknown } }> = async () => ({
 	data: { session: { id: 's1' }, user: { id: 'user-1', email: 'staff@school.edu' } },
 });
 
-mock.module('$lib/auth/client', () => ({
-	restoreAccount: () => getSessionImpl(),
-	authClient: {
-		getSession: () => getSessionImpl(),
-	},
+const { bootstrapSession, resetBootstrapSession } = createSessionBootstrap(fakePort<SessionBootstrapPort>({
+	authSession: authSession as SessionBootstrapPort['authSession'],
+	getSession: () => getSessionImpl() as ReturnType<SessionBootstrapPort['getSession']>,
+	restoreAccount: () => getSessionImpl() as ReturnType<SessionBootstrapPort['getSession']>,
+	profiles: profiles as SessionBootstrapPort['profiles'],
+	effectiveGrants: async () => await effectiveGrants() as Awaited<ReturnType<SessionBootstrapPort['effectiveGrants']>>,
+	status: error => error instanceof ApiError ? error.status : undefined,
+	navigationStep: () => {},
+	loadDraft: () => null,
+	pickStaffMembership: rows => rows[0] ?? null,
+	staffMembershipsFromProfiles: rows => (rows ?? []).filter(row => row.kind === 'staff') as import('$lib/auth/types').StaffSchoolMembership[],
+	persistSelectedSchoolId: () => {},
+	setSchoolScope: () => {},
+	fetchSessionStaffProfile: async () => ({ profile: { subjectId: 'user-1', name: 'Staff' }, notificationEmail: null, notificationPhone: null }) as Awaited<ReturnType<SessionBootstrapPort['fetchSessionStaffProfile']>>,
+	fetchServerOnboardingAccountStatus: async () => ({ wizardCompleted: true, maxReachedStep: 4, schoolStepSubmitted: true, structureStepSubmitted: true }),
+	mergeServerOnboardingStatus: (_, status) => status,
+	isOnboardingSummaryHold: () => false,
+	persistServerOnboardingStatusToDraft: () => {},
+	fetchGuardianNotificationSettings: async () => { throw new Error('Unavailable'); },
 }));
-
-const { bootstrapSession, resetBootstrapSession } = await import('$lib/auth/bootstrap');
 
 describe('bootstrapSession linked-staff routing', () => {
 	beforeEach(() => {

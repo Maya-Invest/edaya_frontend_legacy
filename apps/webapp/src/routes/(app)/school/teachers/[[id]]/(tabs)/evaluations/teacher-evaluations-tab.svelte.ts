@@ -1,9 +1,7 @@
 import type { components } from '$lib/api/schema';
 import type { PageQueryRequest } from '../../../lib/teacher-page-status';
 import type { TeachersPageState } from '../../../teachers-page.svelte';
-import { academicContext } from '$lib/academic/context.svelte';
-import { listAllEntityPagesForIdFilters, uniqueIds } from '$lib/api/entity-list-filters';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
+import { uniqueIds } from '$lib/api/entity-list-filters';
 import { getContext, setContext } from 'svelte';
 import { resolveTeacherPageLoad } from '../../../lib/teacher-page-status';
 import { teacherDetailIdFromUrl } from '../../../lib/teacher-selectors';
@@ -51,7 +49,7 @@ export class TeacherEvaluationsTabState {
 				const teacherId = teacherDetailIdFromUrl(url);
 				const page = this.getPage();
 				const scope = page.teacherScope();
-				const periodId = academicContext.periodId;
+				const periodId = page.directory.period();
 				if (!teacherId || !scope.academicYearId || !periodId) {
 					if (teacherId) {
 						signal.throwIfAborted();
@@ -60,12 +58,11 @@ export class TeacherEvaluationsTabState {
 					return {};
 				}
 
-				const client = getBrowserSchoolClient();
-				const assignments = await listAllEntityPagesForIdFilters(
-					query => client.entities.teacherAssignments.list(query),
-					[{ field: 'teacherId', ids: [teacherId] }],
-					{ extraQuery: { academicYearId: scope.academicYearId, status: 'active' } },
-				);
+				const identity = page.directory.identity();
+				const assignments = await page.directory.activeAssignments(teacherId, scope.academicYearId);
+				signal.throwIfAborted();
+				if (identity !== page.directory.identity() || periodId !== page.directory.period())
+					return {};
 				const subjectAssignments = (assignments ?? []).filter(
 					row => row.kind === 'subject' && Boolean(row.classSubjectId),
 				);
@@ -73,6 +70,9 @@ export class TeacherEvaluationsTabState {
 					subjectAssignments.map(row => row.classSubjectId).filter((id): id is string => Boolean(id)),
 				);
 				await page.ensureClassSubjectsCached(classSubjectIds, signal);
+				signal.throwIfAborted();
+				if (identity !== page.directory.identity() || periodId !== page.directory.period())
+					return {};
 				const classIds = uniqueIds([
 					...subjectAssignments.map(row =>
 						page.subjects.find(subject => subject.id === row.classSubjectId)?.classId
@@ -84,13 +84,11 @@ export class TeacherEvaluationsTabState {
 						.map(row => row.classGroupId ?? ''),
 				].filter(id => id.length > 0));
 
-				const assessments = await listAllEntityPagesForIdFilters(
-					query => client.entities.assessments.list(query),
-					[{ field: 'classGroupId', ids: classIds }],
-					{ extraQuery: { periodId } },
-				);
+				const assessments = await page.directory.assessments(classIds, periodId);
 				const allowedClassSubjectIds = classSubjectIds;
 				signal.throwIfAborted();
+				if (identity !== page.directory.identity() || periodId !== page.directory.period())
+					return {};
 				this.slice = {
 					teacherId,
 					evaluations: (assessments ?? [])

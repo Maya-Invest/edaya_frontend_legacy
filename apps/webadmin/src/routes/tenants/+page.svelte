@@ -2,6 +2,7 @@
 	import { can } from '$lib/auth/platform-session';
 	import DetailDialog from '$lib/components/DetailDialog.svelte';
 	import MutationDialog from '$lib/components/MutationDialog.svelte';
+	import { administration } from '$lib/composition/context';
 	import { statusLabel } from '$lib/config/status-labels';
 	import { design } from '$lib/design';
 	import { t, timestamp } from '$lib/ui.svelte';
@@ -11,7 +12,7 @@
 	import DirectoryResults from './DirectoryResults.svelte';
 	import { createSchoolsState } from './state.svelte';
 
-	const state = createSchoolsState();
+	const state = createSchoolsState(administration());
 	const groups = $derived(can(state.schools.admission.me, 'PLATFORM_ORGANIZATION_READ'));
 	const showDirectory = $derived(groups || state.schools.allowed);
 	const showGroups = $derived(groups && state.tab === 'schools');

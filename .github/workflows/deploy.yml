@@ -46,13 +46,14 @@ jobs:
       backend_sha: ${{ needs.preparation.outputs.backend_sha }}
       target: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
   integration:
-    needs: [preparation, quality, unit]
+    needs: preparation
     uses: ./.github/workflows/_integration_test.yml
     with:
       source_ref: ${{ needs.preparation.outputs.source_sha }}
       backend_sha: ${{ needs.preparation.outputs.backend_sha }}
       target: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
-      baseline_sha: ${{ github.event.pull_request.base.sha || '' }}
+      release_mode: true
+      rust_sha: ${{ needs.preparation.outputs.rust_sha }}
     secrets:
       BACKEND_CHECKOUT_TOKEN: ${{ secrets.BACKEND_CHECKOUT_TOKEN }}
   qualification:
@@ -63,11 +64,16 @@ jobs:
       source_sha: ${{ needs.preparation.outputs.source_sha }}
       backend_sha: ${{ needs.preparation.outputs.backend_sha }}
       target: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+      release_mode: true
+      rust_sha: ${{ needs.preparation.outputs.rust_sha }}
       job_results: ${{ toJSON(needs) }}
   deploy:
-    needs: qualification
+    needs: [preparation, qualification]
     uses: ./.github/workflows/_deploy.yml
     with:
+      source_sha: ${{ needs.preparation.outputs.source_sha }}
+      backend_sha: ${{ needs.preparation.outputs.backend_sha }}
+      rust_sha: ${{ needs.preparation.outputs.rust_sha }}
       target: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -1,15 +1,13 @@
 import type { SubjectCategoryOption } from '$lib/api/subject-categories-data';
+import type { SubjectCategoriesPort } from './application/subject-categories';
 import type { SubjectCategoriesPageSlice } from './lib/subject-categories-helpers';
 import { academicContext } from '$lib/academic/context.svelte';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { authSession } from '$lib/auth/session.svelte';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readSubjectCategoryListFilters, writeSubjectCategoryListFilters } from '$lib/list/list-url-filters';
 import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
-import { loadSubjectCategoriesSlice, querySubjectCategoriesListPage } from './lib/subject-categories-queries';
-import { runSubjectCategoriesRouteMutation } from './lib/subject-categories-route-mutation';
 
 const SUBJECT_CATEGORIES_PAGE_STATE_KEY = Symbol('subject-categories-page-state');
 
@@ -22,7 +20,7 @@ export class SubjectCategoriesPageState {
 
 	private readonly versions = new RouteVersionSnapshot(['subjects']);
 
-	constructor(private readonly getUrl: () => URL) {
+	constructor(private readonly ports: SubjectCategoriesPort, private readonly getUrl: () => URL) {
 		this.filters = new ListFiltersState(
 			{
 				getUrl,
@@ -68,11 +66,11 @@ export class SubjectCategoriesPageState {
 	}
 
 	queryListPage() {
-		return querySubjectCategoriesListPage(this);
+		return this.ports.querySubjectCategoriesListPage(this);
 	}
 
 	async refreshSlice() {
-		const data = await loadSubjectCategoriesSlice();
+		const data = await this.ports.loadSubjectCategoriesSlice();
 		this.applySlice(data);
 	}
 
@@ -97,8 +95,7 @@ export class SubjectCategoriesPageState {
 		if (!schoolId) {
 			return false;
 		}
-		const client = getBrowserSchoolClient();
-		const id = input.id ?? crypto.randomUUID();
+		const id = input.id ?? this.ports.newId();
 		const entity: SubjectCategoryOption = {
 			id,
 			schoolId,
@@ -106,8 +103,8 @@ export class SubjectCategoriesPageState {
 			shortName: input.shortName,
 		};
 		const previous = input.id ? this.categories.find(entry => entry.id === input.id) : undefined;
-		const result = await runSubjectCategoriesRouteMutation({
-			request: () => client.commands.configureSubjectCategory({
+		const result = await this.ports.runSubjectCategoriesRouteMutation({
+			request: () => this.ports.configureSubjectCategory({
 				id,
 				name: entity.name,
 				shortName: entity.shortName,
@@ -130,10 +127,9 @@ export class SubjectCategoriesPageState {
 		categoryId: string;
 		successMessage?: string;
 	}): Promise<boolean> {
-		const client = getBrowserSchoolClient();
 		const previous = this.categories.find(entry => entry.id === input.categoryId);
-		const result = await runSubjectCategoriesRouteMutation({
-			request: () => client.entities.subjectCategories.delete({ id: input.categoryId }),
+		const result = await this.ports.runSubjectCategoriesRouteMutation({
+			request: () => this.ports.deleteSubjectCategories({ id: input.categoryId }),
 			successMessage: input.successMessage,
 			apply: () => this.removeCategory(input.categoryId),
 			rollback: () => {

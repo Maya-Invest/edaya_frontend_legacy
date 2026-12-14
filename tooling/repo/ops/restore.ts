@@ -1,7 +1,7 @@
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
-import { validateQualificationEvidence } from './qualification'
+import { validateQualificationEvidence, validateRustPerformance } from './qualification'
 import { validateRelease } from './release'
 import { digest, environment, gitEnvironment, root, run, sha } from './runtime'
 
@@ -44,14 +44,17 @@ export async function restore(): Promise<void> {
     if (manifest.status !== 'qualified' || manifest.environment !== target || manifest.emergency)
       throw new Error('Candidate is not an ordinary qualified release')
     validateQualificationEvidence(evidence, {
-      sourceCommit: sha(manifest.sourceCommit),
-      backendCommit: sha(client.backendCommit),
+      sourceCommit: sha(process.env.CI_SOURCE_SHA ?? ''),
+      backendCommit: sha(process.env.CI_BACKEND_SHA ?? ''),
       clientChecksum: digest(readFileSync(resolve(directory, '.generated/client.json'))),
       lockSha256: digest(readFileSync(resolve(directory, '.release/bun.lock'))),
       environment: target,
       runId,
       attempt,
     })
+    if (manifest.sourceCommit !== evidence.sourceCommit || client.backendCommit !== evidence.backendCommit)
+      throw new Error('Candidate differs from the prepared revisions')
+    validateRustPerformance(evidence.runtime, process.env.CI_RUST_SHA ?? '', client.schemaFingerprint, readFileSync(resolve(directory, '.ci-evidence/rust-performance.json')))
     await run(['git', 'fetch', 'origin', evidence.sourceCommit], { quiet: true, env: gitEnvironment() })
     await run(['git', 'checkout', '--detach', evidence.sourceCommit], { quiet: true })
     // A restored artifact must not inherit files from a previous checkout or attempt.

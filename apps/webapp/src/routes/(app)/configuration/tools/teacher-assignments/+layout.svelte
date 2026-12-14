@@ -10,6 +10,7 @@
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import TeacherAssignmentsHubView from './components/TeacherAssignmentsHubView.svelte';
+	import { composeTeacherAssignments } from './composition/teacher-assignments';
 	import { readTeacherAssignmentsListFilters } from './lib/teacher-assignments-list-filters';
 	import {
 		setTeacherAssignmentsPageState,
@@ -18,7 +19,7 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const hubPage = new TeacherAssignmentsPageState(() => $page.url);
+	const hubPage = new TeacherAssignmentsPageState(composeTeacherAssignments(), () => $page.url);
 	setTeacherAssignmentsPageState(hubPage);
 	registerVersionInvalidation(hubPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

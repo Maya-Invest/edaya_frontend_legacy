@@ -1,17 +1,5 @@
 import type { StaffFeedbackOptions } from '../../src/lib/api/family-feedback-types';
-import { plugin } from 'bun';
 import { expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
-
-plugin({
-	name: 'feedback-picker-runes',
-	setup(build) {
-		build.onLoad({ filter: /feedback-picker\.svelte\.ts$/ }, async ({ path }) => ({
-			contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await Bun.file(path).text()), { filename: path, generate: 'client' }).js.code,
-			loader: 'js',
-		}));
-	},
-});
 
 const { FeedbackPickerState } = await import('../../src/routes/(app)/school/family-feedback/lib/feedback-picker.svelte');
 

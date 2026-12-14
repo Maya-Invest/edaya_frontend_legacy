@@ -1,5 +1,5 @@
 import { selectControl } from '../../support/custom-select';
-import type { Page } from 'playwright';
+import type { Page, Request } from 'playwright';
 import { selectComboboxOption } from '../../../../scripts/qa-harness-ui';
 import { waitForEnabled } from './auth';
 import { currentOnboardingStep } from './paths';
@@ -151,22 +151,34 @@ async function waitForOnboardingShell(page: Page): Promise<void> {
 export async function clickCreateSchoolAndWaitForProvision(page: Page): Promise<{ invitedCount: number }> {
 	const createSchool = createSchoolButton(page);
 	await waitForEnabled(createSchool);
- const provisionResponse = page.waitForResponse(
-		response => response.request().method() === 'POST'
-			&& response.url().includes('/core/onboarding/provision'),
-		{ timeout: 120_000 },
-	);
-	await createSchool.click();
-	await createSchool.click({ timeout: 750 }).catch(() => undefined);
-	const response = await provisionResponse;
- const structure = response.request().postDataJSON().structure;
- if (!structure.dataset?.id || !structure.dataset?.version || 'disciplineMappings' in structure || 'templateSnapshots' in structure || 'datasetSnapshot' in structure) throw new Error('Wizard must provision a pinned dataset reference only');
-	if (!response.ok()) {
-		throw new Error(`Onboarding provision failed: ${response.status()} ${page.url()}`);
+	const provision = (request: Request) => request.method() === 'POST'
+		&& new URL(request.url()).pathname === '/core/onboarding/provision';
+	let submissions = 0;
+	const count = (request: Request) => {
+		if (provision(request))
+			submissions++;
+	};
+	page.on('request', count);
+	try {
+		// A second locator click can wait for the same button to become "Open dashboard".
+		const [response] = await Promise.all([
+			page.waitForResponse(response => provision(response.request()), { timeout: 120_000 }),
+			createSchool.dblclick(),
+		]);
+		const structure = response.request().postDataJSON().structure;
+		if (!structure.dataset?.id || !structure.dataset?.version || 'disciplineMappings' in structure || 'templateSnapshots' in structure || 'datasetSnapshot' in structure)
+			throw new Error('Wizard must provision a pinned dataset reference only');
+		if (!response.ok())
+			throw new Error(`Onboarding provision failed: ${response.status()} ${page.url()}`);
+		const body = await response.json().catch(() => null) as { staff?: { invitedCount?: number } } | null;
+		await waitForProvisionHold(page);
+		if (submissions !== 1)
+			throw new Error(`Expected one provisioning request after double-click, got ${submissions}`);
+		return { invitedCount: body?.staff?.invitedCount ?? 0 };
 	}
-	const body = await response.json().catch(() => null) as { staff?: { invitedCount?: number } } | null;
-	await waitForProvisionHold(page);
-	return { invitedCount: body?.staff?.invitedCount ?? 0 };
+	finally {
+		page.off('request', count);
+	}
 }
 
 async function footerFinishLabel(page: Page): Promise<string> {

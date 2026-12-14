@@ -1,22 +1,20 @@
 import type { PageQueryRequest } from '$lib/queries/page-status';
+import type { TeachingDirectory } from '../application/teaching';
 import type { TeachingPageSlice } from './teaching-helpers';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { loadClassSubjects } from '$lib/api/subjects-data';
 import { resolvePageLoad } from '$lib/queries/page-status';
 import { emptyTeachingSlice, teachingClassIdFromUrl } from './teaching-helpers';
 
-export async function loadTeachingSlice(classId: string): Promise<TeachingPageSlice> {
-	const client = getBrowserSchoolClient();
-	const subjects = await loadClassSubjects(client, classId);
+export async function loadTeachingSlice(directory: TeachingDirectory, classId: string, signal?: AbortSignal): Promise<TeachingPageSlice> {
+	const subjects = await directory.subjects(classId, signal);
 	return { classId, subjects };
 }
 
-export function queryTeachingListPage() {
+export function queryTeachingListPage(directory: TeachingDirectory) {
 	return (url: URL, request?: PageQueryRequest) => {
 		const classId = teachingClassIdFromUrl(url) ?? '';
 		return resolvePageLoad(url, {
 			empty: () => emptyTeachingSlice(classId),
-			load: () => classId ? loadTeachingSlice(classId) : Promise.resolve(emptyTeachingSlice(classId)),
+			load: signal => classId ? loadTeachingSlice(directory, classId, signal) : Promise.resolve(emptyTeachingSlice(classId)),
 			hasItems: () => true,
 		}, request);
 	};

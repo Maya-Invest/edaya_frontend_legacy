@@ -1,15 +1,11 @@
 import type { NotificationAvailability, SchoolNotificationSettings } from '$lib/api/notification-templates-data';
 import type { components } from '$lib/api/schema';
 import type { EventNotificationTemplateKey } from '$lib/notification-templates/catalog';
+import type { NotificationsPort } from './application/notifications';
 import type { NotificationsPageSlice } from './lib/notifications-helpers';
 import { settingsFromUpdate } from '$lib/api/notification-templates-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
-import { hasAnyPermission } from '$lib/permissions';
 import { getContext, setContext } from 'svelte';
-import { loadNotificationsSlice, queryNotificationsListPage } from './lib/notifications-queries';
-import { runNotificationsRouteMutation } from './lib/notifications-route-mutation';
 
 const NOTIFICATIONS_VERSION_FAMILIES = [] as const;
 
@@ -37,6 +33,8 @@ export type NotificationTemplatePreview = components['schemas']['NotificationTem
 export type NotificationPreviewChannel = NotificationTemplatePreview['channel'];
 
 export class NotificationsPageState {
+	constructor(private readonly ports: NotificationsPort) {}
+
 	slice = $state<NotificationsPageSlice | null>(null);
 
 	private readVersion = 0;
@@ -74,15 +72,15 @@ export class NotificationsPageState {
 	}
 
 	queryListPage() {
-		return queryNotificationsListPage(this);
+		return this.ports.queryNotificationsListPage(this);
 	}
 
 	async refreshSlice() {
 		const request = ++this.readVersion;
-		const schoolId = authSession.schoolId;
-		const actorId = authSession.userId;
-		const data = await loadNotificationsSlice();
-		if (request === this.readVersion && schoolId === authSession.schoolId && actorId === authSession.userId)
+		const schoolId = this.ports.authSession.schoolId;
+		const actorId = this.ports.authSession.userId;
+		const data = await this.ports.loadNotificationsSlice();
+		if (request === this.readVersion && schoolId === this.ports.authSession.schoolId && actorId === this.ports.authSession.userId)
 			this.applySlice(data);
 	}
 
@@ -94,30 +92,29 @@ export class NotificationsPageState {
 	}
 
 	async readPhoneMethods() {
-		if (!this.schoolId || this.schoolId !== authSession.schoolId || !hasAnyPermission(['SCHOOL_LIFECYCLE_MANAGE']))
+		if (!this.schoolId || this.schoolId !== this.ports.authSession.schoolId || !this.ports.hasAnyPermission(['SCHOOL_LIFECYCLE_MANAGE']))
 			throw new Error('School unavailable');
-		return getBrowserSchoolClient().queries.getSchoolMessagingMethods({});
+		return this.ports.getSchoolMessagingMethods({});
 	}
 
 	/** Read-only sample rendered by the adapter that sends the channel; it never saves or sends anything. */
 	async readPreview(input: { event: NotificationTemplatePreview['event']; channel: NotificationPreviewChannel; locale: 'fr' | 'en' }, signal?: AbortSignal): Promise<NotificationTemplatePreview> {
-		if (!this.schoolId || this.schoolId !== authSession.schoolId)
+		if (!this.schoolId || this.schoolId !== this.ports.authSession.schoolId)
 			throw new Error('School unavailable');
-		return getBrowserSchoolClient().queries.getNotificationTemplatePreview(input as never, { signal }) as Promise<NotificationTemplatePreview>;
+		return this.ports.getNotificationTemplatePreview(input as never, { signal }) as Promise<NotificationTemplatePreview>;
 	}
 
 	async updateSettings(input: NotificationSettingsUpdate): Promise<SchoolNotificationSettings | null> {
 		const schoolId = this.schoolId;
 		const previous = this.settings;
-		if (!schoolId || !previous || previous.schoolId !== schoolId || !hasAnyPermission(['SCHOOL_LIFECYCLE_MANAGE'])) {
+		if (!schoolId || !previous || previous.schoolId !== schoolId || !this.ports.hasAnyPermission(['SCHOOL_LIFECYCLE_MANAGE'])) {
 			return null;
 		}
 
-		const actor = authSession.userId;
-		const current = () => this.schoolId === schoolId && authSession.schoolId === schoolId && authSession.userId === actor;
-		const client = getBrowserSchoolClient();
-		const result = await runNotificationsRouteMutation({
-			request: () => client.commands.updateSchoolNotificationConfiguration({
+		const actor = this.ports.authSession.userId;
+		const current = () => this.schoolId === schoolId && this.ports.authSession.schoolId === schoolId && this.ports.authSession.userId === actor;
+		const result = await this.ports.runNotificationsRouteMutation({
+			request: () => this.ports.updateSchoolNotificationConfiguration({
 				schoolId,
 				defaultLocale: input.defaultLocale,
 				events: input.events,

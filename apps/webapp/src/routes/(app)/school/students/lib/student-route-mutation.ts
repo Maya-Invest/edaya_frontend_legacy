@@ -3,6 +3,8 @@ import { runRouteMutation } from '$lib/api/mutations/route-mutation';
 
 export interface StudentRouteMutationOptions<T> {
 	request: () => Promise<T>;
+	/** Ignore UI effects once a different actor or route owns this operation. */
+	current?: () => boolean;
 	apply?: () => void;
 	rollback?: () => void;
 	errorMessage?: string;

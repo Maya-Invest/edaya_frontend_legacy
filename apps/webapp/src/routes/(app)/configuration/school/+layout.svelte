@@ -7,7 +7,9 @@
 	import { t } from '$lib/i18n';
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import SchoolSettingsView from './components/SchoolSettingsView.svelte';
+	import { createSchoolSettings } from './composition/settings';
 	import {
 		SchoolPageState,
 		setSchoolPageState,
@@ -15,7 +17,8 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const schoolPage = new SchoolPageState();
+	const schoolPage = new SchoolPageState(createSchoolSettings());
+	onDestroy(() => schoolPage.dispose());
 	setSchoolPageState(schoolPage);
 	registerVersionInvalidation(schoolPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

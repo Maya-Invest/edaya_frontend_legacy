@@ -5,8 +5,10 @@
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { closeDetailDrawer, listSurfaceHref } from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { fees } from '../composition/finance';
 	import FeesList from './components/FeesList.svelte';
+	import { autoBilling } from './composition/auto-billing';
 	import {
 		FeesPageState,
 		setFeesPageState,
@@ -14,7 +16,8 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const feesPage = new FeesPageState();
+	const feesPage = new FeesPageState(autoBilling, fees);
+	onDestroy(() => feesPage.dispose());
 	setFeesPageState(feesPage);
 	let scopeGeneration = academicContext.scopeGeneration;
 	$effect(() => {

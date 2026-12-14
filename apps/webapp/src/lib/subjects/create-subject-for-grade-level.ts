@@ -1,7 +1,5 @@
-import type { getBrowserSchoolClient } from '$lib/api/school-client';
+import type { SubjectCreationPort } from '$lib/application/subject-creation';
 import type { Subject } from '$lib/types/school';
-
-type SchoolClient = ReturnType<typeof getBrowserSchoolClient>;
 
 export interface CreateSubjectForGradeLevelInput {
 	schoolId: string;
@@ -47,13 +45,13 @@ export function createSubjectImportIdsForGradeLevel(
 }
 
 export async function createSubjectForGradeLevel(
-	client: SchoolClient,
+	ports: Pick<SubjectCreationPort, 'configureSubject'>,
 	input: CreateSubjectForGradeLevelInput,
 ): Promise<{ subjectId: string; classSubjectIds: string[] }> {
 	const createdAt = input.createdAt ?? new Date().toISOString();
 	const code = input.code?.trim() ?? '';
 
-	await client.commands.configureSubject({
+	await ports.configureSubject({
 		id: input.subjectId,
 		gradeLevelId: input.gradeLevelId,
 		academicYearId: input.academicYearId,

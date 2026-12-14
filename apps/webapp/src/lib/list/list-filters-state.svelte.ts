@@ -18,6 +18,8 @@ export interface ListFiltersSyncConfig<T extends Record<string, string>> {
 	write: (url: URL, values: T) => string;
 	goto: (href: string) => void;
 	debounceMs?: number;
+	/** Route owners that provide explicit teardown may instantiate outside a component. */
+	manualDisposal?: boolean;
 }
 
 export class ListFiltersState<T extends Record<string, string>> {
@@ -34,9 +36,13 @@ export class ListFiltersState<T extends Record<string, string>> {
 			this.values = { ...readInitial() };
 			this.ready = true;
 		}
-		onDestroy(() => {
-			clearTimeout(this.timer);
-		});
+		if (!config.manualDisposal)
+			onDestroy(() => this.dispose());
+	}
+
+	dispose() {
+		clearTimeout(this.timer);
+		this.timer = undefined;
 	}
 
 	restore(next: T) {

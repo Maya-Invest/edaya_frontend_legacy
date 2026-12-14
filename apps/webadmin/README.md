@@ -39,3 +39,9 @@ The fixture requires the sibling backend checkout and Playwright. No production 
 ## Optional workspace reads
 
 Build with `VITE_PLATFORM_OVERVIEW_QUERY=true` to combine analytics and attention for operators who can see both. Delivery trends use their own date range. Build with `VITE_TENANT_LABELS_QUERY=true` to include organization labels for authorized visible school rows. Organization search, selected records outside the page and invitation lists keep separate refreshes. Both switches default to off. Remove either switch and rebuild to restore the previous request sequence.
+
+## Dependency composition and tests
+
+The root layout calls `installAdministration()`. The provider constructs the account and platform adapters once and disposes the session and in-memory locale on teardown. Use `createLocale` with storage and document effects and `createThemeStore` inside a Svelte effect root. Destroy that root after testing to stop theme updates. Pass the relevant capability from `administration()` into each route's state factory. Define narrow ports in `src/lib/application` and wire their implementations in `src/lib/composition`. Keep platform calls free of school scope. Run `bun repo test integration --suite webadmin` from the root to exercise the application with the [local API](../../tooling/mock-api/README.md).
+
+Run `bun run test` from this workspace for the admin units. The browser export condition selects the client version of Svelte. The preloaded compiler and virtual SvelteKit modules support route tests without a browser. Use `mountStore` from `tests/support/store.ts` with a fresh operator session and fake ports. The helper creates the component context required by Svelte lifecycle hooks. It tears down every store after its test. Call `dispose()` inside a test to exercise a pending operation during teardown.

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ShortNameField from '$lib/components/school/shared/ShortNameField.svelte';
+	import { composeReferenceCatalog } from '$lib/composition/reference-catalog';
 	import { provideCollectionPresentation } from '$lib/list/collection-presentation.svelte';
 
 	provideCollectionPresentation();
@@ -26,7 +27,7 @@
 	const { kind }: {
 		kind: ReferenceCatalogueKind;
 	} = $props();
-	const catalogue = $derived(new ReferenceCatalogState(kind));
+	const catalogue = $derived(new ReferenceCatalogState(composeReferenceCatalog(), kind));
 	const modals = createUrlSyncedModals({ allowed: ['create', 'edit', 'delete'], getUrl: () => $page.url });
 	const create = bindUrlModal(modals, 'create');
 	const edit = bindUrlModal(modals, 'edit');

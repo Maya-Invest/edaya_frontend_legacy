@@ -18,6 +18,31 @@ export interface ReleaseRecord {
   emergency?: boolean
 }
 const isBackend = existsSync(resolve(root, 'apps/api'))
+export function assertProductionAssets(repository = root, expectedOrigin?: string) {
+  for (const app of ['webadmin', 'webapp']) {
+    const scripts = files(resolve(repository, 'apps', app, 'build')).filter(file => /\.(?:m?js|html)$/.test(file))
+    if (!scripts.length)
+      throw new Error(`Missing built application ${app}`)
+    let foundOrigin = !expectedOrigin
+    for (const file of scripts) {
+      const source = readFileSync(file, 'utf8')
+      // The local API preset can coexist with an unintended test origin.
+      if (expectedOrigin) {
+        if (source.includes(expectedOrigin))
+          foundOrigin = true
+        for (const [origin] of source.matchAll(/https?:\/\/127\.0\.0\.1:\d+/g)) {
+          if (origin !== new URL(expectedOrigin).origin)
+            throw new Error(`Unexpected loopback API in built application ${app}`)
+        }
+      }
+      if (/@edaya\/(?:mock-api|web-testing|integration-tests)|EDAYA_CONTROL_KEY|edaya-local=|test-school-invitation|synthetic-credential-test-only|mock_contract_failure/.test(source))
+        throw new Error(`Testing code in application output ${relative(repository, file)}`)
+    }
+    if (!foundOrigin)
+      throw new Error(`Unexpected API origin in built application ${app}`)
+  }
+}
+
 export async function buildRelease(target: string): Promise<void> {
   const channel = environment(target)
   if (isBackend) {
@@ -25,9 +50,10 @@ export async function buildRelease(target: string): Promise<void> {
     await run(['bun', 'x', 'wrangler', 'deploy', '--env', channel === 'production' ? 'prod' : channel, '--dry-run', '--outdir', resolve(root, '.release/worker')], { cwd: resolve(root, 'apps/api') })
   }
   else {
-    const env = { PUBLIC_API_URL: channel === 'production' ? 'https://api.edayaplus.com' : 'https://staging.api.edayaplus.com', PUBLIC_TEST_OTP_ACCESS: 'false', PUBLIC_APP_ENV: channel }
+    const env = { EDAYA_BUILD_OUTPUT: 'build', PUBLIC_API_URL: channel === 'production' ? 'https://api.edayaplus.com' : 'https://staging.api.edayaplus.com', PUBLIC_TEST_OTP_ACCESS: 'false', PUBLIC_APP_ENV: channel }
     for (const app of ['webapp', 'webadmin'])
       await run(['bun', 'run', 'build'], { cwd: resolve(root, 'apps', app), env })
+    assertProductionAssets(root, env.PUBLIC_API_URL)
   }
   const artifacts: Record<string, string> = { 'bun.lock': digest(readFileSync(resolve(root, 'bun.lock'))) }
   for (const directory of isBackend ? ['.release/worker'] : ['apps/webapp/build', 'apps/webadmin/build']) {

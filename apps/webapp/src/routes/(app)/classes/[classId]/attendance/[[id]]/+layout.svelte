@@ -3,6 +3,7 @@
 	import { page } from '$app/stores';
 	import { appPath } from '$lib/navigation/app-navigation';
 	import { closeDetailDrawer, listSurfaceHref } from '$lib/navigation/route-surface-navigation';
+	import { onDestroy } from 'svelte';
 	import { getAttendancePageState } from '../attendance-page.svelte';
 	import {
 		AttendanceDayDetailState,
@@ -15,6 +16,7 @@
 	const attendancePage = getAttendancePageState();
 	const detailState = new AttendanceDayDetailState(() => attendancePage);
 	setAttendanceDayDetailState(detailState);
+	onDestroy(() => detailState.clear());
 
 	const classId = $derived($page.params.classId ?? '6a');
 	const day = $derived(attendancePage.selected);

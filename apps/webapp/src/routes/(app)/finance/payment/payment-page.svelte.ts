@@ -1,15 +1,12 @@
+import type { PaymentService } from '$lib/application/payment';
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
+import type { LedgerPort } from '../application/finance';
 import type { PaymentPageSlice } from './lib/payment-helpers';
-import { listYearAccounts, loadStudentsByIds } from '$lib/api/finance-data';
-import { financeReadKey, financeScope, readPaymentsPage, billingFilters } from '$lib/api/finance-workspace';
-import { refundAvailableBalanceMutation, reversePaymentMutation } from '$lib/api/mutations/billing-ops.mutations';
-import { requestDocumentIssuanceMutation } from '$lib/api/mutations/documents.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
+import { billingFilters } from '$lib/finance/filters';
 import { FinancePaymentDraft } from '$lib/finance/payment-draft.svelte';
-import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
-import { SvelteURL, SvelteSet } from 'svelte/reactivity';
-import { loadPaymentSlice, queryPaymentListPage } from './lib/payment-queries';
+import { appendUnique, paymentList, refundContext } from '../application/finance';
+import { queryPaymentListPage } from './lib/payment-queries';
 
 const PAYMENT_VERSION_FAMILIES = ['billing', 'students', 'payments'] as const satisfies readonly EntityVersionKey[];
 
@@ -18,58 +15,136 @@ const PAYMENT_PAGE_STATE_KEY = Symbol('payment-page-state');
 export type { PaymentPageSlice };
 
 export class PaymentPageState {
-	paymentDraft = new FinancePaymentDraft();
-	performRefundAvailableBalance = (...args: Parameters<typeof refundAvailableBalanceMutation>) => refundAvailableBalanceMutation(...args);
+	private disposed = false;
+	private generation = 0;
+	private listRequest = 0;
+	financeReadKey = (part: string) => this.port.key(part);
 
-	performReversePayment = (...args: Parameters<typeof reversePaymentMutation>) => reversePaymentMutation(...args);
+	private current() {
+		const generation = this.generation;
+		const identity = this.port.identity();
+		return () => !this.disposed && generation === this.generation && identity === this.port.identity();
+	}
 
-	performRequestDocumentIssuance = (...args: Parameters<typeof requestDocumentIssuanceMutation>) => requestDocumentIssuanceMutation(...args);
+	async loadList(url: URL, signal?: AbortSignal) {
+		const current = this.current();
+		const key = this.financeReadKey('list');
+		const data = await paymentList(this.port, billingFilters(url));
+		signal?.throwIfAborted();
+		if (signal && (!current() || key !== this.financeReadKey('list')))
+			throw new DOMException('Scope changed', 'AbortError');
+		return data;
+	}
 
-	slice = $state<PaymentPageSlice | null>(null);
+	readonly paymentDraft: FinancePaymentDraft;
+	performRequestDocumentIssuance = (...args: Parameters<LedgerPort['issue']>) => this.port.issue(...args);
+	performRefundAvailableBalance = (...args: Parameters<LedgerPort['refund']>) => this.port.refund(...args);
+	performReversePayment = (...args: Parameters<LedgerPort['reverse']>) => this.port.reverse(...args);
+	readPaymentsPage = (...args: Parameters<LedgerPort['receipts']>) => this.port.receipts(...args);
+	readAllPayments = (...args: Parameters<LedgerPort['exportReceipts']>) => this.port.exportReceipts(...args);
 
-	constructor(private readonly getUrl: () => URL = () => new SvelteURL('https://local/finance/payment')) { }
+	private sliceValue = $state<{ scope: string; value: PaymentPageSlice } | null>(null);
+	get slice() {
+		const current = this.sliceValue;
+		return current && current.scope === this.port.identity() ? current.value : null;
+	}
+
+	private set slice(value: PaymentPageSlice | null) {
+		this.sliceValue = value ? { scope: this.port.identity(), value } : null;
+	}
+
+	constructor(private readonly getUrl: () => URL, service: PaymentService, private readonly port: LedgerPort) {
+		this.versions = port.versions(PAYMENT_VERSION_FAMILIES);
+		this.paymentDraft = new FinancePaymentDraft(service);
+	}
+
+	dispose() {
+		this.disposed = true;
+		this.paymentDraft.dispose();
+		this.clear();
+	}
+
 	loadingMore = $state(false);
 	moreError = $state(false);
 	refundLoading = $state(false);
 	refundError = $state(false);
 	async loadRefundContext() {
-		const key = financeReadKey('refund');
+		const key = this.financeReadKey('refund');
+		const generation = ++this.refundGeneration;
+		const active = this.current();
+		const current = () => active() && key === this.financeReadKey('refund') && generation === this.refundGeneration;
 		this.refundLoading = true;
 		this.refundError = false;
 		try {
-			const accounts = await listYearAccounts(getBrowserSchoolClient(), financeScope());
-			const students = await loadStudentsByIds(getBrowserSchoolClient(), [...new SvelteSet(accounts.map(row => row.studentId))], financeScope().academicYearId);
-			if (key === financeReadKey('refund') && this.slice)
-				this.slice = { ...this.slice, accounts, students };
+			const result = await refundContext(this.port, current);
+			if (result && current() && this.slice)
+				this.slice = { ...this.slice, ...result };
 		}
-		catch { this.refundError = true; }
-		finally { this.refundLoading = false; }
+		catch {
+			if (current())
+				this.refundError = true;
+		}
+		finally {
+			if (generation === this.refundGeneration)
+				this.refundLoading = false;
+		}
 	}
 
+	private refundGeneration = 0;
+
+	private moreRequest = 0;
+	private offset = 0;
+
 	async loadMore() {
-		if (this.loadingMore || !this.slice || this.payments.length >= (this.slice.total ?? 0))
+		if (this.disposed || this.loadingMore || !this.slice || this.payments.length >= (this.slice.total ?? 0))
 			return;
-		const key = financeReadKey(JSON.stringify(billingFilters(this.getUrl())));
+		const filters = billingFilters(this.getUrl());
+		const key = this.financeReadKey(JSON.stringify(filters));
+		const active = this.current();
+		const initial = this.slice;
+		const request = ++this.moreRequest;
+		const current = () => active() && initial === this.slice && key === this.financeReadKey(JSON.stringify(billingFilters(this.getUrl())));
 		this.loadingMore = true;
 		this.moreError = false;
 		try {
-			const next = await readPaymentsPage(billingFilters(this.getUrl()), this.payments.length);
-			if (key === financeReadKey(JSON.stringify(billingFilters(this.getUrl()))) && this.slice)
-				this.slice = { ...this.slice, payments: [...this.payments, ...next.rows], total: next.total };
+			const next = await this.port.receipts(filters, this.offset);
+			if (!current())
+				return;
+			const payments = appendUnique(initial.payments, next.rows);
+			this.offset += next.rows.length;
+			const remaining = next.rows.length ? Math.max(0, next.total - this.offset) : 0;
+			this.slice = { ...initial, payments, total: payments.length + remaining };
 		}
-		catch { this.moreError = true; }
-		finally { this.loadingMore = false; }
+		catch {
+			if (current())
+				this.moreError = true;
+		}
+		finally {
+			if (request === this.moreRequest)
+				this.loadingMore = false;
+		}
 	}
 
-	private readonly versions = new RouteVersionSnapshot(PAYMENT_VERSION_FAMILIES);
+	private readonly versions;
 
 	applySlice(data: PaymentPageSlice) {
+		if (this.disposed)
+			return;
 		this.slice = data;
+		this.offset = data.payments.length;
+		this.moreError = false;
+		this.loadingMore = false;
+		this.listRequest++;
 		this.versions.markLoaded();
 	}
 
 	clear() {
 		this.slice = null;
+		this.loadingMore = false;
+		this.moreError = false;
+		this.offset = 0;
+		this.generation++;
+		this.listRequest++;
 	}
 
 	get students() {
@@ -89,9 +164,13 @@ export class PaymentPageState {
 	}
 
 	async refreshSlice() {
-		const key = financeReadKey(JSON.stringify(billingFilters(this.getUrl())));
-		const data = await loadPaymentSlice(this.getUrl());
-		if (key === financeReadKey(JSON.stringify(billingFilters(this.getUrl()))))
+		if (this.disposed)
+			return;
+		const key = this.financeReadKey(JSON.stringify(billingFilters(this.getUrl())));
+		const current = this.current();
+		const request = ++this.listRequest;
+		const data = await this.loadList(this.getUrl());
+		if (current() && request === this.listRequest && key === this.financeReadKey(JSON.stringify(billingFilters(this.getUrl()))))
 			this.applySlice(data);
 	}
 

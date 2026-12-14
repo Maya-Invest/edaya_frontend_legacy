@@ -9,6 +9,7 @@
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import DisciplinaryCatalogList from './components/DisciplinaryCatalogList.svelte';
+	import { composeDiscipline } from './composition/discipline';
 	import {
 		DisciplinePageState,
 		setDisciplinePageState,
@@ -16,7 +17,7 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const disciplinePage = new DisciplinePageState(() => $page.url);
+	const disciplinePage = new DisciplinePageState(composeDiscipline(), () => $page.url);
 	setDisciplinePageState(disciplinePage);
 	registerVersionInvalidation(disciplinePage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

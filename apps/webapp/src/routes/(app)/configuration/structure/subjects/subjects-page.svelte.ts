@@ -1,21 +1,14 @@
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { Subject } from '$lib/types/school';
+import type { SubjectsPort } from './application/subjects';
 import type { SubjectsPageSlice } from './lib/subjects-helpers';
-import { createScheduleMutation } from '$lib/api/mutations/schedule.mutations';
-import { removeSubjectMutation } from '$lib/api/mutations/subject-offerings.mutations';
-import { createSubjectForClassMutation, createSubjectForGradeLevelMutation, updateSubjectMutation } from '$lib/api/mutations/subject.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { loadSubjectCategories } from '$lib/api/subject-categories-data';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
-import { loadSubjectParticipationRevisions } from '$lib/subjects/update-subject';
 import { getContext, setContext } from 'svelte';
 import {
   emptySubjectsSlice,
   logEntriesForSubject,
   subjectIdFromUrl,
 } from './lib/subjects-helpers';
-import { loadSubjectsSlice, querySubjectsListPage } from './lib/subjects-queries';
-import { runSubjectsRouteMutation } from './lib/subjects-route-mutation';
 
 const SUBJECTS_VERSION_FAMILIES = ['subjects', 'planning', 'teachers', 'staff', 'reportCards'] as const satisfies readonly EntityVersionKey[];
 
@@ -24,34 +17,34 @@ const SUBJECTS_PAGE_STATE_KEY = Symbol('subjects-page-state');
 export type { SubjectsPageSlice };
 
 export class SubjectsPageState {
-  onLoadParticipationRevisions = (subjectId: string) => loadSubjectParticipationRevisions(getBrowserSchoolClient(), subjectId);
-  onLoadCategories = (schoolId: string) => loadSubjectCategories(getBrowserSchoolClient(), schoolId);
+  onLoadParticipationRevisions = (subjectId: string) => this.ports.loadSubjectParticipationRevisions(subjectId);
+  onLoadCategories = (schoolId: string) => this.ports.loadSubjectCategories(schoolId);
 
-  loadSubjectCategoriesForForm = (...args: Parameters<typeof loadSubjectCategories> extends [unknown, ...infer Rest] ? Rest : never) => loadSubjectCategories(getBrowserSchoolClient(), ...args);
+  loadSubjectCategoriesForForm = (...args: Parameters<SubjectsPort['loadSubjectCategories']>) => this.ports.loadSubjectCategories(...args);
 
-  performUpdateSubject = async (...args: Parameters<typeof updateSubjectMutation>) => {
-    const saved = await updateSubjectMutation(...args);
+  performUpdateSubject = async (...args: Parameters<SubjectsPort['updateSubjectMutation']>) => {
+    const saved = await this.ports.updateSubjectMutation(...args);
     if (saved) {
       await this.refreshSlice();
     }
     return saved;
   };
 
-  performCreateSubjectForClass = (...args: Parameters<typeof createSubjectForClassMutation>) => createSubjectForClassMutation(...args);
+  performCreateSubjectForClass = (...args: Parameters<SubjectsPort['createSubjectForClassMutation']>) => this.ports.createSubjectForClassMutation(...args);
 
-  performCreateSchedule = (...args: Parameters<typeof createScheduleMutation>) => createScheduleMutation(...args);
+  performCreateSchedule = (...args: Parameters<SubjectsPort['createScheduleMutation']>) => this.ports.createScheduleMutation(...args);
 
-  performRemoveSubjectFromGradeLevel = (...args: Parameters<typeof removeSubjectMutation>) => removeSubjectMutation(...args);
+  performRemoveSubjectFromGradeLevel = (...args: Parameters<SubjectsPort['removeSubjectMutation']>) => this.ports.removeSubjectMutation(...args);
 
-  performCreateSubjectForGradeLevel = (...args: Parameters<typeof createSubjectForGradeLevelMutation>) => createSubjectForGradeLevelMutation(...args);
+  performCreateSubjectForGradeLevel = (...args: Parameters<SubjectsPort['createSubjectForGradeLevelMutation']>) => this.ports.createSubjectForGradeLevelMutation(...args);
 
-  async configureModules(input: Parameters<ReturnType<typeof getBrowserSchoolClient>['commands']['configureReportModules']>[0]) {
-    const result = await runSubjectsRouteMutation({ request: () => getBrowserSchoolClient().commands.configureReportModules(input), versionKeys: ['subjects', 'reportCards'], onSuccess: () => this.refreshSlice() });
+  async configureModules(input: Parameters<SubjectsPort['configureReportModules']>[0]) {
+    const result = await this.ports.runSubjectsRouteMutation({ request: () => this.ports.configureReportModules(input), versionKeys: ['subjects', 'reportCards'], onSuccess: () => this.refreshSlice() });
     return result !== null;
   }
 
-  async configureSettings(input: Parameters<ReturnType<typeof getBrowserSchoolClient>['commands']['configureReportSettings']>[0]) {
-    const result = await runSubjectsRouteMutation({ request: () => getBrowserSchoolClient().commands.configureReportSettings(input), versionKeys: ['reportCards'], onSuccess: () => this.refreshSlice() });
+  async configureSettings(input: Parameters<SubjectsPort['configureReportSettings']>[0]) {
+    const result = await this.ports.runSubjectsRouteMutation({ request: () => this.ports.configureReportSettings(input), versionKeys: ['reportCards'], onSuccess: () => this.refreshSlice() });
     return result !== null;
   }
 
@@ -59,7 +52,7 @@ export class SubjectsPageState {
 
   private readonly versions = new RouteVersionSnapshot(SUBJECTS_VERSION_FAMILIES);
 
-  constructor(private readonly getUrl: () => URL) {}
+  constructor(private readonly ports: SubjectsPort, private readonly getUrl: () => URL) {}
 
   applySlice(data: SubjectsPageSlice) {
     this.slice = data;
@@ -147,13 +140,13 @@ export class SubjectsPageState {
   }
 
   queryListPage() {
-    return querySubjectsListPage(this);
+    return this.ports.querySubjectsListPage(this);
   }
 
   async refreshSlice() {
     try {
       const url = this.getUrl();
-      const data = await loadSubjectsSlice(url);
+      const data = await this.ports.loadSubjectsSlice(url);
       if (this.getUrl().href !== url.href)
         return;
       this.applySlice(data);
@@ -174,14 +167,13 @@ export class SubjectsPageState {
     classSubjectId: string;
     successMessage?: string;
   }): Promise<boolean> {
-    const client = getBrowserSchoolClient();
     const previous = this.slice?.subjects.find(subject => subject.id === input.classSubjectId);
     const previousEntries = previous && this.slice
       ? this.slice.logEntries.filter(entry => entry.subject === previous.name)
       : [];
 
-    const result = await runSubjectsRouteMutation({
-      request: () => client.entities.classSubjects.delete({ id: input.classSubjectId }),
+    const result = await this.ports.runSubjectsRouteMutation({
+      request: () => this.ports.deleteClassSubjects({ id: input.classSubjectId }),
       successMessage: input.successMessage,
       versionKeys: ['subjects'],
       apply: () => {

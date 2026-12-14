@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { StudentBilling } from '$lib/types/school';
-	import { financeReadKey } from '$lib/api/finance-workspace';
 	import DocumentPdfButton from '$lib/components/school/documents/DocumentPdfButton.svelte';
 	import DataState from '$lib/components/ui/DataState.svelte';
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
@@ -11,6 +10,7 @@
 
 	const { billing, tab }: { billing: StudentBilling; tab: string } = $props();
 	const state = getBillingPageState();
+	const financeReadKey = state.financeReadKey;
 	const query = state.queryHistory(() => billing.accountId ?? state.accountForStudent(billing.studentId)?.id ?? '');
 </script>
 <PageQuery {query} cacheKey={() => financeReadKey(`history:${billing.id}`)}>

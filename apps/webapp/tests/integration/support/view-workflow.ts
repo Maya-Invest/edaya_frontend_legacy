@@ -28,13 +28,27 @@ export async function assertViewSurface(page: Page, surface: Pick<ViewSurface, '
     await page.getByTestId('app-shell').waitFor({ state: 'visible' });
     url = new URL(page.url());
     assert(!url.pathname.startsWith('/login') && !url.pathname.startsWith('/onboarding'), `View redirected to ${url.pathname}`);
-    const error = page.getByRole('alert').filter({ has: page.getByRole('button', { name: /retry|réessayer/i }) });
+    const error = page.getByRole('alert').filter({ has: page.getByRole('button', { name: /retry|try again|réessayer/i }) });
     assert(!await error.count(), 'Page displayed a load-error state');
   }
   if (surface.kind === 'modal') {
     const expected = new URL(surface.path, 'http://localhost').searchParams;
+    // Tools convert the legacy modal query to the full-page task URL during hydration.
+    if (surface.path.startsWith('/configuration/tools?')) {
+      const task = expected.get('modal');
+      assert(task === 'import' || task === 'generate-timetable', 'Unknown tool checkpoint');
+      const legacyStep = expected.get('modalStep');
+      const step = legacyStep === 'download' ? 'settings' : legacyStep === 'upload' ? 'files' : legacyStep;
+      const panel = expected.get('modalTab');
+      await page.waitForURL(url => !url.searchParams.has('modal') && url.searchParams.get('task') === task
+        && (!step || url.searchParams.get('taskStep') === step)
+        && (!panel || url.searchParams.get('taskPanel') === panel));
+      await page.getByTestId(task === 'import' ? 'data-import-modal' : 'timetable-generate-submit').waitFor({ state: 'visible' });
+      return;
+    }
     // The old grading deep link now opens the combined level editor.
-    if (surface.path.startsWith('/configuration/structure/') && expected.get('modal') === 'level-grading') {
+    if (surface.path === '/configuration/structure/details?modal=create'
+      || (surface.path.startsWith('/configuration/structure/') && expected.get('modal') === 'level-grading')) {
       expected.set('modal', 'edit-level');
     }
     for (const key of ['modal', 'modalStep', 'modalTab']) {
@@ -57,6 +71,8 @@ export async function openViewSurface(page: Page, base: string, surface: ViewSur
     const target = entities[surface.target];
     assert(typeof target === 'string' && target, `Required modal fixture missing: ${surface.target}`);
     url.searchParams.set('modalTarget', target);
+    if (surface.target === 'reportModuleId' && entities.gradeLevelId)
+      url.searchParams.set('gradeLevel', entities.gradeLevelId);
   }
   await navigateSpaPage(page, url.toString());
   // Verify the resolved identity/tab, not merely that some shell is visible.

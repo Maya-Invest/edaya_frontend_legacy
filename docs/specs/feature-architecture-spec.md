@@ -8,6 +8,14 @@ All staff navigation, class-scoped routes, configuration, finance, account, auth
 
 Resource management (`resources`, `resourceAssignments`) and room/resource booking have no staff surface. Permission profiles and Staff Permissions replace a roles matrix; `/configuration/roles` must not expose one. Homework is an assessment kind on evaluations, never a separate homework route; timed assessments do not create a separate exam menu. These are product boundaries, not permission to remove authorized business information.
 
+### Application services and ports
+
+Both browser applications must separate presentation, application behavior and infrastructure. Components bind state and dispatch user actions. Local stores own route lifetimes and call use cases. Shared stores own session, grants, academic scope, preferences and shell counters. A service must expose its use cases as plain TypeScript and accept the external capabilities it needs through typed parameters. Pure decisions must run without browser state, Svelte or a server.
+
+The consumer defines each port. A port may use generated types through type-only imports. Adapters implement these operations with the prepared client and own request serialization, transport errors, browser storage, time and navigation. Components and stores must not construct generated clients or import concrete mutation runners. Composition modules assemble adapters and services and provide application instances through layout context. A feature keeps its services and ports beside its route subtree. Applications may share independent packages and must not import each other's internals or any test infrastructure.
+
+An adapter must preserve account cookies, bearer audience and origin, actor and school headers, optional query behavior, request identity, revision semantics and error handling. Changing an adapter must preserve the observable routing and interaction contracts.
+
 ### Platform administration boundary
 
 The platform operator application (`apps/webadmin`) has a separate admission boundary. Account authentication, configured MFA and `/core/platform/me` establish access; school memberships and role labels do not. A verified email in `PLATFORM_BOOTSTRAP_EMAILS` must receive every current platform permission when its platform record is absent or active; existing active records must reconcile missing permissions on platform resolution. Existing inactive records must remain blocked. Non-allowlisted operators must retain their explicitly assigned permissions.

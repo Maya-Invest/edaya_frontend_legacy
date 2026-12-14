@@ -1,32 +1,32 @@
+import type { ClassDirectory } from '../../../school/students/application/directory';
 import type { DirectoryQuery } from '../../../school/students/lib/directory-page';
-import { academicContext } from '$lib/academic/context.svelte';
-import { requestDocumentIssuanceMutation, requestDocumentIssuanceBatchMutation } from '$lib/api/mutations/documents.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readClassStudentListFilters, writeClassStudentListFilters } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { getContext, setContext } from 'svelte';
 import { StudentDirectoryState } from '../../../school/students/lib/student-directory-state.svelte';
 import { classStudentDetailIdFromUrl, classStudentsClassIdFromUrl } from './lib/class-students-helpers';
-import { createClassStudentOnPage } from './lib/class-students-list-mutations';
 import { queryClassStudentsListPage } from './lib/class-students-queries';
 
 const CLASS_STUDENTS_PAGE_STATE_KEY = Symbol('class-students-page-state');
 
 export class ClassStudentsPageState extends StudentDirectoryState {
+	declare protected readonly directory: ClassDirectory;
 	private readonly exportController = new AbortController();
-	performRequestDocumentIssuance = requestDocumentIssuanceMutation;
-	performRequestDocumentIssuanceBatch = requestDocumentIssuanceBatchMutation;
+	readonly performRequestDocumentIssuance: ClassDirectory['issue'];
+	readonly performRequestDocumentIssuanceBatch: ClassDirectory['issueBatch'];
 
 	readonly filters: ListFiltersState<{ q: string; status: string }>;
 
-	constructor(getUrl: () => URL) {
-		super(getUrl, 30);
+	constructor(getUrl: () => URL, directory: ClassDirectory) {
+		super(getUrl, 30, directory);
+		this.performRequestDocumentIssuance = directory.issue;
+		this.performRequestDocumentIssuanceBatch = directory.issueBatch;
 		this.filters = new ListFiltersState(
 			{
 				getUrl,
 				write: writeClassStudentListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: directory.navigate,
+				manualDisposal: true,
 			},
 			() => readClassStudentListFilters(getUrl()),
 		);
@@ -42,15 +42,15 @@ export class ClassStudentsPageState extends StudentDirectoryState {
 
 	protected detailClassScope() {
 		const classGroupId = classStudentsClassIdFromUrl(this.getUrl());
-		return classGroupId ? { classGroupId, periodId: academicContext.periodId || '' } : undefined;
+		return classGroupId ? { classGroupId, periodId: this.directory.context.periodId || '' } : undefined;
 	}
 
 	protected requestFor(url: URL, { q, status } = readClassStudentListFilters(url)): DirectoryQuery | null {
 		const classGroupId = classStudentsClassIdFromUrl(url);
 		const knownStatus = (['active', 'inactive', 'graduated', 'archived'] as const).find(value => value === status);
 		if (!classGroupId || (status !== 'all' && !knownStatus))
-return null;
-		return { view: 'class-roster', classGroupId, q: q || undefined, status: knownStatus, sort: 'roster', periodId: academicContext.periodId || undefined };
+			return null;
+		return { view: 'class-roster', classGroupId, q: q || undefined, status: knownStatus, sort: 'roster', periodId: this.directory.context.periodId || undefined };
 	}
 
 	async matchingMemberIds() {
@@ -66,23 +66,20 @@ return null;
 				throw new DOMException('Roster changed', 'AbortError');
 		};
 		const result = query?.classGroupId
-			? await getBrowserSchoolClient().queries.getClassRosterMemberIds({ classGroupId: query.classGroupId, status: query.status, q: query.q }, { signal })
+			? await this.directory.memberIds({ classGroupId: query.classGroupId, status: query.status, q: query.q }, signal)
 			: { studentIds: [] };
 		assertCurrent();
 		return { key: JSON.stringify([scope, selectionKey]), studentIds: result.studentIds, assertCurrent };
 	}
 
 	override dispose() {
+		this.filters.dispose();
 		this.exportController.abort();
 		super.dispose();
 	}
 
 	hydrateFiltersFromUrl() {
 		this.filters.hydrate(readClassStudentListFilters(this.getUrl()));
-	}
-
-	async createStudent(...args: Parameters<typeof createClassStudentOnPage> extends [ClassStudentsPageState, ...infer R] ? R : never) {
-		return createClassStudentOnPage(this, ...args);
 	}
 
 	queryListPage() {

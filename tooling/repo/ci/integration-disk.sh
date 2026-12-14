@@ -26,7 +26,7 @@ case "${1:-}" in
   report)
     df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP" | tee -a "$report"
     # Directory totals only: never print fixture files, credentials or contents.
-    du -sh "$GITHUB_WORKSPACE/node_modules" "$GITHUB_WORKSPACE/.ci/edaya_backend" \
+    du -sh "$GITHUB_WORKSPACE/node_modules" "$GITHUB_WORKSPACE/.ci/edaya_backend_rust" \
       "$GITHUB_WORKSPACE/apps/webapp/.svelte-kit" "$GITHUB_WORKSPACE/apps/webapp/build" \
       "$GITHUB_WORKSPACE/apps/webapp/.cache" "$RUNNER_TEMP" /tmp \
       2>/dev/null | tee -a "$report" || true

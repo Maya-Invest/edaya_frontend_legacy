@@ -1,15 +1,16 @@
+import type { Administration } from '$lib/composition/context';
 import type { AuthOutcome, AuthTerms, PrimaryStatus } from '@edaya/web-auth';
 import type { components } from '@maya-invest/edaya-api-client/schema';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
-import { authClient, adminSession } from '$lib/api/client';
 import { safeReturnPath } from '$lib/auth/platform-session';
 import { ui } from '$lib/ui.svelte';
 import { onMount } from 'svelte';
 import { fromStore } from 'svelte/store';
 
-export function createLoginState() {
+export function createLoginState(dependencies: Pick<Administration, 'adminSession' | 'authClient'>) {
+	const { adminSession, authClient } = dependencies;
 	const admission = fromStore(adminSession);
 	let value = $state('');
 	let kind = $state<'email' | 'phone'>('email');

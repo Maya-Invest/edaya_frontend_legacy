@@ -1,14 +1,10 @@
 import { ApiError } from '@maya-invest/edaya-api-client';
-import { plugin } from 'bun';
 import { expect, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
 
-plugin({ name: 'student-history-runes', setup(build) {
-	build.onLoad({ filter: /student-history-state\.svelte\.ts$/ }, async ({ path }) => ({
-		contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await Bun.file(path).text()), { filename: path, generate: 'client' }).js.code,
-		loader: 'js',
-	}));
-} });
+const historyScope = {
+	identity: () => 'original',
+	denied: (error: unknown) => error instanceof ApiError && (error.status === 401 || error.status === 403),
+};
 const { StudentHistoryState } = await import('../../src/routes/(app)/school/students/lib/student-history-state.svelte');
 const url = new URL('http://localhost/school/students/pupil/grades?subject=Math');
 const page = { items: [{ id: 'first' }], nextCursor: 'page-two' as string | null, total: 3 };
@@ -16,7 +12,7 @@ const page = { items: [{ id: 'first' }], nextCursor: 'page-two' as string | null
 test('pupil history preserves rows on a transient continuation and clears them when access is revoked', async () => {
 	const calls: (string | undefined)[] = [];
 	let failure = 0;
-	const tab = new StudentHistoryState(async (selection, cursor) => {
+	const tab = new StudentHistoryState(historyScope, async (selection, cursor) => {
 		expect(selection).toEqual({ studentId: 'pupil', subject: 'Math' });
 		calls.push(cursor);
 		if (failure)
@@ -45,7 +41,7 @@ test('navigation drops an old first page and aborts a pending continuation befor
 	let continuationSignal: AbortSignal | undefined;
 	const continuation = Promise.withResolvers<typeof page>();
 	const pageTwoStarted = Promise.withResolvers<void>();
-	const tab = new StudentHistoryState(async (selection, cursor, signal) => {
+	const tab = new StudentHistoryState(historyScope, async (selection, cursor, signal) => {
 		if (holdFirst && selection.studentId === 'pupil') {
 			started.resolve();
 			return held.promise;

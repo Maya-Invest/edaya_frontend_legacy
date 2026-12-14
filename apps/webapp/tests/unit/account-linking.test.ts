@@ -1,28 +1,28 @@
-import { readFile } from 'node:fs/promises';
-import { plugin } from 'bun';
-import { afterEach, describe, expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
+import type { AccountLinkPort } from '$lib/application/account-linking';
+import { createLinkService } from '$lib/application/account-linking';
+import { deferred } from '@edaya/web-testing';
+import { afterEach, describe, expect, test } from 'bun:test';
 
-plugin({ name: 'account-linking-runes', setup(builder) {
-	builder.onLoad({ filter: /account-linking-state\.svelte\.ts$/ }, async ({ path }) => ({ contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await readFile(path, 'utf8')), { filename: path, generate: 'client' }).js.code, loader: 'js' }));
-} });
-function deferred<T>() {
-	let resolve!: (value: T) => void;
-	const promise = new Promise<T>((done) => { resolve = done; });
-	return { promise, resolve };
-}
 let load = async (_kind: string, _id: string): Promise<{ id: string } | null> => null;
 let mutation = async (_input?: { contactValue?: string; phoneMethod?: string }): Promise<{ invitationId: string; maskedDestination: string } | null> => ({ invitationId: 'invite', maskedDestination: 'a•••@school.test' });
 let revocations: string[] = [];
 let canRevoke = true;
-mock.module('$lib/api/invitation-cache', () => ({ readPendingInvitation: () => null }));
-mock.module('$lib/api/invitation-data', () => ({ fetchPendingAccountInvitation: (kind: string, id: string) => load(kind, id), fetchAccountInvitationHistory: async () => [] }));
-mock.module('$lib/api/mutations/invitation.mutations', () => ({ sendAccountInvitationMutation: () => mutation(), resendAccountInvitationMutation: (input: Parameters<typeof mutation>[0]) => mutation(input), revokeAccountInvitationMutation: async ({ invitationId }: { invitationId: string }) => { revocations.push(invitationId); return canRevoke; } }));
 type PhoneMethod = 'sms' | 'whatsapp';
 let options = async (_destination?: string): Promise<{ email: boolean; methods: PhoneMethod[] }> => ({ email: true, methods: ['whatsapp', 'sms'] });
-mock.module('$lib/api/school-client', () => ({ getBrowserSchoolClient: () => ({ queries: { getInvitationPhoneOptions: ({ destination }: { destination?: string }) => options(destination) } }) }));
-mock.module('$lib/permissions', () => ({ hasPermission: () => true }));
-mock.module('$lib/i18n', () => ({ t: { subscribe: (fn: (value: unknown) => void) => { fn((key: string) => key); return () => {}; } } }));
+const service = createLinkService({
+	allowed: () => true,
+	cached: () => null,
+	pending: async (kind, id) => {
+		const row = await load(kind, id);
+		return row ? { status: 'pending', contactChannel: 'email', contactValue: '', ...row } : null;
+	},
+	entries: async () => [],
+	options: destination => options(destination),
+	send: input => mutation(input),
+	resend: input => mutation(input),
+	revoke: async ({ invitationId }) => { revocations.push(invitationId); return canRevoke; },
+	message: key => key,
+} satisfies AccountLinkPort);
 const { AccountLinkingState } = await import('../../src/lib/smart-components/account-linking/account-linking-state.svelte');
 const target = (id: string) => ({ kind: 'staff' as const, targetId: id, subjectId: null, contactEmail: '', displayName: id });
 afterEach(() => {
@@ -35,13 +35,13 @@ describe('account invitation workflow ownership', () => {
 	test('ignores an old actor response after navigation', async () => {
 		let current = target('first'); const old = deferred<{ id: string } | null>();
 		load = async (_, id) => id === 'first' ? old.promise : { id: 'second-invite' };
-		const state = new AccountLinkingState(() => current);
+		const state = new AccountLinkingState(() => current, service);
 		const first = state.loadPending(); state.cancelPending(); current = target('second'); await state.loadPending();
 		old.resolve({ id: 'first-invite' }); await first;
 		expect(state.pendingInvitationId).toBe('second-invite');
 	});
 	test('applies successful actions and preserves state after failed requests', async () => {
-		const state = new AccountLinkingState(() => target('staff')); await state.loadPending();
+		const state = new AccountLinkingState(() => target('staff'), service); await state.loadPending();
 		await state.send(); expect(state.linkStatus).toBe('pending');
 		mutation = async () => null; await state.resend(); expect(state.pendingInvitationId).toBe('invite'); expect(state.busy).toBe(false);
 		state.requestRevoke(); await state.confirmRevoke(); expect(state.linkStatus).toBe('not_linked');
@@ -49,7 +49,7 @@ describe('account invitation workflow ownership', () => {
 	test('legacy status and revoke confirmation follow the displayed invitation', async () => {
 		let current = target('guardian');
 		load = async (_, id) => ({ id, status: 'reissue_required', contactChannel: 'email', contactValue: 'g•••@example.test' });
-		const state = new AccountLinkingState(() => current);
+		const state = new AccountLinkingState(() => current, service);
 		await state.loadPending();
 		expect(state.linkStatus).toBe('reissue_required');
 		state.requestRevoke();
@@ -81,7 +81,7 @@ describe('account invitation workflow ownership', () => {
 			submissions++;
 			return { invitationId: 'replacement', maskedDestination: '•••5678' };
 		};
-		const state = new AccountLinkingState(() => target('guardian'));
+		const state = new AccountLinkingState(() => target('guardian'), service);
 		await state.loadPending();
 		state.openDelivery('resend');
 		state.address = '+2250712345678';
@@ -103,7 +103,7 @@ describe('account invitation workflow ownership', () => {
 			writes.push(input!);
 			return { invitationId: 'replacement', maskedDestination: '•••5678' };
 		};
-		const state = new AccountLinkingState(() => target('guardian'));
+		const state = new AccountLinkingState(() => target('guardian'), service);
 		await state.loadPending();
 		state.openDelivery('resend');
 		state.chooseMethod('sms');
@@ -117,7 +117,7 @@ describe('account invitation workflow ownership', () => {
 	});
 	test('all methods disabled prevents opening the send dialog', async () => {
 		options = async () => ({ email: false, methods: [] });
-		const state = new AccountLinkingState(() => target('teacher'));
+		const state = new AccountLinkingState(() => target('teacher'), service);
 		await state.loadPending();
 		expect(state.canInvite).toBe(false);
 		state.openDelivery('send');
@@ -126,7 +126,7 @@ describe('account invitation workflow ownership', () => {
 	test('blocks opening the invitation dialog while pending invitation lookup is loading', async () => {
 		const pending = deferred<{ id: string; contactChannel: 'email'; contactValue: string } | null>();
 		load = () => pending.promise;
-		const state = new AccountLinkingState(() => target('staff'));
+		const state = new AccountLinkingState(() => target('staff'), service);
 		const loading = state.loadPending();
 		await Promise.resolve();
 		await Promise.resolve();
@@ -144,7 +144,7 @@ describe('account invitation workflow ownership', () => {
 	});
 	test('does not apply a successful write to a newly selected actor', async () => {
 		let current = target('first'); const write = deferred<{ invitationId: string; maskedDestination: string } | null>(); mutation = () => write.promise;
-		const state = new AccountLinkingState(() => current); await state.loadPending();
+		const state = new AccountLinkingState(() => current, service); await state.loadPending();
 		const sending = state.send(); current = target('second'); state.cancelPending(); await state.loadPending();
 		write.resolve({ invitationId: 'first-invite', maskedDestination: 'a•••@school.test' }); await sending;
 		expect(state.pendingInvitationId).toBeNull(); expect(state.busy).toBe(false);

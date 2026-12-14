@@ -1,11 +1,14 @@
 import type { components } from '$lib/api/schema';
-import { dev } from '$app/environment';
-import { academicContext } from '$lib/academic/context.svelte';
-import { createBrowserTransport } from '$lib/api/browser-transport';
 import { ApiError } from '$lib/api/http';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authRequest } from '$lib/auth/client';
-import { isLocalDevApi } from '$lib/env/app-env';
+
+export interface QuickLoginPort {
+	scope: () => number;
+	id: () => string;
+	options: (teacherId: string) => Promise<Options>;
+	issue: (teacherId: string, input: { identifierId: string; expiry: Expiry; requestId: string }) => Promise<{ status: string }>;
+	capabilities?: () => Promise<boolean>;
+	reveal?: (teacherId: string) => Promise<{ code: string }>;
+}
 
 type Options = components['schemas']['TeacherQuickCodeOptions'];
 type Expiry = components['schemas']['TeacherQuickCodeIssue']['expiry'];
@@ -22,15 +25,15 @@ export class TeacherQuickLoginState {
 	code = $state('');
 	private generation = 0;
 	private disposed = false;
-	private scope = academicContext.scopeGeneration;
+	private scope: number;
 	private request: { id: string; selection: string } | undefined;
 	private timeout: ReturnType<typeof setTimeout> | undefined;
-	private devTransport = createBrowserTransport(() => academicContext.yearId || undefined);
-
-	constructor(private teacherId: string) {}
+	constructor(private teacherId: string, private readonly port: QuickLoginPort) {
+		this.scope = port.scope();
+	}
 
 	private get current() {
-		return !this.disposed && this.scope === academicContext.scopeGeneration;
+		return !this.disposed && this.scope === this.port.scope();
 	}
 
 	clear = () => {
@@ -46,7 +49,7 @@ export class TeacherQuickLoginState {
 	};
 
 	private load = async () => {
-		const options = await getBrowserSchoolClient().authorization.teacherQuickCodeOptions({ teacherId: this.teacherId });
+		const options = await this.port.options(this.teacherId);
 		if (!this.current)
 			return;
 		this.options = options;
@@ -62,11 +65,11 @@ export class TeacherQuickLoginState {
 				this.hidden = true;
 			else this.notice = 'quick.unavailable';
 		});
-		if (dev && isLocalDevApi()) {
-			void authRequest<{ teacherQuickCodeReveal?: boolean }>('testing/capabilities', {}, 'GET')
-				.then(({ data }) => {
+		if (this.port.capabilities) {
+			void this.port.capabilities()
+				.then((canReveal) => {
 					if (this.current) {
-						this.canReveal = !!data?.teacherQuickCodeReveal;
+						this.canReveal = canReveal;
 					}
 				})
 				.catch(() => {});
@@ -80,9 +83,9 @@ export class TeacherQuickLoginState {
 		this.busy = true;
 		const selection = `${this.identifierId}/${this.expiry}`;
 		if (this.request?.selection !== selection)
-			this.request = { id: crypto.randomUUID(), selection };
+			this.request = { id: this.port.id(), selection };
 		try {
-			const result = await getBrowserSchoolClient().authorization.issueTeacherQuickCode({ teacherId: this.teacherId }, { identifierId: this.identifierId, expiry: this.expiry, requestId: this.request.id });
+			const result = await this.port.issue(this.teacherId, { identifierId: this.identifierId, expiry: this.expiry, requestId: this.request.id });
 			if (!this.current)
 				return;
 			this.notice = result.status === 'active' ? 'quick.sent' : result.status === 'failed' ? 'quick.failed' : 'quick.unconfirmed';
@@ -99,12 +102,12 @@ export class TeacherQuickLoginState {
 	};
 
 	reveal = async () => {
-		if (!dev || !this.canReveal || !isLocalDevApi() || !this.current)
+		if (!this.port.reveal || !this.canReveal || !this.current)
 			return;
 		this.clear();
 		const generation = this.generation;
 		try {
-			const result = await this.devTransport.request<{ code: string }>('POST', `/core/dev/teachers/${encodeURIComponent(this.teacherId)}/quick-login-code/reveal`, { body: {} });
+			const result = await this.port.reveal(this.teacherId);
 			if (!this.current || generation !== this.generation || document.hidden)
 				return;
 			this.code = result.code;

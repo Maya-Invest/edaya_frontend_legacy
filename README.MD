@@ -18,7 +18,7 @@ Engineering guides live in the README nearest their code. Plans, audit reports, 
 
 ## Prerequisites and first-time setup
 
-Use Bun **1.3.14** (the root `packageManager` pin), Git, and Node.js 22+ for the third-party Wrangler CLI. Backend access is required to prepare the generated API client. Local integration also needs the backend service prerequisites described in its own README; ordinary app unit tests use in-repository fixtures.
+Use Bun **1.3.14** (the root `packageManager` pin), Git, and Node.js 22+ for the third-party Wrangler CLI. Backend access is required to prepare the generated API client. Unit tests, adapter contracts and the local [frontend browser suite](tooling/integration-tests/README.md) run with that prepared input. Real compatibility and performance checks also need the backend service prerequisites.
 
 From this repository root:
 
@@ -60,7 +60,12 @@ See the [webapp README](apps/webapp/README.md#local-demo-access) for passwordles
 | `bun run quality` | Workspace lint and type checks |
 | `bun run test` | Workspace unit and state tests |
 | `bun run build` | Workspace builds |
-| `bun repo test integration` | Supervised browser suites using the prepared backend revision |
+| `bun repo test contract` | Exercise production transports and the prepared OpenAPI schema |
+| `bun repo test integration` | Run registered frontend journeys against an isolated loopback API |
+| `bun repo test visual` | Compare both applications against the [reviewed checksums](tooling/integration-tests/README.md#visual-comparison) |
+| `bun repo test smoke` | Check admin and invitation workflows on a disposable Rust Worker |
+| `bun repo test performance` | Check production Staff performance budgets with a disposable Rust Worker |
+| `bun repo test qualification` | Run all browser compatibility and performance checks on a clean Rust revision |
 | `bun run screenshots --list` | List available screenshot checkpoints |
 | `bun repo ops smoke staging` | Read-only HTTP smoke against staging |
 
@@ -68,9 +73,9 @@ The [tooling README](tooling/repo/README.md) owns the complete generated command
 
 ## Test lanes
 
-`bun repo test unit` runs workspace unit tests, including tooling once, with Turbo test caching bypassed. Webapp logic tests live in `tests/lib`; state suites in `tests/unit` run in separate Bun processes so module mocks and rune compiler plugins stay isolated. Ordinary `bun run test` retains Turbo caching for local iteration.
+`bun repo test unit` runs workspace unit tests, including tooling once, with Turbo test caching bypassed. Webapp tests include `tests/lib`, `tests/unit` and `tests/routes`. Up to four Bun workers run the files with isolated module mocks and rune compiler plugins. Ordinary `bun run test` retains Turbo caching for local iteration.
 
-`bun repo test integration --suite onboarding` runs one supervised browser suite against the prepared backend revision. Use `bun repo test integration --help` to list suite IDs. Selected runs invalidate previous qualification success and do not produce a qualifying integration stage. Run the full command without `--suite` for qualification.
+Choose `--suite webapp`, `--suite webadmin` or `--suite cross-app` for one frontend project. Real-backend selections such as `--suite onboarding` use the Rust Worker. Use `--suite legacy-webadmin` or `bun repo test smoke` for its administration and owner checks. Focused and mock runs invalidate earlier qualification. Only the full real-browser stage can supply release integration evidence.
 
 ### Local Rust Worker
 
@@ -79,7 +84,9 @@ After preparing the generated client, install the Worker tools in the sibling `e
 - `bun run repo test rust` runs the browser suites. Add `--suite webadmin` or another suite ID for a focused run.
 - `bun run repo test rust-benchmark` measures five Staff journeys in Chromium. Set `WEB_SAMPLES` to change the default of 10 rounds. Results go to `apps/webapp/.ci-evidence/rust-browser.json`.
 
-Both commands build and launch a disposable Worker. Set `EDAYA_RUST_REUSE_BUILD=1` to reuse a matching `cargo xtask build fixtures` output. Release qualification continues to use `test integration`.
+Use `bun repo test performance` to check the existing production Staff budgets on the Rust demo data. It uses Chromium on ports 14173 and 14174, authenticates before starting the measurements and writes cold and warm samples to `.ci-evidence/rust-performance.json`.
+
+These commands build and launch a disposable Worker. Set `EDAYA_RUST_REUSE_BUILD=1` to reuse a matching `cargo xtask build fixtures` output. Use these commands for real-backend testing. Rust diagnostics cannot qualify a build. The release gate always builds the pinned Worker from source.
 
 ## Deployment
 
@@ -90,4 +97,4 @@ Both apps deploy static assets on Cloudflare Workers. Set `PUBLIC_API_URL` at bu
 | Webapp | `app.edayaplus.com` | `staging.app.edayaplus.com` |
 | Webadmin | `admin.edayaplus.com` | `staging.admin.edayaplus.com` |
 
-`branche_check.yml`, `pr_validation.yml` and `deploy.yml` expose reusable-stage graphs. PRs and manual `pr_validation` runs qualify without deploying. Manual deployment selects staging or production from the workflow branch (`staging` or `main`); source overrides do not change that destination. Other branch pushes run parallel quality and unit/tooling checks without builds or browser integration. Full qualification shares immutable frontend/backend/client inputs across quality, unit, build and integration jobs, then validates their evidence before publishing the existing release build. Pushes to `main` and `staging` qualify their exact revision before the environment deployment job can run; configured GitHub environment approvals and protections still apply. Release restoration validates the qualified source, dependencies and artifacts without rebuilding. See [CI and release procedure](tooling/repo/README.md#ci-and-release-procedure).
+`branch_check.yml`, `pr_validation.yml` and `deploy.yml` expose reusable-stage graphs. PRs and manual `pr_validation` runs use the prepared client, mock journeys and reviewed comparisons. They leave the build unqualified. Releases add the pinned Rust Worker suites and performance budgets. Manual deployment selects staging or production from the workflow branch (`staging` or `main`); source overrides do not change that destination. Other branch pushes run parallel quality and unit/tooling checks without builds or browser integration. Full qualification shares immutable frontend/backend/client inputs across quality, unit, build and integration jobs, then validates their evidence before publishing the existing release build. Pushes to `main` and `staging` qualify their exact revision before the environment deployment job can run; configured GitHub environment approvals and protections still apply. Release restoration validates the qualified source, dependencies and artifacts without rebuilding. See [CI and release procedure](tooling/repo/README.md#ci-and-release-procedure).

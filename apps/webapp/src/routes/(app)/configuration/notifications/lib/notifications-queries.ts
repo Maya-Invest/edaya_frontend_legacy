@@ -3,6 +3,7 @@ import type { NotificationsPageState } from '../notifications-page.svelte';
 import type { NotificationsPageSlice } from './notifications-helpers';
 import { academicContext } from '$lib/academic/context.svelte';
 import { fetchSchoolNotificationConfiguration } from '$lib/api/notification-templates-data';
+import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { authSession } from '$lib/auth/session.svelte';
 import { resolvePageLoad } from '$lib/queries/page-status';
 import { emptyNotificationsSlice } from './notifications-helpers';
@@ -17,7 +18,7 @@ export async function loadNotificationsSlice(): Promise<NotificationsPageSlice> 
 		return emptyNotificationsSlice();
 	}
 
-	const configuration = await fetchSchoolNotificationConfiguration();
+	const configuration = await fetchSchoolNotificationConfiguration(input => getBrowserSchoolClient().queries.getSchoolNotificationConfiguration(input));
 	return { schoolId, settings: configuration.settings, availability: configuration.availability ?? null };
 }
 

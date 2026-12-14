@@ -1,36 +1,32 @@
 import type { TimetablePageState } from '../../src/routes/(app)/classes/[classId]/timetable/timetable-page.svelte';
-import { plugin } from 'bun';
-import { beforeEach, expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
+import type { LessonAttendancePort } from '../../src/routes/(app)/classes/[classId]/timetable/[id]/(tabs)/attendance/application/lesson';
+import { executeMutation } from '$lib/api/mutations/execute-mutation';
+import { fakePort } from '@edaya/web-testing';
+import { beforeEach, expect, test } from 'bun:test';
 
-plugin({ name: 'session-attendance-runes', setup(build) {
-	build.onLoad({ filter: /session-attendance-tab\.svelte\.ts$/ }, async ({ path }) => ({ contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await Bun.file(path).text()), { filename: path, generate: 'client' }).js.code, loader: 'js' }));
-} });
 const academic = { schoolScopeId: 'school', yearId: 'year', classes: [{ id: 'a', attendanceMode: 'session' }] };
 let allowed = true;
 let kind = 'lesson';
 let fails = false;
 let wait: Promise<void> | undefined;
 const requests: Array<Record<string, unknown>> = [];
-mock.module('$lib/academic/context.svelte', () => ({ academicContext: academic }));
-mock.module('$lib/auth/session.svelte', () => ({ authSession: { userId: 'staff' } }));
-mock.module('$lib/permissions', () => ({ hasPermission: () => allowed }));
-mock.module('$lib/entity-versions.svelte', () => ({ entityVersions: { bump: () => {} } }));
-mock.module('$lib/toast.svelte', () => ({ toast: { success: () => {}, error: () => {} } }));
-mock.module('$lib/i18n', () => ({ t: { subscribe: (fn: (value: (key: string) => string) => void) => { fn(key => key); return () => {}; } } }));
-mock.module('$lib/api/school-client', () => ({ getBrowserSchoolClient: () => ({}) }));
-// Lesson marks go through the shared attendance call helper.
-mock.module('$lib/api/attendance-call', () => ({
-	lessonAttendanceSheetId: (lessonSessionId: string) => `lesson:${lessonSessionId}`,
-	lessonSessionIdOfSheet: (sheetId: string) => sheetId.startsWith('lesson:') ? sheetId.slice(7) : undefined,
-	dailyAttendanceSheetId: (classGroupId: string, date: string) => `daily:${classGroupId}:${date}`,
-	justificationAnchor: (sheetId: string) => sheetId.startsWith('lesson:') ? { lessonSessionId: sheetId.slice(7) } : { attendanceId: sheetId },
-	recordAttendanceMarks: async (_client: unknown, occurrence: Record<string, unknown>, marks: Record<string, string>) => { requests.push({ occurrence, marks }); await wait; if (fails) throw new Error('failed'); },
-}));
+function lessons() {
+	return fakePort<LessonAttendancePort>({
+		identity: () => academic.schoolScopeId + '|' + academic.yearId,
+		canRecord: () => allowed,
+		mode: () => academic.classes[0]!.attendanceMode === 'daily' ? 'daily' : 'session',
+		record: async (occurrence, marks) => {
+			requests.push({ occurrence, marks });
+			await wait;
+			if (fails) throw new Error('failed');
+		},
+		mutate: options => executeMutation(options, { bump: () => {}, success: () => {}, error: () => {}, translate: key => key }),
+	});
+}
 const { SessionAttendanceTabState } = await import('../../src/routes/(app)/classes/[classId]/timetable/[id]/(tabs)/attendance/session-attendance-tab.svelte');
 const roster = ['s1', 's2'].map(studentId => ({ studentId, studentName: studentId, studentInitials: studentId }));
 function owner() {
-	const state = new SessionAttendanceTabState(() => ({ classId: 'a', selectedSession: (_: string, id: string) => id === 'session' ? { id, kind, classId: 'a' } : undefined }) as unknown as TimetablePageState);
+	const state = new SessionAttendanceTabState(() => ({ classId: 'a', selectedSession: (_: string, id: string) => id === 'session' ? { id, kind, classId: 'a' } : undefined }) as unknown as TimetablePageState, lessons());
 	state.seed('session', roster);
 	return state;
 }

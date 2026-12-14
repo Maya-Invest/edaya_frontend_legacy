@@ -1,3 +1,4 @@
+import type { SubjectProgressionPort } from './(tabs)/progression/application/subject-progression';
 import {
 	setSubjectProgressionTabState,
 	SubjectProgressionTabState,
@@ -7,9 +8,9 @@ export interface SubjectDetailTabStates {
 	progression: SubjectProgressionTabState;
 }
 
-export function createAndRegisterSubjectDetailStates(): SubjectDetailTabStates {
+export function createAndRegisterSubjectDetailStates(progression: SubjectProgressionPort): SubjectDetailTabStates {
 	const states: SubjectDetailTabStates = {
-		progression: new SubjectProgressionTabState(),
+		progression: new SubjectProgressionTabState(progression),
 	};
 
 	setSubjectProgressionTabState(states.progression);

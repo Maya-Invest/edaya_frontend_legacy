@@ -6,15 +6,16 @@
 	import FormModal from '$lib/components/ui/FormModal.svelte';
 	import RowActionMenu from '$lib/components/ui/RowActionMenu.svelte';
 	import RowActionMenuItem from '$lib/components/ui/RowActionMenuItem.svelte';
+	import { relationships } from '$lib/composition/guardian-links';
 	import { t } from '$lib/i18n';
 	import { Pencil } from '$lib/icons';
 	import { createUrlSyncedModals } from '$lib/modal/modal-state.svelte';
 	import { hasPermission } from '$lib/permissions';
 	import StudentPicker from '$lib/smart-components/student-picker/StudentPicker.svelte';
+	import { onDestroy } from 'svelte';
 	import {
 		guardianRelationshipDraft,
 		GuardianRelationshipState,
-		loadTakenEmergencyPriorities,
 	} from './guardian-relationship-state.svelte';
 
 	const { guardianId, studentId, link, classId, label, onSaved, expanded = false, presentation = 'full', menuLabel }: {
@@ -28,7 +29,8 @@
 		presentation?: 'full' | 'action';
 		onSaved?: () => void | Promise<void>;
 	} = $props();
-	const relationship = new GuardianRelationshipState();
+	const relationship = new GuardianRelationshipState(relationships);
+	onDestroy(() => relationship.dispose());
 	const target = $derived(`${guardianId}:${studentId ?? 'new'}`);
 	const modals = createUrlSyncedModals({ allowed: ['guardian-relationship'], getUrl: () => $page.url });
 	const currentLink = $derived(relationship.current?.guardianId === guardianId && relationship.current?.studentId === studentId ? relationship.current : link);
@@ -57,7 +59,7 @@
 			return;
 		}
 		let cancelled = false;
-		void loadTakenEmergencyPriorities(activeStudentId, guardianId).then((priorities) => {
+		void relationships.takenPriorities(activeStudentId, guardianId).then((priorities) => {
 			if (!cancelled)
 				takenPriorities = priorities;
 		});

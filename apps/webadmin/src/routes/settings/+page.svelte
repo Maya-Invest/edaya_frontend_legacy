@@ -2,12 +2,13 @@
 	import { can } from '$lib/auth/platform-session';
 	import ListStatus from '$lib/components/ListStatus.svelte';
 	import MutationDialog from '$lib/components/MutationDialog.svelte';
+	import { administration } from '$lib/composition/context';
 	import { design } from '$lib/design';
 	import { t, ui } from '$lib/ui.svelte';
 	import { settingsTabs } from './sections';
 	import { createSettingsState } from './state.svelte';
 
-	const state = createSettingsState();
+	const state = createSettingsState(administration());
 </script>
 
 <div data-theme="edaya-title"><h1 class={design.title}>{t('Settings', 'Paramètres')}</h1></div>

@@ -10,7 +10,8 @@
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { hasPermission } from '$lib/permissions';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { composeTools } from './composition/tools';
 	import {
 		ToolsPageState,
 		setToolsPageState,
@@ -19,7 +20,8 @@
 	const { children: pageChildren }: { children: Snippet } = $props();
 	const toolsHref = appPath('/(app)/configuration/tools');
 
-	const toolsPage = new ToolsPageState(() => $page.url);
+	const toolsPage = new ToolsPageState(() => $page.url, composeTools());
+	onDestroy(() => toolsPage.clear());
 	setToolsPageState(toolsPage);
 	registerVersionInvalidation(toolsPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

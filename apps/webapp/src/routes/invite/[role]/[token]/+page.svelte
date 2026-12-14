@@ -6,11 +6,12 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Input from '$lib/components/ui/input/input.svelte';
 	import Label from '$lib/components/ui/label/label.svelte';
+	import { composePasswordless } from '$lib/composition/passwordless';
 	import { lang, t } from '$lib/i18n';
 	import PasswordlessPanel from '$lib/smart-components/passwordless-panel/PasswordlessPanel.svelte';
 	import { createInvitationState } from './state.svelte';
 
-	const state = createInvitationState();
+	const state = createInvitationState(composePasswordless());
 </script>
 
 <main class="min-h-screen bg-background px-4 py-8">

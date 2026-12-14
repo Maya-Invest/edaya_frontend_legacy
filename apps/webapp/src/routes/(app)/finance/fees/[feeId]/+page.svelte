@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { page } from '$app/stores';
-	import { financeReadKey } from '$lib/api/finance-workspace';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import DataState from '$lib/components/ui/DataState.svelte';
 	import DrawerFrame from '$lib/components/ui/DrawerFrame.svelte';
@@ -12,6 +11,7 @@
 	import { getFeesPageState } from '../fees-page.svelte';
 
 	const state = getFeesPageState();
+	const financeReadKey = state.financeReadKey;
 	const query = state.queryDetail(() => $page.params.feeId ?? '');
 	function close() {
 		closeDetailDrawer(listSurfaceHref('/finance/fees', $page.url));

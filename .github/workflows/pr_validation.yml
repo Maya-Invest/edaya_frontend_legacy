@@ -55,15 +55,12 @@ jobs:
       backend_sha: ${{ needs.preparation.outputs.backend_sha }}
       target: ${{ github.event_name == 'pull_request' && (github.base_ref == 'main' && 'production' || 'staging') || inputs.target }}
   integration:
-    needs: [preparation, quality, unit]
+    needs: preparation
     uses: ./.github/workflows/_integration_test.yml
     with:
       source_ref: ${{ needs.preparation.outputs.source_sha }}
       backend_sha: ${{ needs.preparation.outputs.backend_sha }}
       target: ${{ github.event_name == 'pull_request' && (github.base_ref == 'main' && 'production' || 'staging') || inputs.target }}
-      baseline_sha: ${{ github.event.pull_request.base.sha || '' }}
-    secrets:
-      BACKEND_CHECKOUT_TOKEN: ${{ secrets.BACKEND_CHECKOUT_TOKEN }}
   qualification:
     if: always()
     needs: [preparation, quality, unit, build, integration]

@@ -1,18 +1,12 @@
+import type { DocumentActions } from '$lib/application/document-issuance';
+import type { incidentService } from '$lib/application/incidents';
 import type { Incident } from '$lib/types/school';
-import type { StudentDetailHost } from '../../../lib/student-detail-host';
 import type { PageQueryRequest } from '../../../lib/student-page-status';
-import { academicContext } from '$lib/academic/context.svelte';
-import { requestDocumentIssuanceMutation } from '$lib/api/mutations/documents.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { loadIncidentRouteData } from '$lib/api/school-life-data';
 import { studentDetailIdFromPathname } from '$lib/api/student-detail-url';
-import { authSession } from '$lib/auth/session.svelte';
-import { nowIso } from '$lib/date/format';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { VersionedRouteQuery } from '$lib/navigation/versioned-route-query';
 import { getContext, setContext } from 'svelte';
 import { resolveStudentPageLoad } from '../../../lib/student-page-status';
-import { runStudentRouteMutation } from '../../../lib/student-route-mutation';
 import { summarizeStudentIncidents } from './student-incidents-tab.selectors';
 
 export { summarizeStudentIncidents };
@@ -32,55 +26,24 @@ function emptySlice(studentId: string): StudentIncidentsTabSlice {
 	return { studentId, incidents: [] };
 }
 
-function schoolId(): string {
-	return academicContext.schoolScopeId
-		|| authSession.schoolId
-		|| academicContext.schools[0]?.id
-		|| '';
-}
-
-function incidentCategoryFromKind(kind: IncidentKind): Incident['category'] {
-	switch (kind) {
-		case 'positive':
-			return 'Behavior';
-		case 'minor_infraction':
-			return 'Tardiness';
-		case 'major_infraction':
-			return 'Conflict';
-		default:
-			return 'Other';
-	}
-}
-
-function incidentSeverityFromKind(kind: IncidentKind): Incident['severity'] {
-	switch (kind) {
-		case 'positive':
-			return 'low';
-		case 'minor_infraction':
-			return 'low';
-		case 'major_infraction':
-			return 'medium';
-		default:
-			return 'high';
-	}
-}
-
 export class StudentIncidentsTabState {
 	private readonly versionedQuery = new VersionedRouteQuery(new RouteVersionSnapshot(['incidents', 'students']));
 	invalidateIfStale = () => this.versionedQuery.invalidateIfStale();
 
-	performRequestDocumentIssuance = (...args: Parameters<typeof requestDocumentIssuanceMutation>) => requestDocumentIssuanceMutation(...args);
-
 	slice = $state<StudentIncidentsTabSlice | null>(null);
 
-	constructor(private readonly getPage: () => StudentDetailHost) {}
+	private generation = 0;
+
+	constructor(readonly performRequestDocumentIssuance: DocumentActions['issue'], private readonly service: ReturnType<typeof incidentService>) {}
 
 	clear() {
+		this.generation++;
 		this.versionedQuery.clear();
 		this.slice = null;
 	}
 
 	seed(studentId: string, data: StudentIncidentsTabSeed) {
+		this.generation++;
 		if (!this.slice || this.slice.studentId !== studentId) {
 			this.slice = { ...emptySlice(studentId), ...data, studentId };
 			return;
@@ -127,17 +90,12 @@ export class StudentIncidentsTabState {
 					return {};
 				}
 
-				const resolvedSchoolId = schoolId();
-				if (!resolvedSchoolId) {
-					return {};
-				}
-
-				const scope = {
-					schoolId: resolvedSchoolId,
-					academicYearId: academicContext.yearId,
-				};
-				const { incidents } = await loadIncidentRouteData(getBrowserSchoolClient(), scope);
+				const generation = ++this.generation;
+				const scope = this.service.identity();
+				const { incidents } = await this.service.list();
 				signal.throwIfAborted();
+				if (generation !== this.generation || scope !== this.service.identity())
+					return {};
 				this.seed(studentId, {
 					incidents: incidents.filter(incident =>
 						incident.involvedStudentIds.includes(studentId) || incident.studentId === studentId,
@@ -158,57 +116,7 @@ export class StudentIncidentsTabState {
 		kind: IncidentKind;
 		successMessage?: string;
 	}): Promise<boolean> {
-		const client = getBrowserSchoolClient();
-		const now = nowIso();
-		const incidentDate = now.slice(0, 10);
-		const incidentId = `inc-${input.studentId}-${crypto.randomUUID()}`;
-		const involvementId = `involv-${incidentId}-${input.studentId}`;
-		const optimisticIncident: Incident = {
-			id: incidentId,
-			studentId: input.studentId,
-			involvedStudentIds: [input.studentId],
-			involvedCount: 1,
-			date: incidentDate,
-			kind: input.kind,
-			category: incidentCategoryFromKind(input.kind),
-			severity: incidentSeverityFromKind(input.kind),
-			summary: input.title.trim(),
-			status: 'open',
-		};
-
-		const result = await runStudentRouteMutation({
-			request: async () => {
-				await client.commands.recordIncident({
-					id: incidentId,
-					schoolId: input.schoolId,
-					title: input.title.trim(),
-					description: input.description.trim(),
-					date: incidentDate,
-					kind: input.kind,
-					classGroupId: input.classGroupId ?? null,
-					lessonSessionId: null,
-					createdAt: now,
-				});
-				await client.commands.addStudentInvolvement({
-					id: involvementId,
-					incidentId,
-					studentId: input.studentId,
-					role: 'subject',
-					notes: null,
-					createdAt: now,
-				});
-				return incidentId;
-			},
-			successMessage: input.successMessage,
-			versionKeys: ['students', 'incidents'],
-			apply: () => {
-				this.appendIncident(optimisticIncident);
-			},
-			rollback: () => {
-				this.removeIncident(incidentId);
-			},
-		});
-		return result !== null;
+		return await this.service.create(this, input) !== null;
 	}
 }
 

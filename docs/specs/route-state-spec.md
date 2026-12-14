@@ -14,6 +14,10 @@ Under X-PLATFORM-SETTINGS, `/settings` defaults to Platform administration; `tab
 
 ## 1. Ownership and lifecycle
 
+Each application must support independent construction and explicit teardown of its stores. The owner must release subscriptions and invalidate outstanding reads when its lifetime ends. A store must reject a late result or rollback belonging to a prior actor, school, academic scope or superseded request. A context change must clear incompatible route data before rendering the next workspace.
+
+Route state passes use cases the current intent and scope. It owns pending flags, feedback, selection, drafts and retry state. Services coordinate their port calls and preserve request identity on a safe retry. Query and mutation adapters must preserve PageQuery cancellation, route reconstruction, entity version updates and the existing optimistic or authoritative policy for each operation. Shared state must not become a second copy of a route collection.
+
 Development and staging may persist a browser-local API preset identifier. The application must resolve it against the available presets before creating the account and school transports. Production ignores saved presets. All API clients, token audiences and authenticated file requests use one origin for the lifetime of the page. Applying a different preset guards dirty work and reloads the sign-in route without carrying forward a pending challenge. Selecting the build default removes the preference.
 
 Opening `/` shows a loading status while the account session resolves. A signed-in account goes directly to its staff, onboarding or portal destination. An anonymous visitor proceeds to sign-in. Switching schools shows the same status while the selected membership’s permissions load and preserves the current route when permitted.

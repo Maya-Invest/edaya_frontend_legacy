@@ -11,6 +11,7 @@
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { currentRouteSurfaceHref, openDetailDrawer } from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import {
 		AttendancePageState,
 		setAttendancePageState,
@@ -18,10 +19,12 @@
 	import AttendanceCreateModal from './components/AttendanceCreateModal.svelte';
 	import AttendanceList from './components/AttendanceList.svelte';
 	import AttendancePageHydrator from './components/AttendancePageHydrator.svelte';
+	import { attendanceDirectory } from './composition/directory';
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const attendancePage = new AttendancePageState(() => $page.url);
+	const attendancePage = new AttendancePageState(() => $page.url, attendanceDirectory);
+	onDestroy(() => attendancePage.dispose());
 	setAttendancePageState(attendancePage);
 	registerVersionInvalidation(attendancePage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

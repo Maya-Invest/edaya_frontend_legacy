@@ -3,6 +3,7 @@
 	import AccountSettingsSection from '$lib/components/ui/AccountSettingsSection.svelte';
 	import DataState from '$lib/components/ui/DataState.svelte';
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
+	import { composeNotificationSettings } from '$lib/composition/notification-settings';
 	import { t } from '$lib/i18n';
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
@@ -17,7 +18,7 @@
 
 	const { embedded = false }: { embedded?: boolean } = $props();
 
-	const notificationSettingsPage = new NotificationSettingsPageState();
+	const notificationSettingsPage = new NotificationSettingsPageState(composeNotificationSettings());
 	setNotificationSettingsPageState(notificationSettingsPage);
 	registerVersionInvalidation(notificationSettingsPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

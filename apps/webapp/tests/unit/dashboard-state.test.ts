@@ -1,12 +1,7 @@
-import type { DashboardPageState } from '../../src/routes/(app)/dashboard/dashboard-page.svelte';
+import type { DashboardPort } from '../../src/routes/(app)/dashboard/application/dashboard';
 import { ApiError } from '@maya-invest/edaya-api-client';
-import { plugin } from 'bun';
 import { beforeEach, expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
 
-plugin({ name: 'dashboard-runes', setup(build) {
-	build.onLoad({ filter: /dashboard-page\.svelte\.ts$/ }, async ({ path }) => ({ contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await Bun.file(path).text()), { filename: path, generate: 'client' }).js.code, loader: 'js' }));
-} });
 
 let year: string | null = 'year';
 let period: string | null = null;
@@ -19,30 +14,27 @@ const response = { academicYearId: 'year', academicPeriodId: null, kpis: { stude
 const versions = new Proxy<Record<string, number>>({}, {
 	get: (target, key) => typeof key === 'string' ? target[key] ?? 0 : undefined,
 });
-mock.module('$lib/entity-versions.svelte', () => ({ entityVersions: versions }));
-mock.module('$lib/academic/context.svelte', () => ({ academicContext: {
+const ports: DashboardPort = {
+	identity: () => JSON.stringify([year, period]),
+	schoolId: () => 'school',
 	resolveAcademicYearIdForApi: () => year,
 	resolveSelectionForApi: () => year && period ? { academicYearId: year, academicPeriodId: period } : null,
-} }));
-mock.module('$lib/auth/session.svelte', () => ({ authSession: { schoolId: 'school' } }));
-mock.module('$lib/queries/client', () => ({ queryClient: () => ({ queries: {
 	getSchoolOverview: async (input: unknown, options?: { signal?: AbortSignal }) => {
 		transportSignal = options?.signal;
 		onRequestStart?.();
 		requests.push(input);
 		await delay;
 		if (error) throw error;
-		return response;
+		return response as Awaited<ReturnType<DashboardPort['getSchoolOverview']>>;
 	},
-} }) }));
-mock.module('$lib/auth/bootstrap-app', () => ({ bootstrapAppShell: async () => {} }));
+};
 const { queryDashboardListPage } = await import('../../src/routes/(app)/dashboard/lib/dashboard-queries');
 const { DashboardPageState: DashboardState } = await import('../../src/routes/(app)/dashboard/dashboard-page.svelte');
 const url = new URL('http://localhost/dashboard');
 function owner() {
 	const applySlice = mock(() => {});
 	const clear = mock(() => {});
-	return { applySlice, clear, query: queryDashboardListPage({ applySlice, clear } as unknown as DashboardPageState) };
+	return { applySlice, clear, query: queryDashboardListPage({ applySlice, clear }, ports) };
 }
 beforeEach(() => {
 	year = 'year'; period = null; error = undefined; delay = undefined; requests.length = 0;
@@ -51,7 +43,7 @@ beforeEach(() => {
 });
 
 test.each(['schoolYearEvents', 'billing', 'fees', 'payments', 'evaluations', 'reportCards'])('dashboard refreshes after %s changes and does not refetch unchanged data', async (family) => {
-	const state = new DashboardState();
+	const state = new DashboardState(ports, key => versions[key] ?? 0);
 	await state.refreshSlice();
 	expect(requests).toHaveLength(1);
 	await state.invalidateIfStale();
@@ -101,4 +93,18 @@ test('a response from an aborted school/year scope cannot seed the dashboard', a
 	release();
 	await expect(pending).rejects.toThrow();
 	expect(state.applySlice).not.toHaveBeenCalled();
+});
+
+test('a late invalidation refresh cannot overwrite a new academic scope or a cleared dashboard', async () => {
+	for (const changeYear of [false, true]) {
+		const state = new DashboardState(ports);
+		let release!: () => void;
+		delay = new Promise<void>(resolve => { release = resolve; });
+		const pending = state.refreshSlice();
+		if (changeYear) year = 'next-year';
+		else state.clear();
+		release();
+		await pending;
+		expect(state.overview).toBeNull();
+	}
 });

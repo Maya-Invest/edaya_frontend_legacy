@@ -2,7 +2,6 @@
 	import type { Fee } from '$lib/types/school';
 	import { page } from '$app/stores';
 	import { academicContext } from '$lib/academic/context.svelte';
-	import { financeReadKey } from '$lib/api/finance-workspace';
 	import DrawerEntityHeader from '$lib/components/school/shared/DrawerEntityHeader.svelte';
 	import DrawerField from '$lib/components/school/shared/DrawerField.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -24,6 +23,7 @@
 
 	const { fee }: { fee: Fee } = $props();
 	const state = getFeesPageState();
+	const financeReadKey = state.financeReadKey;
 	$effect(() => {
 		const id = fee.id;
 		state.drawerReadyId = id;

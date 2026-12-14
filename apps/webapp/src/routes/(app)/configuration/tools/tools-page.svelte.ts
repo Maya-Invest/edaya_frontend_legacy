@@ -1,15 +1,15 @@
+import type { updateSchoolTimetableDefaultsMutation } from '$lib/api/mutations/school-timetable.mutations';
+import type { SchoolRaw } from '$lib/api/school-data';
 import type { ImportTypeKey } from '$lib/import/catalog/types';
 import type { UrlSyncedModalsState } from '$lib/modal/modal-state.svelte';
+import type { TimetablePlanningPort } from './application/timetable-planning';
+import type { ImportDependencies } from './import-state.svelte';
 import type { ImportPageSlice } from './lib/import-helpers';
 import type {
   ToolsModalName,
   ToolsWorkflowSurface,
 } from './lib/tools-workflow';
 import { academicContext } from '$lib/academic/context.svelte';
-import { runMutation } from '$lib/api/mutations/run-mutation';
-import { updateSchoolTimetableDefaultsMutation } from '$lib/api/mutations/school-timetable.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { fetchSchoolById } from '$lib/api/school-data';
 import { IMPORT_TYPE_DEFINITIONS } from '$lib/import/catalog/import-types';
 import { createUrlSyncedModals } from '$lib/modal/modal-state.svelte';
 import { writeModalSurface, TASK_QUERY_KEYS } from '$lib/modal/modal-url';
@@ -35,19 +35,29 @@ const TOOLS_PAGE_STATE_KEY = Symbol('tools-page-state');
 
 export type { ImportPageSlice };
 
-export class ToolsPageState {
-  readonly importState = new DataImportState({ runMutation });
-  loadSchoolForForm = (...args: Parameters<typeof fetchSchoolById> extends [unknown, ...infer Rest] ? Rest : never) => fetchSchoolById(getBrowserSchoolClient(), ...args);
+export interface ToolsDependencies {
+  planning: TimetablePlanningPort;
+  imports: ImportDependencies;
+  loadSchool: (id: string) => Promise<SchoolRaw | null>;
+  updateDefaults: typeof updateSchoolTimetableDefaultsMutation;
+}
 
-  performUpdateSchoolTimetableDefaults = (...args: Parameters<typeof updateSchoolTimetableDefaultsMutation>) => updateSchoolTimetableDefaultsMutation(...args);
+export class ToolsPageState {
+  readonly importState: DataImportState;
+  readonly loadSchoolForForm: ToolsDependencies['loadSchool'];
+  readonly performUpdateSchoolTimetableDefaults: ToolsDependencies['updateDefaults'];
 
   slice = $state<ImportPageSlice | null>(null);
-  readonly planningPage = new TimetablePlanningPageState();
+  readonly planningPage: TimetablePlanningPageState;
   readonly modals: UrlSyncedModalsState<ToolsModalName>;
 
   private readonly versions = new RouteVersionSnapshot(TOOLS_VERSION_FAMILIES);
 
-  constructor(private readonly getUrl: () => URL) {
+  constructor(private readonly getUrl: () => URL, dependencies: ToolsDependencies) {
+    this.planningPage = new TimetablePlanningPageState(dependencies.planning);
+    this.importState = new DataImportState(dependencies.imports);
+    this.loadSchoolForForm = dependencies.loadSchool;
+    this.performUpdateSchoolTimetableDefaults = dependencies.updateDefaults;
     this.modals = createUrlSyncedModals<ToolsModalName>({
       allowed: () => {
         const allowed: ToolsModalName[] = [];

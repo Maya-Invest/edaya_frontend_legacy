@@ -1,7 +1,7 @@
 import type { SubjectMatterDrawerRow } from '$lib/api/mutations/subject-matter.mutations';
 import type { PageQueryRequest } from '$lib/queries/page-status';
 import type { Subject } from '$lib/types/school';
-import { deleteSubjectMatterMutation, loadCatalogSubjectMatterRows,	loadSubjectMatterDrawerRows,	saveSubjectMatterMutation } from '$lib/api/mutations/subject-matter.mutations';
+import type { SubjectProgressionPort } from './application/subject-progression';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { VersionedRouteQuery } from '$lib/navigation/versioned-route-query';
 import { resolvePageLoad } from '$lib/queries/page-status';
@@ -20,12 +20,14 @@ export interface SubjectProgressionTabSlice {
 }
 
 export class SubjectProgressionTabState {
+	constructor(private readonly ports: SubjectProgressionPort) {}
+
   private readonly versionedQuery = new VersionedRouteQuery(new RouteVersionSnapshot(['subjects', 'planning']));
   invalidateIfStale = () => this.versionedQuery.invalidateIfStale();
 
-  performSaveSubjectMatter = (...args: Parameters<typeof saveSubjectMatterMutation>) => saveSubjectMatterMutation(...args);
+  performSaveSubjectMatter = (...args: Parameters<SubjectProgressionPort['saveSubjectMatterMutation']>) => this.ports.saveSubjectMatterMutation(...args);
 
-  performDeleteSubjectMatter = (...args: Parameters<typeof deleteSubjectMatterMutation>) => deleteSubjectMatterMutation(...args);
+  performDeleteSubjectMatter = (...args: Parameters<SubjectProgressionPort['deleteSubjectMatterMutation']>) => this.ports.deleteSubjectMatterMutation(...args);
 
   slice = $state<SubjectProgressionTabSlice | null>(null);
 
@@ -84,7 +86,7 @@ export class SubjectProgressionTabState {
       empty: () => ({}),
       load: async (signal) => {
         if (isCatalogSubject) {
-          const loaded = await loadCatalogSubjectMatterRows(subjectKey);
+          const loaded = await this.ports.loadCatalogSubjectMatterRows(subjectKey);
           signal.throwIfAborted();
           this.slice = {
             subjectKey,
@@ -98,7 +100,7 @@ export class SubjectProgressionTabState {
           return {};
         }
 
-        const loaded = await loadSubjectMatterDrawerRows(subjectKey);
+        const loaded = await this.ports.loadSubjectMatterDrawerRows(subjectKey);
         signal.throwIfAborted();
         this.slice = {
           subjectKey,

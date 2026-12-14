@@ -7,8 +7,10 @@
 	import { t } from '$lib/i18n';
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import TeachingList from './components/TeachingList.svelte';
 	import TeachingPageHydrator from './components/TeachingPageHydrator.svelte';
+	import { teachingDirectory } from './composition/directory';
 	import {
 		setTeachingPageState,
 		TeachingPageState,
@@ -16,7 +18,8 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const teachingPage = new TeachingPageState(() => $page.url);
+	const teachingPage = new TeachingPageState(() => $page.url, teachingDirectory());
+	onDestroy(() => teachingPage.clear());
 	setTeachingPageState(teachingPage);
 	registerVersionInvalidation(teachingPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

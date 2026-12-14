@@ -5,10 +5,11 @@
 	import SelectField from '$lib/components/ui/SelectField.svelte';
 	import { t } from '$lib/i18n';
 	import { onMount, untrack } from 'svelte';
+	import { quickLogin } from '../quick-login-composition';
 	import { TeacherQuickLoginState } from '../teacher-quick-login-state.svelte';
 
 	const { teacherId }: { teacherId: string } = $props();
-	const state = new TeacherQuickLoginState(untrack(() => teacherId));
+	const state = new TeacherQuickLoginState(untrack(() => teacherId), quickLogin());
 	const labels = { week: 'quick.week', month: 'quick.month', period: 'quick.period', year: 'quick.year', none: 'quick.none' } as const;
 	onMount(() => {
 		state.start();

@@ -2,8 +2,10 @@
 	import type { PersonPickerItem } from '$lib/smart-components/person-picker/person-picker-types';
 	import type { Guardian } from '$lib/types/school';
 	import { relationKey } from '$lib/components/school/shared/drawer-constants';
+	import { guardianPicker } from '$lib/composition/guardian-links';
 	import { t } from '$lib/i18n';
 	import PersonPicker from '$lib/smart-components/person-picker/PersonPicker.svelte';
+	import { onDestroy } from 'svelte';
 	import { GuardianPickerState } from './guardian-picker-state.svelte';
 
 	let {
@@ -26,7 +28,8 @@
 		onValueChange?: (next: string) => void;
 	} = $props();
 
-	const pickerState = new GuardianPickerState();
+	const pickerState = new GuardianPickerState(guardianPicker);
+	onDestroy(() => pickerState.reset());
 
 	$effect(() => {
 		if (active && !guardiansOverride) {

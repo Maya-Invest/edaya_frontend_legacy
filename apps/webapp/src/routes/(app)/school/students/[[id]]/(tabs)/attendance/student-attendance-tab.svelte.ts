@@ -1,17 +1,22 @@
 import type { components } from '$lib/api/schema';
-import { recordAttendanceMarks } from '$lib/api/attendance-call';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
+import type { StudentAttendancePort } from '$lib/application/attendance';
+import type { HistoryScope } from '../../../lib/student-history-state.svelte';
 import { getContext, setContext } from 'svelte';
 import { StudentHistoryState } from '../../../lib/student-history-state.svelte';
-import { runStudentRouteMutation } from '../../../lib/student-route-mutation';
 
 export { summarizeStudentAttendanceHistory } from '../../../lib/student-attendance-history';
 
 const STUDENT_ATTENDANCE_TAB_KEY = Symbol('student-attendance-tab');
 
 export class StudentAttendanceTabState extends StudentHistoryState<components['schemas']['StudentAttendanceHistoryPage']> {
-	constructor() {
-		super(({ studentId }, cursor, signal) => getBrowserSchoolClient().queries.getStudentAttendanceHistory({ studentId, cursor }, { signal }));
+	private pending?: symbol;
+	constructor(scope: HistoryScope, private readonly port: StudentAttendancePort) {
+		super(scope, ({ studentId }, cursor, signal) => port.read(studentId, cursor, signal));
+	}
+
+	override clear() {
+		super.clear();
+		this.pending = undefined;
 	}
 
 	async recordAbsence(input: {
@@ -21,17 +26,28 @@ export class StudentAttendanceTabState extends StudentHistoryState<components['s
 		status: 'absent' | 'late';
 		successMessage?: string;
 	}): Promise<boolean> {
-		const result = await runStudentRouteMutation({
-			// Joins the class's daily call: a draft until the call is submitted, a correction after.
-			request: () => recordAttendanceMarks(
-				getBrowserSchoolClient(),
-				{ kind: 'daily', classGroupId: input.classGroupId, date: input.date },
-				{ [input.studentId]: input.status },
-			),
-			successMessage: input.successMessage,
-			versionKeys: ['students', 'attendance'],
-		});
-		return result !== null;
+		if (this.pending || (this.selection && this.selection.studentId !== input.studentId) || !this.port.canRecord(input.classGroupId))
+			return false;
+		const identity = this.port.identity();
+		const token = this.pending = Symbol('student-absence');
+		const current = () => this.pending === token && this.port.identity() === identity && this.port.canRecord(input.classGroupId);
+		try {
+			const result = await this.port.mutate({
+				current,
+				request: () => this.port.record(
+					{ kind: 'daily', classGroupId: input.classGroupId, date: input.date },
+					{ [input.studentId]: input.status },
+					{ current },
+				),
+				successMessage: input.successMessage,
+				versionKeys: ['students', 'attendance'],
+			});
+			return result !== null && current();
+		}
+		finally {
+			if (this.pending === token)
+				this.pending = undefined;
+		}
 	}
 }
 

@@ -1,15 +1,8 @@
-import type { AnnualReportResult, AnnualReportReview } from '$lib/api/annual-report-cards-data';
+import type { AnnualReportResult, AnnualReportReview } from '$lib/application/annual-report';
+import type { StudentReports } from '../application/reports';
 import type { StudentDetailHost } from '../lib/student-detail-host';
-import { academicContext } from '$lib/academic/context.svelte';
-import { annualReportPublicationReady, loadStudentYearReportResults } from '$lib/api/annual-report-cards-data';
-import { requestDocumentIssuanceMutation } from '$lib/api/mutations/documents.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
-import { nowIso } from '$lib/date/format';
-import { lang, t } from '$lib/i18n';
-import { hasAnyPermission } from '$lib/permissions';
-import { get } from 'svelte/store';
-import { runStudentRouteMutation } from '../lib/student-route-mutation';
+import { annualReportPublicationReady } from '$lib/application/annual-report';
+import { reportCommands, ReportOperations } from '$lib/application/report-cards';
 
 export interface AnnualReportSelection {
   studentId: string;
@@ -24,8 +17,18 @@ export class AnnualReportCardState {
   private generation = 0;
   private requestVersion = 0;
   private scope = $state('');
-  constructor(private readonly getPage: () => StudentDetailHost) {}
-  private identity(studentId: string) { return JSON.stringify([this.generation, authSession.authUserId, authSession.schoolId, academicContext.yearId, studentId, authSession.grants]); }
+  private readonly commands;
+  private readonly operations = new ReportOperations();
+  constructor(private readonly getPage: () => StudentDetailHost, private readonly port: StudentReports) {
+    this.commands = reportCommands(port);
+  }
+
+  private identity(studentId: string) { return JSON.stringify([this.generation, this.port.identity(), studentId]); }
+  private run<T>(studentId: string, periodId: string, work: (current: () => boolean) => Promise<T>) {
+    const identity = this.identity(studentId);
+    return this.operations.run(JSON.stringify([identity, periodId]), () => identity === this.identity(studentId) && this.isCurrent(studentId), work);
+  }
+
   seed(studentId: string, results: AnnualReportResult[]) {
     this.requestVersion++;
     this.studentId = studentId;
@@ -41,6 +44,7 @@ export class AnnualReportCardState {
   }
 
   clear() {
+    this.operations.clear();
     this.generation++;
     this.requestVersion++;
     this.scope = '';
@@ -49,23 +53,22 @@ export class AnnualReportCardState {
   }
 
   canAccess(studentId: string) {
-    return hasAnyPermission(['REPORT_CARD_GENERATE', 'REPORT_CARD_PUBLISH'], { classId: this.getPage().findStudent(studentId)?.classId });
+    return this.port.any(['REPORT_CARD_GENERATE', 'REPORT_CARD_PUBLISH'], { classId: this.getPage().findStudent(studentId)?.classId });
   }
 
   get periods() {
-    return academicContext.periods.filter(period => period.academicYearId === academicContext.yearId)
+    return this.port.periods()
       .toSorted((a, b) => a.startDate.localeCompare(b.startDate) || a.id.localeCompare(b.id));
   }
 
   async refresh(studentId: string, signal?: AbortSignal) {
-    if (!hasAnyPermission(['REPORT_CARD_READ', 'REPORT_CARD_GENERATE', 'REPORT_CARD_PUBLISH'], { studentId, classId: this.getPage().findStudent(studentId)?.classId })) {
+    if (!this.port.any(['REPORT_CARD_READ', 'REPORT_CARD_GENERATE', 'REPORT_CARD_PUBLISH'], { studentId, classId: this.getPage().findStudent(studentId)?.classId })) {
       this.clear();
       return;
     }
     const captured = this.identity(studentId);
     const version = ++this.requestVersion;
-    const client = getBrowserSchoolClient();
-    const results = await loadStudentYearReportResults(client, studentId, this.periods.map(period => period.id));
+    const results = await this.port.annual(studentId, this.periods.map(period => period.id), signal);
     signal?.throwIfAborted();
     if (version !== this.requestVersion || captured !== this.identity(studentId))
       throw new DOMException('Context changed', 'AbortError');
@@ -73,40 +76,25 @@ export class AnnualReportCardState {
   }
 
   async generate(selection: AnnualReportSelection) {
-    if (!this.isCurrent(selection.studentId))
-      return false;
-    const response = await runStudentRouteMutation({
-      request: () => getBrowserSchoolClient().commands.generateReportCardResult({
-        id: this.results.find(result => result.periodId === selection.targetId)?.id ?? crypto.randomUUID(),
-        studentId: selection.studentId,
-        periodId: selection.targetId,
-        generatedAt: nowIso(),
-        aggregation: { source: 'report_cards', sourcePeriodIds: selection.sourceIds, periodWeightsByPeriodId: selection.weights },
-      }),
+    const { studentId, targetId } = selection;
+    const response = await this.run(studentId, targetId, current => this.port.mutate({
+      current,
+      request: () => this.commands.generate(studentId, targetId, this.results.find(result => result.periodId === targetId)?.id, { source: 'report_cards', sourcePeriodIds: selection.sourceIds, periodWeightsByPeriodId: selection.weights }),
       versionKeys: ['reportCards', 'students'],
-      successMessage: get(t)('reportCards.annual.generated'),
-      onSuccess: () => this.reload(selection.studentId),
-    });
+      successMessage: this.port.message('reportCards.annual.generated'),
+      onSuccess: () => this.reload(studentId),
+    }));
     return response !== null;
   }
 
   async publish(result: AnnualReportReview) {
-    if (!this.isCurrent(result.studentId))
-      return false;
-    const response = await runStudentRouteMutation({
-      request: () => getBrowserSchoolClient().commands.publishReportCardResult({
-        id: result.id,
-        studentId: result.studentId,
-        periodId: result.periodId,
-        publishedAt: nowIso(),
-        reviewedDraftVersion: result.version,
-        reviewedGradingRevision: result.gradingPolicyRevision!,
-        reviewedReportConfigurationRevision: result.reportConfigurationRevision,
-      }),
+    const response = await this.run(result.studentId, result.periodId, current => this.port.mutate({
+      current,
+      request: () => this.commands.publish(result.id, result.studentId, result.periodId, result),
       versionKeys: ['reportCards', 'students', 'documents'],
-      successMessage: get(t)('reportCards.annual.published'),
+      successMessage: this.port.message('reportCards.annual.published'),
       onSuccess: () => this.reload(result.studentId),
-    });
+    }));
     return response !== null;
   }
 
@@ -115,15 +103,15 @@ export class AnnualReportCardState {
   async issue(result: AnnualReportReview) {
     if (!this.readyForPublication(result) || result.status !== 'published')
       return false;
-    const response = await requestDocumentIssuanceMutation({
+    const response = await this.run(result.studentId, result.periodId, () => this.port.issue({
       templateKey: 'annual-report-card.v1',
       sourceId: result.id,
       studentId: result.studentId,
       classGroupId: result.classGroupId,
-      academicYearId: academicContext.yearId,
-      locale: get(lang),
-      successMessage: get(t)('documents.toastRequested'),
-    });
+      academicYearId: this.port.year(),
+      locale: this.port.language(),
+      successMessage: this.port.message('documents.toastRequested'),
+    }));
     return response !== null && response.status !== 'failed';
   }
 }

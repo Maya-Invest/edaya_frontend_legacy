@@ -1,8 +1,6 @@
 <script lang="ts">
 	import type { StaffProfileRole, StaffRoleOption } from '$lib/staff/staff-profile-roles';
 	import type { StaffMember } from '$lib/types/school';
-	import { academicContext } from '$lib/academic/context.svelte';
-	import { authSession } from '$lib/auth/session.svelte';
 	import PersonProfileFields from '$lib/components/school/shared/PersonProfileFields.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import FormModal from '$lib/components/ui/FormModal.svelte';
@@ -14,7 +12,6 @@
 	import {
 		DEFAULT_STAFF_PROFILE_ROLE,
 		formatStaffRoleLabel,
-		loadSchoolStaffRoleOptions,
 		SELECTABLE_STAFF_PROFILE_ROLES,
 	} from '$lib/staff/staff-profile-roles';
 	import { get } from 'svelte/store';
@@ -34,7 +31,6 @@
 	let email = $state('');
 	let profileRole = $state<StaffProfileRole>(DEFAULT_STAFF_PROFILE_ROLE);
 	let roleOptions = $state<StaffRoleOption[]>([]);
-	const schoolId = $derived(authSession.schoolId ?? academicContext.schools[0]?.id ?? '');
 	const effectiveRoleOptions = $derived.by<StaffRoleOption[]>(() => {
 		const base = roleOptions.length > 0
 			? roleOptions
@@ -45,6 +41,7 @@
 		return base;
 	});
 	const staffPage = getStaffPageState();
+	const schoolId = $derived(staffPage.staffScope().schoolId);
 	function resetForm() {
 		additional = personFieldDraft('staff', s);
 		firstName = s.firstName ?? '';
@@ -55,7 +52,7 @@
 	$effect(() => {
 		if (open && !wasOpen) {
 			resetForm();
-			void loadSchoolStaffRoleOptions(schoolId, get(t)).then((options) => {
+			void staffPage.directory.roles(schoolId, get(t)).then((options) => {
 				roleOptions = options;
 			});
 		}

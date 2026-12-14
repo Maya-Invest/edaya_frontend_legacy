@@ -1,8 +1,9 @@
+import type { Administration } from '$lib/composition/context';
 import type { SettingsSection, SettingsSnapshot } from './sections';
 import { beforeNavigate, goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
-import { adminSession, errorMessage, platform } from '$lib/api/client';
+import { errorMessage } from '$lib/application/errors';
 import { can } from '$lib/auth/platform-session';
 import { createAdministrationMutation } from '$lib/state/administration.svelte';
 import { t } from '$lib/ui.svelte';
@@ -11,7 +12,8 @@ import { SvelteURL } from 'svelte/reactivity';
 import { fromStore } from 'svelte/store';
 import { sectionSettings, settingsSections } from './sections';
 
-export function createSettingsState() {
+export function createSettingsState(dependencies: Pick<Administration, 'adminSession' | 'id' | 'settings'>) {
+  const { adminSession, settings: api } = dependencies;
   const admission = fromStore(adminSession);
   let snapshot = $state<SettingsSnapshot>();
   let draft = $state<SettingsSnapshot>();
@@ -28,7 +30,7 @@ export function createSettingsState() {
     ? sections.find(section => section.id === page.url.searchParams.get('modalTarget'))
     : undefined);
   const dirty = $derived(!!editing && !!draft && !!snapshot && (reason.trim() !== '' || editing.fields.some(field => draft![field.key] !== snapshot![field.key])));
-  const mutation = createAdministrationMutation(() => {});
+  const mutation = createAdministrationMutation(dependencies, () => {});
 
   beforeNavigate((navigation) => {
     if (mutation.saving) {
@@ -54,7 +56,7 @@ export function createSettingsState() {
     const allowed = can(me, 'PLATFORM_SETTINGS_READ');
     loading = allowed;
     if (allowed) {
-      void platform.platformUsers.getSettings({}).then((value) => {
+      void api.getSettings({}).then((value) => {
         if (current)
           snapshot = value;
       }).catch((e) => {
@@ -117,7 +119,7 @@ export function createSettingsState() {
       if (!draft || !snapshot || !editing || mutation.saving)
         return;
       const target = editing;
-      const result = await mutation.run(`settings:${target.id}`, { revision: snapshot.revision, settings: sectionSettings(snapshot, draft, target), reason }, input => platform.platformUsers.updateSettings(input));
+      const result = await mutation.run(`settings:${target.id}`, { revision: snapshot.revision, settings: sectionSettings(snapshot, draft, target), reason }, input => api.updateSettings(input));
       if (!result || !alive || editing?.id !== target.id)
         return;
       leavingAfterSave = true;

@@ -6,6 +6,7 @@
 	import { apiBaseUrl } from '$lib/api/api-target';
 	import ApiSettings from '$lib/components/ApiSettings.svelte';
 	import Overlay from '$lib/components/Overlay.svelte';
+	import { installAdministration } from '$lib/composition/provider';
 	import { visibleNavigation } from '$lib/config/navigation';
 	import { design } from '$lib/design';
 	import { createTheme } from '$lib/theme.svelte';
@@ -38,7 +39,7 @@
 				startNavigation(to.url, apiBaseUrl, release);
 		});
 	}
-	const state = createShellState();
+	const state = createShellState(installAdministration());
 	const theme = createTheme();
 	const desktop = new MediaQuery('(min-width: 64rem)');
 	const ready = $derived(page.url.pathname !== '/login' && state.admission.status === 'ready');

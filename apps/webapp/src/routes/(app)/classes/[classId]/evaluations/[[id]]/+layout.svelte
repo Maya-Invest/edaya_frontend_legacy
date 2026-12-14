@@ -17,7 +17,7 @@
 	const { children }: { children: Snippet } = $props();
 
 	const evaluationsPage = getEvaluationsPageState();
-	const detailTabs = createAndRegisterEvaluationDetailStates();
+	const detailTabs = createAndRegisterEvaluationDetailStates(evaluationsPage.marks);
 	evaluationsPage.attachGrading(detailTabs.grading);
 	const classId = $derived($page.params.classId ?? '');
 	const tasks = createUrlSyncedModals({ getUrl: () => $page.url, owned: ['grade-entry'], allowed: ['grade-entry'], queryKeys: TASK_QUERY_KEYS, allowedTabs: ['entry', 'correction'] });

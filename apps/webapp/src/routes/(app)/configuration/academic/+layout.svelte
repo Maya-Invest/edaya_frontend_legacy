@@ -8,15 +8,18 @@
 	import { readAcademicAdminListFilters } from '$lib/list/list-url-filters';
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import {
 		AcademicPageState,
 		setAcademicPageState,
 	} from './academic-page.svelte';
 	import AcademicAdminView from './components/AcademicAdminView.svelte';
+	import { composeCalendar } from './composition/calendar';
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const academicPage = new AcademicPageState(() => $page.url);
+	const academicPage = new AcademicPageState(() => $page.url, composeCalendar());
+	onDestroy(() => academicPage.dispose());
 	setAcademicPageState(academicPage);
 	registerVersionInvalidation(academicPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

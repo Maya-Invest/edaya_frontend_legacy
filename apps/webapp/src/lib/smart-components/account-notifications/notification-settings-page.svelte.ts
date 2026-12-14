@@ -1,6 +1,5 @@
+import type { NotificationSettingsPort } from '$lib/application/notification-settings';
 import type { NotificationSettingsPageSlice } from './lib/notification-settings-helpers';
-import { saveGuardianNotificationPreferencesMutation, saveNotificationContactMutation } from '$lib/api/mutations/notifications.mutations';
-import { authSession } from '$lib/auth/session.svelte';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
 import { loadNotificationSettingsSlice, queryNotificationSettingsListPage } from './lib/notification-settings-queries';
@@ -12,14 +11,16 @@ const NOTIFICATION_SETTINGS_PAGE_STATE_KEY = Symbol('notification-settings-page-
 export type { NotificationSettingsPageSlice };
 
 export class NotificationSettingsPageState {
-	performSaveGuardianNotificationPreferences = (...args: Parameters<typeof saveGuardianNotificationPreferencesMutation>) => saveGuardianNotificationPreferencesMutation(...args);
+	constructor(private readonly ports: NotificationSettingsPort) {}
 
-	performSaveNotificationContact = (...args: Parameters<typeof saveNotificationContactMutation>) => saveNotificationContactMutation(...args);
+	performSaveGuardianNotificationPreferences = (...args: Parameters<NotificationSettingsPort['saveGuardianNotificationPreferencesMutation']>) => this.ports.saveGuardianNotificationPreferencesMutation(...args);
+
+	performSaveNotificationContact = (...args: Parameters<NotificationSettingsPort['saveNotificationContactMutation']>) => this.ports.saveNotificationContactMutation(...args);
 
 	slice = $state<NotificationSettingsPageSlice | null>(null);
 	private generation = 0;
 	private loadedIdentity = $state('');
-	identity() { return JSON.stringify([authSession.authUserId, authSession.schoolId, authSession.sessionKind, authSession.userId]); }
+	identity() { return JSON.stringify([this.ports.authSession.authUserId, this.ports.authSession.schoolId, this.ports.authSession.sessionKind, this.ports.authSession.userId]); }
 	dispose() {
 		this.generation += 1;
 		this.slice = null;

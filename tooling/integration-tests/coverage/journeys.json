@@ -1,0 +1,177 @@
+[
+  {
+    "id": "W01",
+    "suite": "webapp",
+    "behavior": "Authentication → academic context → dashboard → logout"
+  },
+  {
+    "id": "W02",
+    "suite": "webapp",
+    "behavior": "School onboarding → configuration → provisioning → dashboard"
+  },
+  {
+    "id": "W03",
+    "suite": "webapp",
+    "behavior": "School and academic year switching → refreshed workspace"
+  },
+  {
+    "id": "W04",
+    "suite": "webapp",
+    "behavior": "Student creation → profile → enrollment → class membership"
+  },
+  {
+    "id": "W05",
+    "suite": "webapp",
+    "behavior": "Guardian creation → student association → invitation"
+  },
+  {
+    "id": "W06",
+    "suite": "webapp",
+    "behavior": "Teacher creation → assignment → timetable"
+  },
+  {
+    "id": "W07",
+    "suite": "webapp",
+    "behavior": "Staff creation → permissions → restricted navigation"
+  },
+  {
+    "id": "W08",
+    "suite": "webapp",
+    "behavior": "Class configuration → subjects → assessment setup"
+  },
+  {
+    "id": "W09",
+    "suite": "webapp",
+    "behavior": "Attendance creation → correction → persisted result"
+  },
+  {
+    "id": "W10",
+    "suite": "webapp",
+    "behavior": "Grade entry → submission → review → report card"
+  },
+  {
+    "id": "W11",
+    "suite": "webapp",
+    "behavior": "Timetable planning → session → teaching log"
+  },
+  {
+    "id": "W12",
+    "suite": "webapp",
+    "behavior": "Fee configuration → billing → payment → reconciliation"
+  },
+  {
+    "id": "W13",
+    "suite": "webapp",
+    "behavior": "Announcements → messaging → inbox → read state"
+  },
+  {
+    "id": "W14",
+    "suite": "webapp",
+    "behavior": "Family feedback → review → resolution"
+  },
+  {
+    "id": "W15",
+    "suite": "webapp",
+    "behavior": "Documents → upload → inspection → download"
+  },
+  {
+    "id": "W16",
+    "suite": "webapp",
+    "behavior": "Imports → validation → submission → resulting records"
+  },
+  {
+    "id": "W17",
+    "suite": "webapp",
+    "behavior": "Academic configuration → periods → grading settings"
+  },
+  {
+    "id": "W18",
+    "suite": "webapp",
+    "behavior": "Account preferences → security → session management"
+  },
+  {
+    "id": "W19",
+    "suite": "webapp",
+    "behavior": "School events → incidents → resolution"
+  },
+  {
+    "id": "W20",
+    "suite": "webapp",
+    "behavior": "Deep links → drawers → related records → Back → Close"
+  },
+  {
+    "id": "A01",
+    "suite": "webadmin",
+    "behavior": "Operator authentication → admission → overview"
+  },
+  {
+    "id": "A02",
+    "suite": "webadmin",
+    "behavior": "Operator creation → grant management → permission loss"
+  },
+  {
+    "id": "A03",
+    "suite": "webadmin",
+    "behavior": "Organization → school association → suspension → reactivation"
+  },
+  {
+    "id": "A04",
+    "suite": "webadmin",
+    "behavior": "School creation invitation → inspection → revocation"
+  },
+  {
+    "id": "A05",
+    "suite": "webadmin",
+    "behavior": "Platform settings → section edit → revision conflict → recovery"
+  },
+  {
+    "id": "A06",
+    "suite": "webadmin",
+    "behavior": "Integration creation → credential rotation → revocation"
+  },
+  {
+    "id": "A07",
+    "suite": "webadmin",
+    "behavior": "Operational diagnostics → activity inspection → session revocation"
+  },
+  {
+    "id": "A08",
+    "suite": "webadmin",
+    "behavior": "Support → internal notes → consent restrictions"
+  },
+  {
+    "id": "A09",
+    "suite": "webadmin",
+    "behavior": "MFA enrollment → recovery → logout"
+  },
+  {
+    "id": "A10",
+    "suite": "webadmin",
+    "behavior": "Account settings → theme → API selection behavior"
+  },
+  {
+    "id": "X01",
+    "suite": "cross-app",
+    "behavior": "Admin invitation → school owner acceptance → onboarding → admin verification"
+  },
+  {
+    "id": "X02",
+    "suite": "cross-app",
+    "behavior": "School suspension → restricted school access → reactivation"
+  },
+  {
+    "id": "X03",
+    "suite": "cross-app",
+    "behavior": "Platform policy changes → school preferences → effective availability"
+  },
+  {
+    "id": "X04",
+    "suite": "cross-app",
+    "behavior": "Support access request → owner consent → support access → revocation"
+  },
+  {
+    "id": "X05",
+    "suite": "cross-app",
+    "behavior": "School ownership transfer → acceptance → updated access"
+  }
+]

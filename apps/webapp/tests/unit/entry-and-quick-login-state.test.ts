@@ -1,17 +1,6 @@
-import { readFile } from 'node:fs/promises';
-import { plugin } from 'bun';
-import { beforeEach, expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
+import { deferred, testClock } from '@edaya/web-testing';
+import { beforeEach, expect, test } from 'bun:test';
 
-plugin({ name: 'entry-and-quick-login-runes', setup(builder) {
-	builder.onLoad({ filter: /(?:root-entry|teacher-quick-login)-state\.svelte\.ts$/ }, async ({ path }) => ({ contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await readFile(path, 'utf8')), { filename: path, generate: 'client' }).js.code, loader: 'js' }));
-} });
-
-function deferred<T>() {
-	let resolve!: (value: T) => void;
-	const promise = new Promise<T>((done) => { resolve = done; });
-	return { promise, resolve };
-}
 
 type Session = { data: { session: object } | null; error: { status: number } | null };
 let session: () => Promise<Session>;
@@ -22,17 +11,17 @@ const options = { contacts: [{ id: 'contact', channel: 'sms' as const, hint: '**
 let load: () => Promise<typeof options>;
 let issue: (body: { requestId: string }) => Promise<{ status: string }>;
 const requests: string[] = [];
-mock.module('$app/environment', () => ({ dev: false }));
-mock.module('$lib/academic/context.svelte', () => ({ academicContext: scope }));
-mock.module('$lib/api/browser-transport', () => ({ createBrowserTransport: () => ({ request: async () => ({ code: 'unused' }) }) }));
-mock.module('$lib/api/school-client', () => ({ getBrowserSchoolClient: () => ({ authorization: {
-	teacherQuickCodeOptions: () => load(),
-	issueTeacherQuickCode: (_target: unknown, body: { requestId: string }) => issue(body),
-} }) }));
-mock.module('$lib/auth/client', () => ({ restoreAccount: () => session(), authClient: { getSession: () => session() }, authRequest: async () => ({ data: null }) }));
-mock.module('$lib/auth/complete-sign-in', () => ({ completeAuthSignIn: async () => { completions++; return true; } }));
-mock.module('$lib/navigation/app-navigation', () => ({ appPath: (path: string) => path, appGoto: async (path: string) => { destinations.push(path); } }));
-mock.module('$lib/env/app-env', () => ({ isLocalDevApi: () => false }));
+const entry = {
+	restore: () => session(),
+	login: async () => { destinations.push('/login'); },
+	complete: async () => { completions++; return true; },
+};
+const port = {
+	scope: () => scope.scopeGeneration,
+	id: testClock().id,
+	options: () => load(),
+	issue: (_teacherId: string, input: { requestId: string }) => issue(input),
+};
 
 const { RootEntryState } = await import('../../src/routes/root-entry-state.svelte');
 const { TeacherQuickLoginState } = await import('../../src/routes/(app)/school/teachers/[[id]]/(tabs)/profile/teacher-quick-login-state.svelte');
@@ -48,7 +37,7 @@ beforeEach(() => {
 });
 
 test('root entry preserves anonymous, signed-in and retry behavior', async () => {
-	const state = new RootEntryState();
+	const state = new RootEntryState(entry);
 	await state.enterApp();
 	expect(destinations).toEqual(['/login']);
 	session = async () => ({ data: null, error: { status: 503 } });
@@ -63,7 +52,7 @@ test('root entry preserves anonymous, signed-in and retry behavior', async () =>
 test('root entry ignores a session response after unmount', async () => {
 	const pending = deferred<Session>();
 	session = () => pending.promise;
-	const state = new RootEntryState();
+	const state = new RootEntryState(entry);
 	const entering = state.enterApp();
 	state.dispose();
 	pending.resolve({ data: null, error: null });
@@ -72,7 +61,7 @@ test('root entry ignores a session response after unmount', async () => {
 });
 
 test('quick login retains request identity after failure and refreshes after success', async () => {
-	const state = new TeacherQuickLoginState('teacher');
+	const state = new TeacherQuickLoginState('teacher', port);
 	state.identifierId = 'contact';
 	state.show();
 	issue = async (body) => { requests.push(body.requestId); throw new Error('offline'); };
@@ -91,7 +80,7 @@ test('quick login retains request identity after failure and refreshes after suc
 test('quick login discards an old scope response and prevents stale writes', async () => {
 	const pending = deferred<typeof options>();
 	load = () => pending.promise;
-	const state = new TeacherQuickLoginState('teacher');
+	const state = new TeacherQuickLoginState('teacher', port);
 	state.start();
 	scope.scopeGeneration++;
 	pending.resolve(options);

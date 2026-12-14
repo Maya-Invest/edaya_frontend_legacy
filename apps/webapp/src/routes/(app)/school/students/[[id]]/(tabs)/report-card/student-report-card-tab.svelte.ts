@@ -1,23 +1,13 @@
 import type { PageLoadMeta } from '$lib/page/load-state';
 import type { GradeScale, ReportCardResult } from '$lib/types/report-cards';
+import type { StudentReports } from '../../../application/reports';
 import type { StudentDetailHost } from '../../../lib/student-detail-host';
 import type { PageQueryRequest } from '../../../lib/student-page-status';
-import { academicContext } from '$lib/academic/context.svelte';
-import { requestDocumentIssuanceMutation } from '$lib/api/mutations/documents.mutations';
-import { writeHomeroomReportCommentMutation, writeReportSectionCommentsMutation } from '$lib/api/mutations/student-ops.mutations';
-import { loadStudentYearReportCardsData } from '$lib/api/report-cards-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { studentDetailIdFromPathname } from '$lib/api/student-detail-url';
-import { authSession } from '$lib/auth/session.svelte';
-import { nowIso } from '$lib/date/format';
-import { t } from '$lib/i18n';
-import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
+import { reportCommands, ReportOperations } from '$lib/application/report-cards';
 import { VersionedRouteQuery } from '$lib/navigation/versioned-route-query';
-import { hasPermission } from '$lib/permissions';
 import { getContext, setContext } from 'svelte';
-import { get } from 'svelte/store';
 import { resolveStudentPageLoad } from '../../../lib/student-page-status';
-import { runStudentRouteMutation } from '../../../lib/student-route-mutation';
 import { AnnualReportCardState } from '../../annual-report-card-state.svelte';
 import { reportPublicationBlocked } from './report-selection';
 
@@ -40,14 +30,14 @@ function emptySlice(studentId: string): StudentReportCardTabSlice {
 }
 
 export class StudentReportCardTabState {
-  private readonly versionedQuery = new VersionedRouteQuery(new RouteVersionSnapshot(['students', 'reportCards', 'evaluations', 'subjects', 'documents']));
+  private readonly versionedQuery;
+  private readonly commands;
+  private readonly operations = new ReportOperations();
+  readonly annual;
   invalidateIfStale = () => this.versionedQuery.invalidateIfStale();
-
-  performWriteReportSectionComments = (...args: Parameters<typeof writeReportSectionCommentsMutation>) => writeReportSectionCommentsMutation(...args);
-
-  performRequestDocumentIssuance = (...args: Parameters<typeof requestDocumentIssuanceMutation>) => requestDocumentIssuanceMutation(...args);
-
-  performWriteHomeroomReportComment = (...args: Parameters<typeof writeHomeroomReportCommentMutation>) => writeHomeroomReportCommentMutation(...args);
+  get performWriteReportSectionComments() { return this.port.writeSections; }
+  get performRequestDocumentIssuance() { return this.port.issue; }
+  get performWriteHomeroomReportComment() { return this.port.writeHomeroom; }
 
   slice = $state<StudentReportCardTabSlice | null>(null);
 
@@ -56,16 +46,37 @@ export class StudentReportCardTabState {
   private currentUrl?: URL;
   private loadedIdentity = $state('');
   private loadStatus = $state<PageLoadMeta>({ status: 'loading' });
-  constructor(private readonly getPage: () => StudentDetailHost, readonly annual = new AnnualReportCardState(getPage)) {}
-  private identity(studentId: string) { return JSON.stringify([this.generation, authSession.authUserId, authSession.schoolId, academicContext.yearId, studentId, authSession.grants]); }
+  constructor(private readonly getPage: () => StudentDetailHost, private readonly port: StudentReports) {
+    this.annual = new AnnualReportCardState(getPage, port);
+    this.versionedQuery = new VersionedRouteQuery(port.versions());
+    this.commands = reportCommands(port);
+  }
+
+  private identity(studentId: string) { return JSON.stringify([this.generation, this.port.identity(), studentId]); }
+  private run(studentId: string, periodId: string, request: () => Promise<unknown>, errorMessage?: string) {
+    const identity = this.identity(studentId);
+    return this.operations.run(JSON.stringify([identity, periodId]), () => identity === this.identity(studentId) && this.loadedIdentity === identity, current =>
+      this.port.mutate({
+        current,
+        request: async () => {
+          await request();
+          return true;
+        },
+        errorMessage,
+        versionKeys: ['students', 'reportCards'],
+        onSuccess: () => this.refreshResults(studentId),
+      }));
+  }
+
   cacheKey = (url: URL) => `${url.pathname}:${this.identity(studentDetailIdFromPathname(url.pathname) ?? '')}`;
   statusFor(studentId: string): PageLoadMeta {
-    if (!hasPermission('REPORT_CARD_READ', { studentId, classId: this.getPage().findStudent(studentId)?.classId }))
+    if (!this.port.allowed('REPORT_CARD_READ', { studentId, classId: this.getPage().findStudent(studentId)?.classId }))
       return { status: 'denied' };
     return this.loadedIdentity === this.identity(studentId) ? this.loadStatus : { status: 'loading' };
   }
 
   clear() {
+    this.operations.clear();
     this.generation++;
     this.requestVersion++;
     this.currentUrl = undefined;
@@ -107,19 +118,21 @@ export class StudentReportCardTabState {
       const version = ++this.requestVersion;
       const identity = studentId ? this.identity(studentId) : '';
       this.loadStatus = { status: this.loadedIdentity === identity && this.loadStatus.status === 'ready' ? 'refreshing' : 'loading' };
+      if (this.loadedIdentity !== identity) {
+        this.slice = null;
+        this.annual.clear();
+      }
       this.loadedIdentity = identity;
-      if (!studentId || !hasPermission('REPORT_CARD_READ', { studentId, classId: this.getPage().findStudent(studentId)?.classId })) {
+      if (!studentId || !this.port.allowed('REPORT_CARD_READ', { studentId, classId: this.getPage().findStudent(studentId)?.classId })) {
         this.slice = null;
         this.annual.clear();
         return this.loadStatus = { status: 'denied' };
       }
       const result = await resolveStudentPageLoad(url, {
         empty: () => ({}),
-        errorMessage: get(t)('dataState.errorDefault'),
+        errorMessage: this.port.message('dataState.errorDefault'),
         load: async (signal) => {
-          const yearId = academicContext.yearId;
-          const periods = academicContext.periods.filter(period => period.academicYearId === yearId);
-          const data = await loadStudentYearReportCardsData(getBrowserSchoolClient(), studentId, yearId, periods.map(period => period.id));
+          const data = await this.port.student(studentId, this.port.year(), this.port.periods().map(period => period.id), signal);
           signal.throwIfAborted();
           if (version !== this.requestVersion || identity !== this.identity(studentId))
             throw new DOMException('Context changed', 'AbortError');
@@ -139,32 +152,13 @@ export class StudentReportCardTabState {
     const page = this.getPage();
     const student = page.findStudent(studentId);
     const slice = this.forStudent(studentId);
-    if (!periodId || !student || !slice || !academicContext.periods.some(period => period.id === periodId && period.academicYearId === academicContext.yearId) || !hasPermission('REPORT_CARD_GENERATE', { studentId, classId: slice.reportCardResults.find(result => result.academicPeriodId === periodId)?.classId || student.classId }))
+    if (!periodId || !student || !slice || !this.port.periods().some(period => period.id === periodId) || !this.port.allowed('REPORT_CARD_GENERATE', { studentId, classId: slice.reportCardResults.find(result => result.academicPeriodId === periodId)?.classId || student.classId }))
       return false;
 
     const existing = slice.reportCardResults.find(result => result.academicPeriodId === periodId);
-    if (existing?.status === 'published' && !hasPermission('REPORT_CARD_PUBLISH', { studentId, classId: existing.classId }))
+    if (existing?.status === 'published' && !this.port.allowed('REPORT_CARD_PUBLISH', { studentId, classId: existing.classId }))
       return false;
-    const client = getBrowserSchoolClient();
-    const id = slice.reportCardResults.find(result => result.academicPeriodId === periodId)?.id ?? crypto.randomUUID();
-
-    const result = await runStudentRouteMutation({
-      request: async () => {
-        await client.commands.generateReportCardResult({
-          id,
-          studentId,
-          periodId,
-          generatedAt: nowIso(),
-        });
-        return true;
-      },
-      errorMessage: get(t)('dataState.errorDefault'),
-      versionKeys: ['students', 'reportCards'],
-      onSuccess: async () => {
-        await this.refreshResults(studentId);
-      },
-    });
-    return result !== null;
+    return await this.run(studentId, periodId, () => this.commands.generate(studentId, periodId, existing?.id), this.port.message('dataState.errorDefault')) === true;
   }
 
   async publishReportCard(input: {
@@ -173,28 +167,12 @@ export class StudentReportCardTabState {
     periodId: string;
     reviewedRevision?: boolean;
   }): Promise<boolean> {
-    const client = getBrowserSchoolClient();
     const existing = this.forStudent(input.studentId)?.reportCardResults.find(r => r.id === input.resultId);
     const reviewed = input.reviewedRevision ? existing?.revisedDraft : existing;
-    if (!reviewed || reviewed.status === 'published' || reportPublicationBlocked(reviewed) || !hasPermission('REPORT_CARD_PUBLISH', { studentId: input.studentId, classId: reviewed.classId }))
+    if (!reviewed || reviewed.status === 'published' || reportPublicationBlocked(reviewed) || !this.port.allowed('REPORT_CARD_PUBLISH', { studentId: input.studentId, classId: reviewed.classId }))
       return false;
 
-    const result = await runStudentRouteMutation({
-      request: () => client.commands.publishReportCardResult({
-        id: input.resultId,
-        studentId: input.studentId,
-        periodId: input.periodId,
-        publishedAt: nowIso(),
-        reviewedDraftVersion: reviewed.version!,
-        reviewedGradingRevision: reviewed.gradingPolicyRevision!,
-        reviewedReportConfigurationRevision: reviewed.reportConfigurationRevision,
-      }),
-      versionKeys: ['students', 'reportCards'],
-      onSuccess: async () => {
-        await this.refreshResults(input.studentId);
-      },
-    });
-    return result !== null;
+    return await this.run(input.studentId, input.periodId, () => this.commands.publish(input.resultId, input.studentId, input.periodId, reviewed)) === true;
   }
 }
 

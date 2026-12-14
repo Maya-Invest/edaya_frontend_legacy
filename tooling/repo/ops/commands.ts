@@ -17,7 +17,12 @@ function leaf(path: string, description: string, extra: Partial<Command> = {}): 
 const group = (description: string, children: Record<string, Command>): Command => ({ description, children })
 const checks = (names: Record<string, string>) => ({ ...leaf('check', 'Run all repository checks.'), children: Object.fromEntries(Object.entries(names).map(([name, description]) => [name, leaf(`check ${name}`, description)])) })
 const tests = group('Run test suites.', Object.fromEntries(Object.entries({ unit: 'Run workspace unit tests.', tooling: 'Run the complete tooling package test suite.', integration: 'Run supervised integration suites.' }).map(([name, description]) => [name, leaf(`test ${name}`, description)])))
-tests.children!.integration = leaf('test integration', 'Run supervised integration suites; selected suites never qualify a release.', { options: { '--suite': { value: 'id', choices: Object.keys(BROWSER_SUITE_DIRECTORIES), description: 'Run one suite for diagnosis without qualification evidence.' } } })
+tests.children!.contract = leaf('test contract', 'Check production adapters against recording transports and the prepared schema.')
+tests.children!.smoke = leaf('test smoke', 'Check administration and school ownership against a disposable Rust Worker.')
+tests.children!.visual = leaf('test visual', 'Compare compiled screens with reviewed checksums or a local EDAYA_VISUAL_BASELINE directory.')
+tests.children!.performance = leaf('test performance', 'Check Staff performance budgets against a disposable Rust Worker.')
+tests.children!.qualification = leaf('test qualification', 'Run complete browser and performance qualification against a freshly built Rust Worker.')
+tests.children!.integration = leaf('test integration', 'Run local Playwright journeys or focused Rust checks without release evidence.', { options: { '--suite': { value: 'id', choices: ['webapp', 'webadmin', 'cross-app', 'legacy-webadmin', ...Object.keys(BROWSER_SUITE_DIRECTORIES).filter(id => id !== 'webadmin')], description: 'Select a mock application project or a diagnostic Rust Worker suite.' } } })
 tests.children!.rust = leaf('test rust', 'Run browser suites against a local Rust Worker.', { options: { '--suite': { value: 'id', choices: Object.keys(BROWSER_SUITE_DIRECTORIES), description: 'Select one browser suite.' } } })
 tests.children!['rust-benchmark'] = leaf('test rust-benchmark', 'Measure Staff browser journeys against the local Rust Worker.')
 const emergency = leaf('ops emergency-deploy', 'Build and deploy through the emergency qualification bypass; does not migrate or seed.', { arguments: [env], options: { '--yes': { ...yes, aliases: [] }, '--dry-run': dry }, validate: confirmed, examples: ['bun repo ops emergency-deploy staging --dry-run', 'bun repo ops emergency-deploy staging --yes'] })
@@ -25,6 +30,7 @@ const ci: Record<string, Command> = {
   'verify': leaf('ci verify', 'Run repository checks, workflow lint, tooling tests, quality, builds and unit tests.'),
   'quality': { ...leaf('ci quality', 'Run repository checks, workflow lint, lint and type checks.'), children: Object.fromEntries(Object.entries({ checks: 'Run repository and workflow checks.', lint: 'Run workspace lint.', types: 'Run workspace type checks.', finalize: 'Validate complete matching quality evidence.' }).map(([name, description]) => [name, leaf(`ci quality ${name}`, description)])) },
   'build': leaf('ci build', 'Build release artifacts once and record stage evidence.', { arguments: [env] }),
+  'validate': leaf('ci validate', 'Validate PR stages and browser results without qualifying a release.', { arguments: [env] }),
   'finalize': leaf('ci finalize', 'Qualify existing artifacts from matching stage evidence without rebuilding.', { arguments: [env] }),
   'prepare-inputs': leaf('ci prepare-inputs', 'Archive immutable client and dependency input identity.', { arguments: [env] }),
   'restore-inputs': leaf('ci restore-inputs', 'Restore and validate frozen inputs for this run attempt.', { arguments: [env] }),

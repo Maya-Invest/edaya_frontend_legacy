@@ -1,12 +1,7 @@
 import type { AccountStatement, StudentFinanceSummary } from '$lib/api/finance-types';
-import type { StudentDetailHost } from '../../../lib/student-detail-host';
+import type { StudentDocuments } from '../../../application/documents';
 import type { PageQueryRequest } from '../../../lib/student-page-status';
-import { academicContext } from '$lib/academic/context.svelte';
-import { loadStudentAccountStatement, loadStudentFinanceSummary } from '$lib/api/finance-data';
-import { requestDocumentIssuanceMutation } from '$lib/api/mutations/documents.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { studentDetailIdFromPathname } from '$lib/api/student-detail-url';
-import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { VersionedRouteQuery } from '$lib/navigation/versioned-route-query';
 import { getContext, setContext } from 'svelte';
 import { resolveStudentPageLoad } from '../../../lib/student-page-status';
@@ -29,30 +24,33 @@ function emptySlice(studentId: string): StudentFinanceTabSlice {
 }
 
 export class StudentFinanceTabState {
-	private readonly versionedQuery = new VersionedRouteQuery(new RouteVersionSnapshot(['students', 'billing', 'payments', 'fees']));
+	private readonly versionedQuery: VersionedRouteQuery;
+	private generation = 0;
+	private scope = $state('');
 	invalidateIfStale = () => this.versionedQuery.invalidateIfStale();
 
-	performRequestDocumentIssuance = (...args: Parameters<typeof requestDocumentIssuanceMutation>) => requestDocumentIssuanceMutation(...args);
-
+	readonly performRequestDocumentIssuance;
 	slice = $state<StudentFinanceTabSlice | null>(null);
 
-	constructor(private readonly getPage: () => StudentDetailHost) {}
+	constructor(private readonly service: StudentDocuments & { financeVersions: ConstructorParameters<typeof VersionedRouteQuery>[0] }) {
+		this.versionedQuery = new VersionedRouteQuery(service.financeVersions);
+		this.performRequestDocumentIssuance = service.actions.issue;
+	}
 
 	clear() {
+		this.generation++;
 		this.versionedQuery.clear();
 		this.slice = null;
 	}
 
 	seed(studentId: string, data: StudentFinanceTabSeed) {
-		if (!this.slice || this.slice.studentId !== studentId) {
-			this.slice = { ...emptySlice(studentId), ...data, studentId };
-			return;
-		}
-		this.slice = { ...this.slice, ...data, studentId };
+		const previous = this.forStudent(studentId) ?? emptySlice(studentId);
+		this.scope = this.service.identity();
+		this.slice = { ...previous, ...data, studentId };
 	}
 
 	private forStudent(studentId: string) {
-		return this.slice?.studentId === studentId ? this.slice : null;
+		return this.scope === this.service.identity() && this.slice?.studentId === studentId ? this.slice : null;
 	}
 
 	summaryFor(studentId: string) {
@@ -68,18 +66,13 @@ export class StudentFinanceTabState {
 			empty: () => ({}),
 			load: async (signal) => {
 				const studentId = studentDetailIdFromPathname(url.pathname);
-				const academicYearId = academicContext.yearId;
-				if (!studentId || !academicYearId) {
+				const scope = this.service.identity();
+				const generation = ++this.generation;
+				if (!studentId)
 					return {};
-				}
-
-				const client = getBrowserSchoolClient();
-				const [summary, statement] = await Promise.all([
-					loadStudentFinanceSummary(client, { studentId, academicYearId }),
-					loadStudentAccountStatement(client, { studentId, academicYearId }),
-				]);
-				signal.throwIfAborted();
-				this.seed(studentId, { summary, statement });
+				const data = await this.service.finance(studentId, signal);
+				if (data && !signal.aborted && generation === this.generation && scope === this.service.identity())
+					this.seed(studentId, data);
 				return {};
 			},
 			hasItems: () => true,

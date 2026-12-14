@@ -4,11 +4,12 @@
 	import Input from '$lib/components/ui/input/input.svelte';
 	import Label from '$lib/components/ui/label/label.svelte';
 	import SelectField from '$lib/components/ui/SelectField.svelte';
+	import { composePasswordless, completePasswordlessSignIn } from '$lib/composition/passwordless';
 	import { lang, t } from '$lib/i18n';
 	import { getDirtyWork } from '$lib/interaction/dirty-work.svelte';
 	import TestOtpPanel from '$testOtpPanel';
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
-	import { PasswordlessPanelState, completePasswordlessSignIn } from './passwordless-panel-state.svelte';
+	import { PasswordlessPanelState } from './passwordless-panel-state.svelte';
 
 	let { email = $bindable(''), active = true, recoveryEligible = $bindable(false), apiConnected = true, onComplete = completePasswordlessSignIn, enroll = false, link = false, guard = false, onReauthenticationRequired }:
 		{ email?: string; active?: boolean; recoveryEligible?: boolean; apiConnected?: boolean; onComplete?: () => Promise<unknown>; enroll?: boolean; link?: boolean; guard?: boolean; onReauthenticationRequired?: () => void } = $props();
@@ -17,7 +18,7 @@
 	import { loginMethods } from '$lib/auth/login-discovery';
 
 	const discover = loginMethods();
-	const flow = new PasswordlessPanelState();
+	const flow = new PasswordlessPanelState(composePasswordless());
 	$effect(() => {
 		if (flow.reauthenticationRequired && onReauthenticationRequired)
 			untrack(onReauthenticationRequired);

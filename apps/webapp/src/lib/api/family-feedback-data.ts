@@ -13,7 +13,7 @@ import type {
 	StaffFeedbackTeacherTarget,
 } from './family-feedback-types';
 import { academicContext } from '$lib/academic/context.svelte';
-import { familyFeedbackCommand, familyFeedbackQuery, familyFeedbackRequestId } from '$lib/api/family-feedback-client';
+import { familyFeedbackCommand, familyFeedbackQuery, familyFeedbackRequestId } from '$lib/adapters/family-feedback-client';
 import {
 	mapFamilyFeedbackCampaign,
 	mapFamilyFeedbackCampaignDetail,

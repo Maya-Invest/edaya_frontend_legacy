@@ -6,7 +6,6 @@
 	import type { Fee } from '$lib/types/school';
 	import { page } from '$app/stores';
 	import { CATALOG_CATEGORIES } from '$lib/api/finance-types';
-	import { financeReadKey } from '$lib/api/finance-workspace';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import ConfirmModal from '$lib/components/ui/ConfirmModal.svelte';
 	import DataState from '$lib/components/ui/DataState.svelte';
@@ -38,6 +37,7 @@
 	import FeeFormModal from './FeeFormModal.svelte';
 
 	const feesPage = getFeesPageState();
+	const financeReadKey = feesPage.financeReadKey;
 	const catalogQuery = feesPage.queryListPage();
 	const overviewQuery = feesPage.queryOverview();
 	let visibleCount = $state(50);

@@ -1,11 +1,10 @@
 import type { StudentBilling } from '../../src/lib/types/school';
-import { plugin } from 'bun';
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
+import type { PaymentPort } from '../../src/lib/application/payment';
+import { deferred, fakePort, testClock } from '@edaya/web-testing';
+import { beforeEach, describe, expect, test } from 'bun:test';
+import { paymentService } from '../../src/lib/application/payment';
 
-plugin({ name: 'finance-payment-runes', setup(build) {
-	build.onLoad({ filter: /payment-draft\.svelte\.ts$/ }, async ({ path }) => ({ contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await Bun.file(path).text()), { filename: path, generate: 'client' }).js.code, loader: 'js' }));
-} });
+let version = 0;
 let scope = 'school:year';
 let grants = new Set(['PAYMENT_RECORD', 'PAYMENT_ALLOCATE']);
 let charges: StudentBilling[] = [];
@@ -16,21 +15,37 @@ let pendingRead: Promise<StudentBilling[]> | undefined;
 let pendingWrite: Promise<boolean> | undefined;
 const writes: unknown[] = [];
 const charge = { id: 'charge', enrollmentId: 'enrollment', catalogServiceId: 'fee', studentId: 'student', classId: 'class', accountId: 'account', academicYearId: 'year', label: 'Tuition', currency: 'USD', total: 1000, netAmount: 1000, paid: 0, remaining: 1000, status: 'pending', installments: [], dueDate: '2026-01-01' } as StudentBilling;
-mock.module('$lib/auth/session.svelte', () => ({ authSession: { school: { financeCurrency: 'USD' } } }));
-mock.module('$lib/permissions', () => ({ hasPermission: (permission: string) => grants.has(permission) }));
-mock.module('$lib/api/school-client', () => ({ getBrowserSchoolClient: () => ({}) }));
-mock.module('$lib/api/finance-workspace', () => ({ financeReadKey: () => scope, financeScope: () => ({ schoolId: 'school', academicYearId: 'year' }), readAllBilling: async () => { if (readFailure) throw new Error('Unavailable'); return pendingRead ?? charges; } }));
-mock.module('$lib/api/finance-client', () => ({ financeQuery: async () => ({ accountId: 'account', available: { amount: available } }) }));
-mock.module('$lib/api/mutations/billing.mutations', () => ({ recordPaymentMutation: async (input: unknown) => { writes.push(input); return pendingWrite ?? writeResult; } }));
+const clock = testClock(Date.UTC(2026, 11, 13, 8));
+function service() {
+	return paymentService(fakePort<PaymentPort>({
+		now: clock.now,
+		currency: () => 'USD',
+		identity: () => scope,
+		readKey: () => String(version),
+		academicYear: () => 'year',
+		allowed: permission => grants.has(permission),
+		outstanding: async () => {
+			if (readFailure)
+				throw new Error('Unavailable');
+			return pendingRead ?? charges;
+		},
+		summary: async () => ({ accountId: 'account', available: { amount: available, currency: 'USD' } }),
+		record: async (input) => {
+			writes.push(input);
+			return pendingWrite ?? writeResult;
+		},
+	}));
+}
 const { FinancePaymentDraft } = await import('../../src/lib/finance/payment-draft.svelte');
 async function draft(preselected?: StudentBilling) {
-	const result = new FinancePaymentDraft();
+	const result = new FinancePaymentDraft(service());
 	result.reset(preselected);
 	result.studentId = 'student';
 	await result.loadStudent();
 	return result;
 }
 beforeEach(() => {
+	version = 0;
 	scope = 'school:year';
 	grants = new Set(['PAYMENT_RECORD', 'PAYMENT_ALLOCATE']);
 	charges = [charge];
@@ -92,7 +107,7 @@ describe('shared finance payment draft', () => {
 	test('ignores a student response received after workspace changes', async () => {
 		let resolve!: (rows: StudentBilling[]) => void;
 		pendingRead = new Promise(done => { resolve = done; });
-		const state = new FinancePaymentDraft();
+		const state = new FinancePaymentDraft(service());
 		state.reset();
 		state.studentId = 'student';
 		const loading = state.loadStudent();
@@ -115,5 +130,75 @@ describe('shared finance payment draft', () => {
 		expect(state.notes).toBe('Keep this draft');
 		expect(state.targets).toEqual({ charge: '10' });
 		expect(state.busy).toBe(false);
+	});
+	test('late reads cannot replace a second student or expose the first student after disposal', async () => {
+		const old = deferred<StudentBilling[]>();
+		pendingRead = old.promise;
+		const state = new FinancePaymentDraft(service());
+		state.reset(charge);
+		const reading = state.loadStudent();
+		state.studentId = 'next';
+		pendingRead = undefined;
+		charges = [{ ...charge, studentId: 'next', id: 'next-charge' }];
+		await state.loadStudent();
+		old.reject(new Error('previous student failed'));
+		await reading;
+		expect(state.error).toBe(false);
+		expect(state.loadedStudent).toBe('next');
+		expect(state.charges[0]?.id).toBe('next-charge');
+		state.dispose();
+		expect(state.charges).toEqual([]);
+		expect(state.loadedStudent).toBe('');
+		expect(await state.submit('Saved')).toBe(false);
+	});
+
+	test('a confirmed payment may invalidate the read version while preserving local noon and FIFO wire values', async () => {
+		const state = await draft(charge);
+		expect(state.date).toBe('2026-12-13');
+		state.mode = 'fifo';
+		const saved = state.submit('Paid');
+		version++;
+		expect(await saved).toBe(true);
+		expect(state.canSubmit).toBe(false);
+		expect(writes[0]).toMatchObject({
+			accountId: 'account', studentId: 'student', academicYearId: 'year',
+			paymentDate: new Date(2026, 11, 13, 12).toISOString(), amount: 1000, method: 'cash', successMessage: 'Paid',
+		});
+		expect((writes[0] as { allocation: unknown }).allocation).toEqual({ mode: 'fifo' });
+	});
+
+	test('an actor change or teardown cannot signal success for an earlier payment', async () => {
+		for (const change of ['actor', 'dispose']) {
+			const write = deferred<boolean>();
+			pendingWrite = write.promise;
+			const state = await draft(charge);
+			const result = state.submit('Saved');
+			if (change === 'actor')
+				scope = 'second-actor';
+			else
+				state.dispose();
+			write.resolve(true);
+			expect(await result).toBe(false);
+			expect(state.busy).toBe(false);
+		}
+	});
+
+	test('reset while submitting cannot unlock the replacement payment', async () => {
+		const state = await draft(charge);
+		const first = deferred<boolean>();
+		pendingWrite = first.promise;
+		const old = state.submit('First');
+		state.reset(charge);
+		await state.loadStudent();
+		const next = deferred<boolean>();
+		pendingWrite = next.promise;
+		const current = state.submit('Second');
+		first.resolve(true);
+		expect(await old).toBe(false);
+		expect(state.busy).toBe(true);
+		expect(await state.submit('Third')).toBe(false);
+		next.resolve(true);
+		expect(await current).toBe(true);
+		expect(writes).toHaveLength(2);
 	});
 });

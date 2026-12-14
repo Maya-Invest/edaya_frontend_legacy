@@ -1,11 +1,10 @@
 import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { BROWSER_SUITE_DIRECTORIES, FOCUSED_BROWSER_SUITES } from './browser-suites'
-import { checkClient } from './client'
 import { checkIntegrationDiskSpace } from './disk'
-import { beginIntegrationEvidence, integrationEvidence } from './evidence'
+import { beginIntegrationEvidence } from './evidence'
 import { invalidateQualification } from './qualification'
-import { root, run, verifyBackend, waitForUrl } from './runtime'
+import { root, waitForUrl } from './runtime'
 import { Services } from './services'
 
 export function selectedIntegrationSuite(args: string[]): string | undefined {
@@ -16,6 +15,24 @@ export function selectedIntegrationSuite(args: string[]): string | undefined {
   return args[1]
 }
 
+export function frontendBrowserTarget(name: 'integration' | 'smoke', args: string[]) {
+  if (name === 'smoke') {
+    if (args.length)
+      throw new Error('Smoke does not accept a suite selection')
+    return { runtime: 'rust', suite: 'webadmin' } as const
+  }
+  if (args.length === 0)
+    return { runtime: 'mock', suite: undefined } as const
+  if (args.length === 2 && args[0] === '--suite') {
+    const suite = args[1]!
+    if (['webapp', 'webadmin', 'cross-app'].includes(suite))
+      return { runtime: 'mock', suite } as const
+    if (suite === 'legacy-webadmin')
+      return { runtime: 'rust', suite: 'webadmin' } as const
+  }
+  return { runtime: 'rust', suite: selectedIntegrationSuite(args) } as const
+}
+
 export function beginIntegrationAttempt(runId: string, selectedSuite?: string, repository = root): void {
   invalidateQualification(repository)
   if (selectedSuite)
@@ -23,25 +40,6 @@ export function beginIntegrationAttempt(runId: string, selectedSuite?: string, r
   beginIntegrationEvidence(runId, repository)
 }
 
-export async function integration(selectedSuite?: string): Promise<void> {
-  const runId = crypto.randomUUID()
-  beginIntegrationAttempt(runId, selectedSuite)
-  const client = checkClient()
-  const backend = resolve(process.env.BACKEND_ROOT ?? resolve(root, '.ci/edaya_backend'))
-  const allowModified = Boolean(process.env.BACKEND_ROOT) && process.env.CI !== 'true'
-  await verifyBackend(backend, client.backendCommit, { allowModified })
-  let processPassed = false
-  let evidencePassed = false
-  try {
-    await run(['bun', '--no-env-file', 'tooling/repo/ops/main.ts', 'ci', 'fixture', root, '--', 'bun', '--no-env-file', 'tooling/repo/ops/main.ts', 'ci', 'browser-suites', ...(selectedSuite ? ['--suite', selectedSuite] : [])], { cwd: backend, timeout: 160 * 60000, env: { ...process.env, EDAYA_INTEGRATION_RUN_ID: runId } })
-    processPassed = true
-  }
-  finally {
-    evidencePassed = await integrationEvidence(runId, processPassed && !selectedSuite)
-  }
-  if (!selectedSuite && !evidencePassed)
-    throw new Error('Missing complete successful browser qualification evidence')
-}
 export async function browserSuites(selectedSuite?: string): Promise<void> {
   const cwd = resolve(root, 'apps/webapp')
   const services = new Services()

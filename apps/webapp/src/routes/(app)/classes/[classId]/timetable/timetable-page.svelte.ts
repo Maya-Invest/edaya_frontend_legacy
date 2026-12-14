@@ -1,58 +1,69 @@
 import type { components } from '$lib/api/schema';
-import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { PlanningEvent } from '$lib/types/school';
+import type { TimetablePort } from './application/timetable';
 import type { TimetablePageSlice } from './lib';
-import { academicContext } from '$lib/academic/context.svelte';
-import { cancelPlanningEventMutation } from '$lib/api/mutations/planning.mutations';
-import { academicYearPlanningRange } from '$lib/api/planning-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { loadCalendarEvents } from '$lib/api/school-life-data';
-import { formatDateInput } from '$lib/date/format';
-import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
 import {
 	emptyTimetableSlice,
-	loadTimetableSlice,
 	queryTimetableListPage,
 	sessionDetailIdFromUrl,
 	timetableClassIdFromUrl,
-
 } from './lib';
 
 export type TimetableGenerationOptions = components['schemas']['TimetableGenerationOptions'];
 export type { TimetablePageSlice };
 
-const TIMETABLE_VERSION_FAMILIES = ['planning', 'school', 'periodDefinitions', 'enrollments', 'staff', 'students', 'guardians', 'subjects', 'schoolYearEvents', 'teachers', 'teacherUnavailabilities'] as const satisfies readonly EntityVersionKey[];
 const KEY = Symbol('timetable-page-state');
 
 export class TimetablePageState {
-	performCancelPlanningEvent = (event: Parameters<typeof cancelPlanningEventMutation>[0], options?: Parameters<typeof cancelPlanningEventMutation>[1]) => {
-		const classId = this.classId;
+	performCancelPlanningEvent = (...[event, options]: Parameters<TimetablePort['cancel']>) => {
+		const scope = this.identity();
+		const current = () => !this.disposed && this.identity() === scope;
 		const previous = this.events.find(entry => entry.id === event.id)?.status;
-		return cancelPlanningEventMutation(event, {
+		return this.port.cancel(event, {
 			...options,
+			current,
 			apply: () => {
 				this.patchEvent(event.id, { status: 'cancelled' });
 				options?.apply?.();
 			},
 			rollback: () => {
-				if (this.classId === classId && previous !== undefined)
+				if (current() && previous !== undefined)
 					this.patchEvent(event.id, { status: previous });
 				options?.rollback?.();
 			},
 		});
 	};
 
-	slice = $state<TimetablePageSlice | null>(null);
+	private loaded = $state<TimetablePageSlice | null>(null);
+	private scope = $state('');
+	private disposed = false;
+	private refreshController?: AbortController;
+	private pending?: { scope: string; result: Promise<void> };
+	private identity() { return JSON.stringify([this.port.identity(), this.classId]); }
+	get slice() { return this.scope === this.identity() ? this.loaded : null; }
+	dispose() {
+		this.disposed = true;
+		this.refreshController?.abort();
+		this.loaded = null;
+	}
+
 	busy = $state(false);
 	focusDate = $state('');
 	activeRange = $state<{ startDate: string; endDate: string } | null>(null);
-	private readonly versions = new RouteVersionSnapshot(TIMETABLE_VERSION_FAMILIES);
+	private readonly versions;
 
 	constructor(
 		private readonly getUrl: () => URL,
 		private readonly getClassId: () => string,
-	) {}
+		private readonly port: TimetablePort,
+	) {
+		this.versions = port.versions();
+	}
+
+	members(classId: string, signal: AbortSignal) {
+		return this.port.members(classId, signal);
+	}
 
 	get classId() {
 		return this.getClassId();
@@ -67,23 +78,18 @@ export class TimetablePageState {
 	}
 
 	private canLoad(): boolean {
-		return Boolean(this.classId && academicContext.shellReady);
+		return Boolean(!this.disposed && this.classId && this.port.ready());
 	}
 
 	get academicYearRange() {
-		return academicYearPlanningRange(academicContext.year);
+		return this.port.yearRange();
 	}
 
 	get periodRange() {
 		if (this.activeRange) {
 			return this.activeRange;
 		}
-		const period = academicContext.period;
-		const year = academicContext.year;
-		return {
-			startDate: formatDateInput(period?.startDate ?? year?.startDate),
-			endDate: formatDateInput(period?.endDate ?? year?.endDate),
-		};
+		return this.port.periodRange();
 	}
 
 	get events() {
@@ -106,9 +112,12 @@ export class TimetablePageState {
 		return this.slice?.classId === this.classId ? this.slice.schoolYearEvents : [];
 	}
 
-	applySlice(classId: string, data: Partial<Omit<TimetablePageSlice, 'classId'>>) {
-		this.slice = { ...emptyTimetableSlice(classId), ...data, classId };
-		this.versions.markLoaded();
+	applySlice(classId: string, data: Partial<Omit<TimetablePageSlice, 'classId'>>, versions = this.versions.capture()) {
+		if (this.disposed || this.classId !== classId)
+			return;
+		this.scope = this.identity();
+		this.loaded = { ...emptyTimetableSlice(classId), ...data, classId };
+		this.versions.markLoaded(versions);
 	}
 
 	seed(classId: string, data: Partial<Omit<TimetablePageSlice, 'classId'>>) {
@@ -126,14 +135,14 @@ export class TimetablePageState {
 		if (!this.slice) {
 			return;
 		}
-		this.slice = {
+		this.loaded = {
 			...this.slice,
 			events: this.slice.events.map(event => event.id === id ? { ...event, ...patch } : event),
 		};
 	}
 
 	queryListPage(classId: string) {
-		return queryTimetableListPage(classId);
+		return queryTimetableListPage(classId, this.port);
 	}
 
 	async invalidateIfStale() {
@@ -141,6 +150,13 @@ export class TimetablePageState {
 			return;
 		}
 		try {
+			// Closing a wizard navigates while its foreground refresh is still
+			// loading the new selection. Do not cancel the read the drawer awaits.
+			if (this.pending?.scope === this.identity()) {
+				await this.pending.result;
+				if (!this.versions.isStale())
+					return;
+			}
 			await this.refresh({ silent: true });
 		}
 		catch {
@@ -152,19 +168,39 @@ export class TimetablePageState {
 		if (!this.canLoad()) {
 			return;
 		}
+		const pending = { scope: this.identity(), result: this.read(options) };
+		this.pending = pending;
 		try {
-			const data = await loadTimetableSlice(this.classId);
-			const yearId = academicContext.yearId;
-			const schoolId = academicContext.schools[0]?.id ?? '';
-			const schoolYearEvents = yearId
-				? await loadCalendarEvents(getBrowserSchoolClient(), yearId, schoolId)
-				: data.schoolYearEvents;
-			this.applySlice(this.classId, { ...data, schoolYearEvents });
+			await pending.result;
+		}
+		finally {
+			if (this.pending === pending)
+				this.pending = undefined;
+		}
+	}
+
+	private async read(options?: { silent?: boolean }) {
+		const versions = this.versions.capture();
+		this.refreshController?.abort();
+		const controller = this.refreshController = new AbortController();
+		const scope = this.identity();
+		const classId = this.classId;
+		const current = () => !controller.signal.aborted && scope === this.identity();
+		try {
+			const data = await this.port.load(classId, controller.signal);
+			if (!current())
+				return;
+			const schoolYearEvents = await this.port.calendar(data.schoolYearEvents, controller.signal);
+			if (current())
+				this.applySlice(classId, { ...data, schoolYearEvents }, versions);
 		}
 		catch (error) {
-			if (!options?.silent) {
+			if (current() && !options?.silent)
 				throw error;
-			}
+		}
+		finally {
+			if (controller === this.refreshController)
+				this.refreshController = undefined;
 		}
 	}
 }

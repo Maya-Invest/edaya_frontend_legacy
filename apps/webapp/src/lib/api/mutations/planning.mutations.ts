@@ -1,13 +1,10 @@
-import type { components } from '$lib/api/schema';
 import type { ScheduleDayOfWeek } from '$lib/scheduling/planning-calendar';
 import type { PlanningEvent } from '$lib/types/school';
 import type { MutationOptions } from './execute-mutation';
 import { runMutation } from '$lib/api/mutations/run-mutation';
 import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
 import { t } from '$lib/i18n';
 import {
-	mondayOfWeekUtc,
 	sessionInstantsForSlot,
 } from '$lib/scheduling/planning-calendar';
 import { toast } from '$lib/toast.svelte';
@@ -28,112 +25,6 @@ function sessionInstantsForExistingWeek(
 		startsAt: instants.startsAt.toISOString(),
 		endsAt: instants.endsAt.toISOString(),
 	};
-}
-
-function specificDateForWeek(weekStart: Date, day: PlanningEvent['day']): string {
-	const weekAnchor = mondayOfWeekUtc(weekStart);
-	const date = new Date(weekAnchor);
-	const offset = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }[day] ?? 0;
-	date.setUTCDate(date.getUTCDate() + offset);
-	return date.toISOString().slice(0, 10);
-}
-
-function lessonSessionIdForScheduleDate(scheduleId: string, specificDate: string): string {
-	return `${scheduleId}:${specificDate}`;
-}
-
-async function resolveMaterializedLessonSession(
-	client: ReturnType<typeof getBrowserSchoolClient>,
-	scheduleId: string,
-	specificDate: string,
-	materialized: Array<components['schemas']['LessonSession']>,
-): Promise<components['schemas']['LessonSession'] | null> {
-	const fromBatch = materialized.find(
-		entry => entry.scheduleId === scheduleId,
-	);
-	if (fromBatch) {
-		return fromBatch;
-	}
-
-	try {
-		return await client.entities.lessonSessions.get(lessonSessionIdForScheduleDate(scheduleId, specificDate));
-	}
-	catch {
-		return null;
-	}
-}
-
-export async function createSessionMutation(input: {
-	classGroupId: string;
-	title: string;
-	classSubjectId?: string;
-	scheduleId?: string;
-	weekStart: Date;
-	day: PlanningEvent['day'];
-	start: string;
-	end: string;
-	successMessage?: string;
-}): Promise<string | null> {
-	const client = getBrowserSchoolClient();
-	const schoolId = authSession.schoolId;
-	if (!schoolId) {
-		toast.error(get(t)('dataState.errorDescription'));
-		return null;
-	}
-
-	if (!input.classSubjectId) {
-		toast.error(get(t)('planning.createSubjectRequired'));
-		return null;
-	}
-
-	const specificDate = specificDateForWeek(input.weekStart, input.day);
-
-	const result = await runMutation(async () => {
-		const scheduleId = input.scheduleId ?? `sched-${Date.now().toString(36)}`;
-		const createdSchedule = !input.scheduleId;
-
-		try {
-			if (createdSchedule) {
-				await client.commands.createSchedule({
-					id: scheduleId,
-					schoolId,
-					classGroupId: input.classGroupId,
-					scheduleKind: 'lesson',
-					title: input.title.trim(),
-					isRecurring: false,
-					specificDate,
-					startTime: input.start,
-					endTime: input.end,
-					classSubjectId: input.classSubjectId ?? null,
-					dayOfWeek: null,
-					createdAt: new Date().toISOString(),
-				});
-			}
-
-			const materialized = await client.commands.materializeSchedule({ scheduleId });
-			const session = await resolveMaterializedLessonSession(client, scheduleId, specificDate, materialized);
-			if (!session) {
-				throw new Error(get(t)('planning.createMaterializeError'));
-			}
-			return session;
-		}
-		catch (error) {
-			if (createdSchedule) {
-				try {
-					await client.entities.schedules.delete({ id: scheduleId });
-				}
-				catch {
-					// Best-effort cleanup when materialization fails after schedule creation.
-				}
-			}
-			throw error;
-		}
-	}, {
-		successMessage: input.successMessage,
-		errorMessage: get(t)('planning.createError'),
-		versionKeys: ['planning'],
-	});
-	return result?.id ?? null;
 }
 
 export async function updateSessionMutation(input: {
@@ -242,7 +133,7 @@ export async function reschedulePlanningSlotMutation(input: {
 
 export async function cancelPlanningEventMutation(
 	event: Pick<PlanningEvent, 'id' | 'kind' | 'title'>,
-	opts?: Pick<MutationOptions<void>, 'successMessage' | 'apply' | 'rollback' | 'onSuccess'>,
+	opts?: Pick<MutationOptions<void>, 'current' | 'successMessage' | 'apply' | 'rollback' | 'onSuccess'>,
 ): Promise<boolean> {
 	if (event.kind !== 'lesson') {
 		return false;

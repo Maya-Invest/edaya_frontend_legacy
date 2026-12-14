@@ -1,26 +1,13 @@
 import { browser } from '$app/environment';
 import { readPreference, writePreference } from '$lib/preferences/storage';
+import { ShellContext } from './sidebar.svelte';
 
-const STORAGE_KEY = 'edaya:sidebarOpen';
+const key = 'edaya:sidebarOpen';
 
-class ShellContext {
-  sidebarOpen = $state(true);
-
-  constructor() {
-    if (browser) {
-      const stored = readPreference('local', STORAGE_KEY);
-      if (stored !== null) {
-        this.sidebarOpen = stored === 'true';
-      }
-    }
-  }
-
-  toggleSidebar() {
-    this.sidebarOpen = !this.sidebarOpen;
-    if (browser) {
-      writePreference('local', STORAGE_KEY, String(this.sidebarOpen));
-    }
-  }
-}
-
-export const shellContext = new ShellContext();
+export const shellContext = new ShellContext({
+	read: () => browser ? readPreference('local', key) : null,
+	write: (value) => {
+		if (browser)
+			writePreference('local', key, value);
+	},
+});

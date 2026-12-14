@@ -4,11 +4,11 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Label from '$lib/components/ui/label/label.svelte';
 	import PickerModal from '$lib/components/ui/PickerModal.svelte';
+	import { relationships } from '$lib/composition/guardian-links';
 	import { t } from '$lib/i18n';
 	import GuardianPicker from '$lib/smart-components/guardian-picker/GuardianPicker.svelte';
 	import {
 		guardianRelationshipDraft,
-		loadTakenEmergencyPriorities,
 	} from '$lib/smart-components/guardian-relationship/guardian-relationship-state.svelte';
 	import { get } from 'svelte/store';
 	import { getStudentProfileTabState } from '../student-profile-tab.svelte';
@@ -34,7 +34,7 @@
 	$effect(() => {
 		if (open && !wasOpen) {
 			resetPicker();
-			void loadTakenEmergencyPriorities(s.id).then((priorities) => {
+			void relationships.takenPriorities(s.id).then((priorities) => {
 				takenPriorities = priorities;
 			});
 		}

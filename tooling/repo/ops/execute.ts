@@ -7,11 +7,12 @@ import { commandDocs } from './command-docs'
 import { main, reference } from './main'
 import { finalizeQualification, recordStage, resetQualification } from './qualification'
 import { finalizeQuality, qualityParts, resetQuality } from './quality'
-import { buildRelease, deployRelease } from './release'
+import { assertProductionAssets, buildRelease, deployRelease } from './release'
 import { assertCommittedSource, digest, environment, githubOutput, hashes, root, run, sha, writeJson } from './runtime'
 import { tool } from './tools'
 
 const verificationEnv = {
+  EDAYA_BUILD_OUTPUT: 'build',
   PUBLIC_API_URL: process.env.PUBLIC_API_URL ?? 'http://localhost:9999',
   PUBLIC_APP_ENV: process.env.PUBLIC_APP_ENV ?? 'staging',
   PUBLIC_TEST_OTP_ACCESS: 'false',
@@ -78,14 +79,29 @@ export async function executeCommand(args: string[]): Promise<void> {
       await run(['bun', 'run', 'test'], { cwd: resolve(root, 'tooling/repo') })
       return
     }
-    if (name === 'integration') {
-      const { integration, selectedIntegrationSuite } = await import('./integration')
-      const selected = selectedIntegrationSuite(rest)
-      if (selected)
-        await integration(selected)
-      else
-        await recordStage('integration', () => integration())
-      return
+    if (name === 'contract' || name === 'visual' || name === 'performance') {
+      const { contracts, browserTests } = await import('./frontend-tests')
+      if (name === 'contract')
+        return contracts()
+      if (name === 'performance') {
+        const { performanceTests } = await import('./rust-worker')
+        return performanceTests()
+      }
+      return browserTests('visual')
+    }
+    if (name === 'qualification') {
+      const { qualifyRust } = await import('./rust-worker')
+      return recordStage('integration', qualifyRust)
+    }
+    if (name === 'smoke' || name === 'integration') {
+      const { frontendBrowserTarget } = await import('./integration')
+      const target = frontendBrowserTarget(name, rest)
+      if (target.runtime === 'rust') {
+        const { rustIntegration } = await import('./rust-worker')
+        return rustIntegration(target.suite)
+      }
+      const { browserTests } = await import('./frontend-tests')
+      return browserTests(target.suite)
     }
   }
   if (group === 'build' && !rest.length) {
@@ -174,8 +190,8 @@ export async function executeCommand(args: string[]): Promise<void> {
       }, target)
       return
     }
-    if (name === 'finalize') {
-      await finalizeQualification(environment(rest[0]))
+    if (name === 'finalize' || name === 'validate') {
+      await finalizeQualification(environment(rest[0]), name === 'finalize' ? 'release' : 'pr')
       return
     }
     if (name === 'prepare-inputs' || name === 'restore-inputs') {
@@ -185,7 +201,8 @@ export async function executeCommand(args: string[]): Promise<void> {
     }
     if (name === 'verify') {
       await main(['ci', 'quality'])
-      await run(['bun', 'run', 'build'], { env: verificationEnv })
+      await run(['bun', 'run', 'build', '--force'], { env: verificationEnv })
+      assertProductionAssets(root, verificationEnv.PUBLIC_API_URL)
       await main(['test', 'unit'])
       return
     }
@@ -225,9 +242,13 @@ export async function executeCommand(args: string[]): Promise<void> {
         await main(['ci', 'quality'])
         await main(['test', 'unit'])
         // Integration owns a test-configured build; release artifacts are built afterwards.
+        await main(['test', 'visual'])
+        const { cpSync } = await import('node:fs')
+        cpSync(resolve(root, '.ci-evidence/frontend/summary.json'), resolve(root, '.ci-evidence/visual/summary.json'))
         await main(['test', 'integration'])
+        await main(['test', 'qualification'])
         await main(['ci', 'build', target])
-        await finalizeQualification(target)
+        await finalizeQualification(target, 'release')
       }
       finally {
         if (previousTarget === undefined)

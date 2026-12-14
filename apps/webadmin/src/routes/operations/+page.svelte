@@ -7,6 +7,7 @@
 	import MutationDialog from '$lib/components/MutationDialog.svelte';
 	import RecordCell from '$lib/components/RecordCell.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import { administration } from '$lib/composition/context';
 	import { statusLabel } from '$lib/config/status-labels';
 	import { design } from '$lib/design';
 	import { t, timestamp } from '$lib/ui.svelte';
@@ -14,7 +15,7 @@
 	import { createDiagnosticsState } from './diagnostics.svelte';
 	import NotificationDeliveries from './NotificationDeliveries.svelte';
 
-	const state = createDiagnosticsState();
+	const state = createDiagnosticsState(administration());
 	const tab = $derived(
 		page.url.searchParams.get('tab') ?? (can(state.jobs.admission.me, 'PLATFORM_NOTIFICATION_LOG_READ')
 			? 'notifications'

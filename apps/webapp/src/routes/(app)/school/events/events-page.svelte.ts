@@ -1,46 +1,44 @@
+import type { EventPort, eventService, NewIncident } from '$lib/application/incidents';
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { Incident, Student } from '$lib/types/school';
-import { academicContext } from '$lib/academic/context.svelte';
-import { runRouteMutation } from '$lib/api/mutations/route-mutation';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { loadIncidentInvolvements, loadIncidentSanctions, loadIncidentResolveModalData } from '$lib/api/school-life-data';
-import { authSession } from '$lib/auth/session.svelte';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
-import { queryClient } from '$lib/queries/client';
 import { resolvePageLoad } from '$lib/queries/page-status';
 import { getContext, setContext } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { incidentDetailIdFromUrl } from './lib/event-selectors';
 import { readEventsListFilters, writeEventsListFilters } from './lib/events-list-filters';
-import { ensureIncidentDrawerSelection, loadEventsSlice, querySchoolEventsPage } from './lib/events-queries';
-import { createIncidentOnPage, deleteIncidentOnPage, resolveIncidentWithOutcomesOnPage, updateIncidentOnPage } from './lib/incident-detail-mutations';
+import { querySchoolEventsPage } from './lib/events-queries';
+
+export interface EventsDependencies {
+    service: ReturnType<typeof eventService>;
+    replace: (href: string) => void;
+}
 
 const EVENTS_VERSION_FAMILIES = ['incidents', 'students'] as const satisfies readonly EntityVersionKey[];
 const EVENTS_PAGE_STATE_KEY = Symbol('events-page-state');
 export class EventsPageState {
-    readonly lessonScope = $derived(JSON.stringify([authSession.authUserId, authSession.userId, authSession.schoolId, academicContext.yearId, academicContext.scopeGeneration, authSession.grants]));
+    private get service() { return this.dependencies.service; }
+    get lessonScope() { return this.service.identity(); }
+    private generation = 0;
+    private refreshGeneration = 0;
 
-    loadIncidentLessons(input: { classGroupId: string; selectedId?: string; q?: string; cursor?: string }, signal: AbortSignal) {
-        return queryClient().queries.getIncidentLessonOptions(input, { signal });
+    loadIncidentLessons(input: Parameters<EventPort['lessons']>[0], signal: AbortSignal) {
+        return this.service.lessons(input, signal);
     }
 
-    involvements = $state<Awaited<ReturnType<typeof loadIncidentInvolvements>>>([]);
-    sanctions = $state<Awaited<ReturnType<typeof loadIncidentSanctions>>>([]);
+    involvements = $state<Awaited<ReturnType<EventPort['involvements']>>>([]);
+    sanctions = $state<Awaited<ReturnType<EventPort['sanctions']>>>([]);
     detailLoading = $state(false);
     private detailGeneration = 0;
     async refreshDetail(incidentId: string) {
         const generation = ++this.detailGeneration;
         this.detailLoading = true;
-        const client = getBrowserSchoolClient();
+        const scope = this.lessonScope;
         const names = new SvelteMap(this.students.map(student => [student.id, student.name]));
         try {
-            const [involvements, sanctions] = await Promise.all([
-                loadIncidentInvolvements(client, incidentId),
-                loadIncidentSanctions(client, incidentId, names),
-            ]);
-            if (generation === this.detailGeneration && incidentId === this.selectedId) {
+            const { involvements, sanctions } = await this.service.detail(incidentId, names);
+            if (generation === this.detailGeneration && incidentId === this.selectedId && scope === this.lessonScope) {
                 this.involvements = involvements;
                 this.sanctions = sanctions;
             }
@@ -56,21 +54,21 @@ export class EventsPageState {
         load: async () => {
             const id = incidentDetailIdFromUrl(url);
             if (id) {
+                const generation = this.generation;
+                const scope = this.lessonScope;
                 await this.ensureDrawerSelection(id);
-                await this.refreshDetail(id);
+                if (generation === this.generation && scope === this.lessonScope && this.selectedId === id)
+                    await this.refreshDetail(id);
             }
             return {};
         },
         hasItems: () => true,
     });
 
-    loadIncidentResolution = (...args: Parameters<typeof loadIncidentResolveModalData> extends [
-        unknown,
-        ...infer Rest,
-    ] ? Rest : never) => loadIncidentResolveModalData(getBrowserSchoolClient(), ...args);
+    loadIncidentResolution = (id: string) => this.service.resolution(id);
 
-    async takeOverIncident(incidentId: string): Promise<boolean> {
-        return await runRouteMutation({ request: () => getBrowserSchoolClient().commands.takeOverTeacherIncident({ requestId: crypto.randomUUID(), incidentId }), versionKeys: ['incidents'], onSuccess: () => this.refreshSlice() }) !== null;
+    takeOverIncident(incidentId: string) {
+        return this.service.takeOver(incidentId, () => this.refreshSlice());
     }
 
     incidents = $state<Incident[]>([]);
@@ -84,12 +82,25 @@ export class EventsPageState {
     }>;
 
     private readonly versions = new RouteVersionSnapshot(EVENTS_VERSION_FAMILIES);
-    constructor(private readonly getUrl: () => URL) {
+    constructor(private readonly getUrl: () => URL, private readonly dependencies: EventsDependencies) {
         this.filters = new ListFiltersState({
             getUrl,
             write: writeEventsListFilters,
-            goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+            goto: dependencies.replace,
+            manualDisposal: true,
         }, () => readEventsListFilters(getUrl()));
+    }
+
+    dispose() {
+        this.generation++;
+        this.detailGeneration++;
+        this.refreshGeneration++;
+        this.filters.dispose();
+        this.incidents = [];
+        this.students = [];
+        this.involvements = [];
+        this.sanctions = [];
+        this.detailLoading = false;
     }
 
     get selectedId() {
@@ -112,6 +123,7 @@ export class EventsPageState {
         incidents: Incident[];
         students: Student[];
     }) {
+        this.refreshGeneration++;
         this.incidents = data.incidents;
         this.students = data.students;
         this.versions.markLoaded();
@@ -125,13 +137,21 @@ export class EventsPageState {
         this.incidents = this.incidents.filter(incident => incident.id !== id);
     }
 
+    restoreIncident(previous: Incident) {
+        this.incidents = this.incidents.map(incident => incident.id === previous.id ? previous : incident);
+    }
+
     patchIncident(id: string, patch: Partial<Incident>) {
         this.incidents = this.incidents.map(incident => incident.id === id ? { ...incident, ...patch } : incident);
     }
 
-    async refreshSlice() {
-        const data = await loadEventsSlice();
-        this.seed(data);
+    async refreshSlice(signal?: AbortSignal) {
+        const generation = ++this.refreshGeneration;
+        const scope = this.lessonScope;
+        const data = await this.service.list();
+        signal?.throwIfAborted();
+        if (generation === this.refreshGeneration && scope === this.lessonScope)
+            this.seed(data);
     }
 
     async invalidateIfStale() {
@@ -145,36 +165,32 @@ export class EventsPageState {
         return querySchoolEventsPage(this);
     }
 
-    ensureDrawerSelection(incidentId: string) {
-        return ensureIncidentDrawerSelection(this, incidentId);
+    async ensureDrawerSelection(incidentId: string) {
+        if (this.findIncident(incidentId))
+            return true;
+        const generation = this.generation;
+        const scope = this.lessonScope;
+        const incident = await this.service.read(incidentId);
+        if (!incident || generation !== this.generation || scope !== this.lessonScope)
+            return false;
+        this.appendIncident(incident);
+        return true;
     }
 
-    createIncident(...args: Parameters<typeof createIncidentOnPage> extends [
-        EventsPageState,
-        ...infer R,
-    ] ? R : never) {
-        return createIncidentOnPage(this, ...args);
+    createIncident(input: NewIncident) {
+        return this.service.create(this, input);
     }
 
-    updateIncident(...args: Parameters<typeof updateIncidentOnPage> extends [
-        EventsPageState,
-        ...infer R,
-    ] ? R : never) {
-        return updateIncidentOnPage(this, ...args);
+    updateIncident(input: Parameters<EventsDependencies['service']['update']>[1]) {
+        return this.service.update(this, input);
     }
 
-    resolveIncidentWithOutcomes(...args: Parameters<typeof resolveIncidentWithOutcomesOnPage> extends [
-        EventsPageState,
-        ...infer R,
-    ] ? R : never) {
-        return resolveIncidentWithOutcomesOnPage(this, ...args);
+    resolveIncidentWithOutcomes(input: Parameters<EventsDependencies['service']['resolve']>[1]) {
+        return this.service.resolve(this, input);
     }
 
-    deleteIncident(...args: Parameters<typeof deleteIncidentOnPage> extends [
-        EventsPageState,
-        ...infer R,
-    ] ? R : never) {
-        return deleteIncidentOnPage(this, ...args);
+    deleteIncident(id: string, options?: { successMessage?: string }) {
+        return this.service.remove(this, id, options);
     }
 }
 export function setEventsPageState(state: EventsPageState) {
