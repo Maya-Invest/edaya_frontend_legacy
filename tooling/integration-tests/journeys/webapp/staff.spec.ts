@@ -1,5 +1,6 @@
 import { checkpoint } from '../../coverage/checkpoint'
 import { expect, owner, test } from '../../fixtures/browser'
+import { expectLoginReady } from '../../fixtures/staff'
 
 test.use({ seed: 'staff' })
 test('W01 staff authentication, academic workspace and sign-out', async ({ scenario }) => {
@@ -13,16 +14,16 @@ test('W01 staff authentication, academic workspace and sign-out', async ({ scena
   await expect(profile.getByTestId('account-identifier').first()).toBeVisible()
   checkpoint('account-deep-link')
   await profile.getByRole('button', { name: /se déconnecter|sign out/i }).click()
-  await expect(page).toHaveURL(/\/login/)
+  await expectLoginReady(page)
   await page.goto(`${scenario.staff}/dashboard`)
-  await expect(page).toHaveURL(/\/login/)
+  await expectLoginReady(page)
   await expect(page.locator('[data-testid="auth-identifier"]:visible')).toBeVisible()
   checkpoint('session-ended')
   await page.goto(`${scenario.staff}/invite`)
   await expect(page.getByRole('heading', { name: 'Join your school on EDaya' })).toBeVisible()
   await expect(page.getByText(/Open the invitation link from your email/)).toBeVisible()
   await page.locator('main a[href="/login"]').click()
-  await expect(page).toHaveURL(/\/login/)
+  await expectLoginReady(page)
   checkpoint('invite-landing')
 })
 

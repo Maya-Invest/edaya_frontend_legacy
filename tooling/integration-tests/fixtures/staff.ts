@@ -3,6 +3,12 @@ import type { Scenario } from './browser'
 import { checkpoint } from '../coverage/checkpoint'
 import { expect } from './browser'
 
+export async function expectLoginReady(page: Page) {
+  await expect(page).toHaveURL(url => url.pathname === '/login')
+  // Leaving before method discovery finishes can abort it and trigger the fallback health check.
+  await expect(page.locator('[data-testid="auth-submit"]:visible')).toBeEnabled()
+}
+
 export async function signIn(scenario: Scenario, email: string) {
   const page = await scenario.open()
   await page.goto(`${scenario.staff}/login`)
