@@ -356,13 +356,19 @@ test('frontend journeys are mandatory and screenshot comparisons stay local', ()
   expect(JSON.stringify(definition.jobs.frontend)).not.toMatch(/EDAYA_CAPTURE_REFERENCE|EDAYA_BROWSER_BUILD/)
 })
 
+test('frontend automation only reads Rust as an external EDaya repository', () => {
+  const github = resolve(root, '.github')
+  for (const file of readdirSync(github, { recursive: true, encoding: 'utf8' })) {
+    if (/\.(?:ya?ml|m?js|ts|sh)$/.test(file))
+      expect(readFileSync(resolve(github, file), 'utf8'), file).not.toMatch(/edaya_backend\b|staff-client|rust_sha|edaya_mobile|MOBILE_CHECKOUT_TOKEN|\.ci\/mobile/i)
+  }
+})
+
 test('the generator and release Worker share one immutable Rust checkout revision', () => {
   const deploy = workflow('deploy.yml').jobs
   const prep = workflow('_prepare.yml')
   const sources = prep.jobs.preparation.steps.filter((step: any) => step.with?.repository)
   expect(sources.map((step: any) => step.with.repository)).toEqual(['Maya-Invest/edaya_backend_rust'])
-  for (const file of readdirSync(resolve(root, '.github/workflows')).filter(file => file.endsWith('.yml')))
-    expect(JSON.stringify(workflow(file))).not.toMatch(/edaya_backend\b|staff-client|rust_sha/)
   for (const job of [deploy.integration, deploy.qualification]) {
     expect(job.with.release_mode).toBe(true)
     expect(job.with.backend_sha).toBe('${{ needs.preparation.outputs.backend_sha }}')
