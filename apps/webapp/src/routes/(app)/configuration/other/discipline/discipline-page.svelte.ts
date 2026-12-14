@@ -2,11 +2,8 @@ import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { DisciplinaryActionCatalogItem, DisciplinaryActionKind } from '$lib/types/discipline';
 import type { DisciplinePort } from './application/discipline';
 import type { DisciplinePageSlice } from './lib/discipline-helpers';
-import { academicContext } from '$lib/academic/context.svelte';
-import { authSession } from '$lib/auth/session.svelte';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readDisciplineCatalogListFilters, writeDisciplineCatalogListFilters } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
 
@@ -26,9 +23,10 @@ export class DisciplinePageState {
 	constructor(private readonly ports: DisciplinePort, private readonly getUrl: () => URL) {
 		this.filters = new ListFiltersState(
 			{
+				manualDisposal: true,
 				getUrl,
 				write: writeDisciplineCatalogListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: ports.navigate,
 			},
 			() => readDisciplineCatalogListFilters(getUrl()),
 		);
@@ -83,10 +81,6 @@ export class DisciplinePageState {
 		await this.refreshSlice();
 	}
 
-	private schoolId(): string | null {
-		return authSession.schoolId ?? academicContext.schools[0]?.id ?? null;
-	}
-
 	async saveAction(input: {
 		id?: string;
 		name: string;
@@ -97,12 +91,12 @@ export class DisciplinePageState {
 		description?: string;
 		successMessage?: string;
 	}): Promise<boolean> {
-		const schoolId = this.schoolId();
+		const schoolId = this.ports.schoolId();
 		if (!schoolId) {
 			return false;
 		}
 
-		const id = input.id ?? `disc-${Date.now().toString(36)}`;
+		const id = input.id ?? this.ports.newId();
 		const entity: DisciplinaryActionCatalogItem = {
 			id,
 			schoolId,

@@ -180,3 +180,35 @@ test('a rejected assessment in a previous period cannot remove a new local entry
 	expect(rows[0]?.title).toBe('Refreshed');
 	expect(history).toBeEmpty();
 });
+
+test('editing an assessment preserves omitted values and deleting restores the row on rejection', async () => {
+	const { EvaluationsPageState } = await import('../../src/routes/(app)/classes/[classId]/evaluations/evaluations-page.svelte');
+	const sent: unknown[] = [];
+	const row: Evaluation = { id: 'test', classId: '6a', classSubjectId: 'math', title: 'Old', subject: 'Math', kind: 'homework', date: '2026-01-05', dueDate: '2026-01-05', coefficient: 2, averageMark: 0, outOf: 20, graded: 0, total: 1, attachments: [], submissions: [], submittedCount: 0 };
+	let reject = false;
+	const existing = { ...row, classGroupId: row.classId, periodId: 'term', description: 'keep', dueAt: row.dueDate, maxScore: 20,
+		marksStatus: 'draft' as const, marksRevision: 0, marksReview: { rosterStudentIds: [], markEditorSubjectIds: {}, editedBySubjectIds: [], history: [] } };
+	const port = fakePort<ConstructorParameters<typeof EvaluationsPageState>[1]>({
+		period: () => 'term',
+		editable: async () => existing,
+		update: async input => { sent.push(input); return existing; },
+		remove: async input => { sent.push(input); return {}; },
+		async mutate(options) {
+			options.apply?.();
+			const result = await options.request();
+			if (!reject) return result;
+			options.rollback?.();
+			return null;
+		},
+	});
+	const page = new EvaluationsPageState(() => new URL('https://school.test/classes/6a/evaluations'), port);
+	page.seed('6a', { evaluations: [row] });
+	expect(await page.updateEvaluation({ assessmentId: 'test', classSubjectId: 'math', title: '  Exam  ' })).toBe(true);
+	expect(sent[0]).toMatchObject({ assessmentId: 'test', title: 'Exam', description: 'keep', dueAt: row.dueDate, coefficient: 2, maxScore: 20 });
+	for (reject of [true, false]) {
+		expect(await page.deleteEvaluation({ assessmentId: 'test' })).toBe(!reject);
+		expect(page.slice?.evaluations.map(item => item.title)).toEqual(reject ? ['Exam'] : []);
+	}
+	expect(sent.slice(1)).toEqual([{ assessmentId: 'test' }, { assessmentId: 'test' }]);
+	page.dispose();
+});

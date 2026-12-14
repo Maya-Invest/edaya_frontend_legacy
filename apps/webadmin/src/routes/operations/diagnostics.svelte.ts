@@ -5,7 +5,7 @@ import { createAdministrationList, createAdministrationMutation } from '$lib/sta
 import { jobFilters } from './filters';
 
 type Job = components['schemas']['ListOperationsResponse']['items'][number];
-export function createDiagnosticsState(dependencies: Pick<Administration, 'adminSession' | 'id' | 'operations'>) {
+export function createDiagnosticsState(dependencies: Pick<Administration, 'navigation' | 'adminSession' | 'id' | 'operations'>) {
   const { operations: api } = dependencies;
   const jobs = createAdministrationList(dependencies, 'PLATFORM_OPERATIONS_READ', (input, params) => api.listOperations({ ...input, ...jobFilters(params) }));
   const mutation = createAdministrationMutation(dependencies, jobs.refresh);

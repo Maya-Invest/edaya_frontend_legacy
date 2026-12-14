@@ -1,6 +1,5 @@
 import type { Administration } from '$lib/composition/context';
 import type { components } from '@maya-invest/edaya-api-client/schema';
-import { page } from '$app/state';
 import { errorMessage } from '$lib/application/errors';
 import { can } from '$lib/auth/platform-session';
 import { createAdministrationList, createAdministrationMutation } from '$lib/state/administration.svelte';
@@ -9,13 +8,13 @@ import { fromStore } from 'svelte/store';
 
 type School = components['schemas']['ListSchoolsResponse']['items'][number];
 type Invitation = components['schemas']['ListCreationInvitationsResponse']['items'][number];
-export function createSchoolsState(dependencies: Pick<Administration, 'adminSession' | 'directory' | 'id' | 'invitations'>) {
+export function createSchoolsState(dependencies: Pick<Administration, 'navigation' | 'adminSession' | 'directory' | 'id' | 'invitations' | 'schedule'>) {
 	const { adminSession, invitations: invitationService, directory: api } = dependencies;
-	const organization = $derived(page.url.searchParams.get('organization'));
-	const access = $derived(page.url.searchParams.get('access'));
+	const organization = $derived(dependencies.navigation.url.searchParams.get('organization'));
+	const access = $derived(dependencies.navigation.url.searchParams.get('access'));
 	const admission = fromStore(adminSession);
 	const tab = $derived(can(admission.current.me, 'PLATFORM_INVITATION_READ')
-		&& (page.url.searchParams.get('tab') === 'invitations'
+		&& (dependencies.navigation.url.searchParams.get('tab') === 'invitations'
 			|| (!can(admission.current.me, 'PLATFORM_SCHOOL_READ') && !can(admission.current.me, 'PLATFORM_ORGANIZATION_READ')))
 		? 'invitations'
 		: 'schools');
@@ -67,8 +66,7 @@ offset = 0;
 			commit();
 			return;
 		}
-		const timer = setTimeout(commit, 300);
-		return () => clearTimeout(timer);
+		return dependencies.schedule(commit, 300);
 	});
 	$effect(() => {
 		void admission.current.me;

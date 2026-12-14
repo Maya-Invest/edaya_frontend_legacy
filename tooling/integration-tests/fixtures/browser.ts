@@ -23,7 +23,7 @@ export interface Scenario extends Sites {
   open: (language?: 'en' | 'fr') => Promise<Page>
 }
 
-export const test = base.extend<{ seed: 'empty' | 'staff' | 'settings' | 'mfa' | 'invited' | 'schools', scenario: Scenario }>({
+export const test = base.extend<{ seed: 'empty' | 'staff' | 'settings' | 'mfa' | 'invited' | 'schools' | 'email-only' | 'discovery-error' | 'offline' | 'claims', scenario: Scenario }>({
   seed: ['empty', { option: true }],
   scenario: async ({ browser, seed }, use) => {
     const sites: Sites = await control('POST', '', { seed })
@@ -108,7 +108,7 @@ export async function owner(scenario: Scenario) {
   return page
 }
 
-export async function provision(scenario: Scenario, checkResume = false) {
+export async function provision(scenario: Scenario, checkResume = false, bootstrapRetry = false) {
   const { mailbox } = await scenario.inspect()
   expect(Boolean(mailbox)).toBe(true)
   const page = await scenario.open()
@@ -135,7 +135,15 @@ export async function provision(scenario: Scenario, checkResume = false) {
   await next.click()
   await expect(page).toHaveURL(/step=3/)
   await next.click()
+  if (bootstrapRetry)
+    await scenario.failNext('GET /core/authorization/effective-grants', 500)
   await page.getByRole('button', { name: /create your school|créer votre école/i }).click()
+  if (bootstrapRetry) {
+    await page.locator('footer').getByRole('button', { name: /retry opening workspace/i }).click()
+    await expect(page.getByRole('button', { name: /open dashboard/i })).toBeEnabled()
+    expect((await scenario.inspect()).calls.filter(call => call.endsWith('/onboarding/provision'))).toHaveLength(1)
+    checkpoint('bootstrap-recovered')
+  }
   await page.getByRole('button', { name: /open dashboard|ouvrir le tableau de bord/i }).click()
   await expect(page).toHaveURL(/\/dashboard/)
   await expect(page.getByTestId('academic-year-trigger')).toBeVisible()

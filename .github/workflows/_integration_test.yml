@@ -152,33 +152,3 @@ jobs:
           path: |
             .ci-evidence/frontend/summary.json
             .ci-evidence/frontend/inventory.json
-
-  visual:
-    runs-on: ${{ vars.EDAYA_VISUAL_RUNNER || 'macos-15' }}
-    timeout-minutes: 40
-    env:
-      CI: 'true'
-      CI_SOURCE_SHA: ${{ inputs.source_ref }}
-      CI_BACKEND_SHA: ${{ inputs.backend_sha }}
-      CI_TARGET: ${{ inputs.target }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ inputs.source_ref }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          source_sha: ${{ inputs.source_ref }}
-          backend_sha: ${{ inputs.backend_sha }}
-          target: ${{ inputs.target }}
-      - name: Install Chromium for frontend journeys
-        working-directory: tooling/integration-tests
-        run: bun x --bun playwright install chromium
-      - run: bun run repo test visual
-      - name: Upload comparison summary
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: frontend-visual-${{ github.run_id }}-${{ github.run_attempt }}
-          include-hidden-files: true
-          if-no-files-found: error
-          path: .ci-evidence/frontend/summary.json

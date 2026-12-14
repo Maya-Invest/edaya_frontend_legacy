@@ -2,10 +2,7 @@ import type { components } from '$lib/api/schema';
 import type { StaffSchoolMembership } from '$lib/auth/types';
 import type { PageQueryRequest } from '$lib/queries/page-status';
 import type { createSchoolAdministration } from './application/service';
-import { page } from '$app/state';
 import { staffMembershipsFromProfiles } from '$lib/auth/school-membership';
-import { authSession } from '$lib/auth/session.svelte';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { resolvePageLoad } from '$lib/queries/page-status';
 import { SvelteURL } from 'svelte/reactivity';
 
@@ -15,16 +12,36 @@ type Choice = NonNullable<Preferences['preferences']['notifications']>;
 type Transfer = components['schemas']['ListOwnershipTransfersResponse']['items'][number];
 type Case = components['schemas']['SchoolSupportCasesResponse']['items'][number];
 type Grant = components['schemas']['SchoolSupportGrantsResponse']['items'][number];
+export interface AdministrationRoute {
+	url: () => URL;
+	school: () => string | null | undefined;
+	navigate: (href: string) => void;
+}
+
 export class SchoolAdministrationState {
-	constructor(private readonly service: ReturnType<typeof createSchoolAdministration>, readonly minimal = false) { }
+	private disposed = false;
+	private generation = 0;
+
+	dispose() {
+		this.disposed = true;
+		this.generation++;
+		this.preferences = undefined;
+		this.cases = [];
+		this.grants = [];
+		this.memberships = [];
+		this.transfers = [];
+		this.membership = undefined;
+	}
+
+	constructor(private readonly service: ReturnType<typeof createSchoolAdministration>, private readonly route: AdministrationRoute, readonly minimal = false) { }
 	preferences = $state<Preferences>();
   channels = $state<Choice>({ enabled: [], preferred: null });
   toggleChannel(channel: Choice['enabled'][number], enabled: boolean) {
     if (!this.preferences?.effective.allowedChannels.includes(channel))
-return;
+        return;
     this.channels.enabled = enabled ? [...this.channels.enabled, channel] : this.channels.enabled.filter(c => c !== channel);
     if (!enabled && this.channels.preferred === channel)
-this.channels.preferred = null;
+        this.channels.preferred = null;
   }
 
 	transfers = $state<Transfer[]>([]);
@@ -42,14 +59,18 @@ this.channels.preferred = null;
 	targetGrant = $state<Grant>();
 	draft = $state({ email: '', locale: 'fr' as 'fr' | 'en', retainOutgoingStaff: false, automaticInvitations: 'inherit', teacherCodes: 'inherit', subject: '', description: '', text: '' });
 	private intent = { fingerprint: '', requestId: '' };
-	get tab() { return this.minimal ? 'support' : page.url.searchParams.get('tab') ?? 'preferences'; }
-	get offset() { return Math.max(0, Number(page.url.searchParams.get('offset')) || 0); }
-	get detail() { return this.cases.find(row => row.id === page.url.searchParams.get('case')); }
+	get tab() { return this.minimal ? 'support' : this.route.url().searchParams.get('tab') ?? 'preferences'; }
+	get offset() { return Math.max(0, Number(this.route.url().searchParams.get('offset')) || 0); }
+	get detail() { return this.cases.find(row => row.id === this.route.url().searchParams.get('case')); }
 	query = (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
 		waitForShell: !this.minimal,
 		empty: () => ({}),
 		hasItems: () => true,
 		load: async (signal) => {
+			if (this.disposed)
+				return {};
+			const current = ++this.generation;
+			const school = this.route.school();
 			this.preferences = undefined;
 			this.transfers = [];
 			this.cases = [];
@@ -60,6 +81,8 @@ this.channels.preferred = null;
 			if (this.minimal) {
 				const profiles = await this.service.profiles();
 				signal.throwIfAborted();
+				if (current !== this.generation || school !== this.route.school())
+					return {};
 				this.memberships = staffMembershipsFromProfiles(profiles.profiles);
 				membership = this.memberships.find(row => row.schoolId === url.searchParams.get('schoolId')) ?? this.memberships[0];
 				this.membership = membership;
@@ -70,6 +93,8 @@ this.channels.preferred = null;
 			const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
 			const result = await this.service.load(membership, tab, offset, signal);
 			signal.throwIfAborted();
+			if (current !== this.generation || school !== this.route.school())
+				return {};
 			this.isOwner = result.context.isOwner;
 			this.active = result.context.active;
 			this.preferences = result.preferences;
@@ -81,14 +106,14 @@ this.channels.preferred = null;
 	}, request);
 
 	navigate(changes: Record<string, string | undefined>) {
-		const url = new SvelteURL(page.url);
+		const url = new SvelteURL(this.route.url());
 		for (const [key, value] of Object.entries(changes)) {
 			if (value === undefined)
 				url.searchParams.delete(key);
 			else
 				url.searchParams.set(key, value);
 		}
-		void appGoto(url.pathname + url.search, { noScroll: true, keepFocus: true });
+		this.route.navigate(url.pathname + url.search);
 	}
 
 	refresh = () => this.navigate({ refresh: this.service.id() });
@@ -110,7 +135,7 @@ this.channels.preferred = null;
 	};
 
 	save = async () => {
-		if (this.busy)
+		if (this.disposed || this.busy)
 			return;
 		const kind = this.editing;
 		const input = kind === 'notifications' && this.preferences && this.isOwner
@@ -132,7 +157,7 @@ this.channels.preferred = null;
 		if (this.intent.fingerprint !== fingerprint)
 			this.intent = { fingerprint, requestId: this.service.id() };
 		const body = { ...input, requestId: this.intent.requestId };
-		const schoolId = this.membership?.schoolId ?? authSession.schoolId;
+		const schoolId = this.membership?.schoolId ?? this.route.school();
 		this.busy = true;
 		this.error = '';
 		try {
@@ -150,7 +175,7 @@ this.channels.preferred = null;
 						return client.replySchoolSupportCase(body as components['schemas']['ReplySchoolSupportCaseRequest']);
 					return client.decideSchoolSupportGrant(body as components['schemas']['DecideSchoolSupportGrantRequest']);
 				});
-			if (result !== null && schoolId === (this.membership?.schoolId ?? authSession.schoolId)) {
+			if (!this.disposed && result !== null && schoolId === (this.membership?.schoolId ?? this.route.school())) {
 				this.editing = '';
 				this.refresh();
 			}

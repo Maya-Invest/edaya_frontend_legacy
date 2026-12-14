@@ -24,7 +24,9 @@ For local preparation, `--ref <branch-or-commit>` overrides the backend input, o
 
 `bun run verify` runs repository and workflow checks, quality, a local verification build with a production asset check, and workspace tests including contracts. `bun repo test tooling` runs this package's Bun suite. `bun repo test contract` runs a focused selection of production transport and schema checks. `bun repo test integration` runs [frontend journeys](../integration-tests/README.md) against a local HTTP mock and records diagnostic coverage and timings. `bun repo test qualification` builds the Rust Worker from pinned sources, runs all 24 compatibility suites and enforces the production performance budgets.
 
-Use the pinned Bun version and Node.js 22 for Playwright and Wrangler. The browser jobs install Chromium after synchronizing SvelteKit. The frontend journeys and visual comparisons use in-memory fixtures. Real compatibility checks start disposable Workers with local storage.
+`bun repo check architecture` checks both apps. Services and reactive stores receive time, browser effects and identifiers through ports. Assemble runtime clients in adapters or composition modules, including route-local `composition.ts` or `*-composition.ts` files. Resolve the current client when invoking an operation so school switches use the current session. See [frontend coverage](../integration-tests/README.md) for local evidence without a Rust server.
+
+Use the pinned Bun version and Node.js 22 for Playwright and Wrangler. The browser jobs install Chromium after synchronizing SvelteKit. Frontend journeys use in-memory fixtures. Run `bun repo test visual` locally for migration reviews. PR validation and release qualification do not require screenshot comparisons. Real compatibility checks start disposable Workers with local storage.
 
 `bun repo test unit` forces fresh workspace test execution, including the tooling package once. Webapp unit discovery includes every test directory under `tests` apart from the supervised integration tree. One Bun process runs all school suites with a shared framework preload and no per-file isolation. See [state tests](../../apps/webapp/tests/unit/README.md).
 
@@ -34,7 +36,7 @@ Use `bun repo test integration --suite onboarding` for onboarding and `bun repo 
 
 | Event | Behavior |
 | --- | --- |
-| PR into `main` or `staging` | Quality, unit and contract tests, destination builds, mock journeys and reviewed visual comparisons |
+| PR into `main` or `staging` | Quality, unit and contract tests, destination builds and mock journeys |
 | Push to another branch | Preparation, then parallel quality and unit/tooling tests; no build, browser qualification or deployment |
 | Push to `staging` / `main` | Qualify that revision, then deploy to staging / production subject to configured environment approvals |
 | Manual deployment | Run `deploy.yml` on workflow branch `staging` or `main`; optionally override the source revision |
@@ -54,9 +56,9 @@ Deployment has no environment selector. The selected workflow branch fixes the d
 
 `_prepare.yml` resolves the frontend and generated-client backend commits once, prepares the checked API client and uploads `prepared-<run>-<attempt>` with `.generated/` and the frozen lockfile. Shared setup verifies the snapshot, installs frozen dependencies, checks both installed clients and synchronizes SvelteKit. Release preparation also resolves the destination branch of `Maya-Invest/edaya_backend_rust` to an immutable commit. Only preparation and the release compatibility job receive the backend checkout token.
 
-After preparation, quality, unit (including contracts), destination builds and the two frontend browser jobs can run independently. The last three apply to PRs, manual validation and releases. The frontend browser jobs use separate test builds. Only releases add the compatibility job. It checks out the pinned Rust revision, installs its Cloudflare tools with Bun 1.4.4 for the version 2 lockfile, then restores Bun 1.3.14 for the frontend. It runs the full browser catalog and production performance budgets against one Worker build.
+After preparation, quality and unit checks (including contracts) run in parallel. PRs, manual validation and releases also start the destination builds and mock browser journeys independently. The journeys use separate test builds. Only releases add the compatibility job. It checks out the pinned Rust revision, installs its Cloudflare tools with Bun 1.4.4 for the version 2 lockfile, then restores Bun 1.3.14 for the frontend. It runs the full browser catalog and production performance budgets against one Worker build.
 
-Caller `qualification` invokes `_finalize.yml` even after failures. **Full validation** first requires every prerequisite to succeed. It then checks the build hashes, journey checkpoints, coverage inventory and complete reviewed comparison list. `ci validate <environment>` leaves the manifest in the built state. `ci finalize <environment>` additionally requires all successful Rust suites and the cold and warm performance samples. Only a release can upload a qualified build.
+Caller `qualification` invokes `_finalize.yml` even after failures. **Full validation** first requires every prerequisite to succeed. It then checks the build hashes, journey checkpoints and coverage inventory. `ci validate <environment>` leaves the manifest in the built state. `ci finalize <environment>` additionally requires all successful Rust suites and the cold and warm performance samples. Only a release can upload a qualified build.
 
 Each stage identifies the frontend commit, client backend commit, client and lockfile checksums, environment, run ID and attempt. Release evidence also records the Rust commit, schema fingerprint, Worker checksum and performance report checksum. Restoration checks revisions against preparation outputs. Finalization and deployment use the existing build. Run `bun repo ci qualify staging` from clean frontend and Rust checkouts for a complete local candidate. It clears stale success and creates a new attempt. For independent diagnosis use `bun repo test integration`, `bun repo test visual`, `bun repo test rust` and `bun repo test performance`.
 
@@ -67,7 +69,6 @@ Deployment proceeds automatically after successful qualification, subject to con
 Configuration required in GitHub:
 
 - Grant `BACKEND_CHECKOUT_TOKEN` read access to repository contents in `Maya-Invest/edaya_backend` for client preparation and `Maya-Invest/edaya_backend_rust` for release resolution and checkout.
-- Set `EDAYA_VISUAL_RUNNER` to select a runner matching the reviewed macOS fonts and browser. The default is `macos-15`.
 - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`: environment deployment credentials/configuration.
 - Branch protection: caller ID `qualification` and inner name **Full validation** are retained. Extraction can change the displayed required-check context (for example `qualification / Full validation`). Confirm it on a non-deploying PR/manual rehearsal before any separately authorized required-check update. This consolidation does not change branch protection.
 

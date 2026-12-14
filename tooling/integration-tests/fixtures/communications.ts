@@ -58,6 +58,7 @@ export async function respond(page: Page, staff: string) {
   await expect(page.getByTestId('form-modal')).toBeHidden()
   await page.reload()
   await expect(thread).toContainText(answer)
+  checkpoint('conversation-reopened')
   await expect(thread).toContainText(question)
 }
 

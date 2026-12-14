@@ -8,9 +8,12 @@ export class FeedbackPickerState {
 	status = $state<'ready' | 'loading' | 'error'>('ready');
 	private result = $state<StaffFeedbackOptions>();
 	private request?: AbortController;
-	private timer?: ReturnType<typeof setTimeout>;
+	private cancelTimer?: () => void;
 
-	constructor(private readonly feedback: OptionsSource) {}
+	constructor(
+		private readonly feedback: OptionsSource,
+		private readonly schedule: (run: () => void, delay: number) => () => void,
+	) {}
 
 	get templates(): StaffFeedbackTemplateOption[] {
 		return this.result?.templates ?? this.feedback.options?.templates ?? [];
@@ -21,7 +24,8 @@ export class FeedbackPickerState {
 	}
 
 	cancel() {
-		clearTimeout(this.timer);
+		this.cancelTimer?.();
+		this.cancelTimer = undefined;
 		this.request?.abort();
 	}
 
@@ -35,7 +39,7 @@ export class FeedbackPickerState {
 			return;
 		}
 		this.status = 'loading';
-		this.timer = setTimeout(() => void this.fetchOptions(), 200);
+		this.cancelTimer = this.schedule(() => void this.fetchOptions(), 200);
 	}
 
 	retry() {

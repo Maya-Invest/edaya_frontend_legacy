@@ -20,8 +20,8 @@ export function composeSubjects(): SubjectsPort {
 		updateSubjectMutation,
 		loadSubjectCategories: (...args) => loadSubjectCategories(getBrowserSchoolClient(), ...args),
 		loadSubjectParticipationRevisions: (...args) => loadSubjectParticipationRevisions(getBrowserSchoolClient(), ...args),
-		loadSubjectsSlice,
-		querySubjectsListPage,
+		loadSubjectsSlice: (...args) => loadSubjectsSlice(getBrowserSchoolClient, ...args),
+		querySubjectsListPage: (...args) => querySubjectsListPage(getBrowserSchoolClient, ...args),
 		runSubjectsRouteMutation,
 	};
 }

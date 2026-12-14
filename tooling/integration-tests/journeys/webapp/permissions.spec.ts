@@ -1,18 +1,6 @@
-import type { Scenario } from '../../fixtures/browser'
 import { checkpoint } from '../../coverage/checkpoint'
 import { expect, owner, test } from '../../fixtures/browser'
-import { inviteColleague } from '../../fixtures/staff'
-
-async function signIn(scenario: Scenario, email: string) {
-  const page = await scenario.open()
-  await page.goto(`${scenario.staff}/login`)
-  await page.locator('[data-testid="auth-identifier"]:visible').fill(email)
-  await page.locator('[data-testid="auth-submit"]:visible').click()
-  await page.getByTestId('auth-test-reveal').click()
-  await page.getByTestId('auth-test-entered').waitFor()
-  await page.locator('[data-testid="auth-submit"]:visible').click()
-  return page
-}
+import { inviteColleague, signIn } from '../../fixtures/staff'
 
 test.use({ seed: 'staff' })
 test('W07 staff registration, read-only profile and restricted school navigation', async ({ scenario }) => {
@@ -32,8 +20,21 @@ test('W07 staff registration, read-only profile and restricted school navigation
   await expect(colleague).toHaveURL(/\/school\/students$/)
   expect((await scenario.inspect()).calls.filter(key => key.includes('/directory/students'))).toHaveLength(requests)
   checkpoint('restricted-directory')
+  // The legacy restricted-URL check observes the protected finance page's empty state.
+  await colleague.goto(`${scenario.staff}/finance/billing`)
+  await expect(colleague.getByRole('heading', { name: 'Nothing here yet', exact: true })).toBeVisible()
+  await expect(colleague.locator('aside#app-sidebar a[href^="/finance"]')).toHaveCount(0)
+  await expect(colleague.getByRole('button', { name: /billing|fees/i })).toHaveCount(0)
+  checkpoint('restricted-finance')
   await colleague.getByRole('link', { name: 'Dashboard', exact: true }).click()
   await expect(colleague).toHaveURL(/\/dashboard/)
+  checkpoint('dashboard-link')
+  const returning = await signIn(scenario, email)
+  await expect(returning).toHaveURL(/\/dashboard/)
+  await returning.goto(`${scenario.staff}/school/staff`)
+  await expect(returning.getByText('Awa Ba', { exact: true }).first()).toBeVisible()
+  await expect(returning.locator('a[href="/school/students"]')).toHaveCount(0)
+  checkpoint('staff-relogin')
   const teacher = await signIn(scenario, 'teacher-portal@edaya.test')
   await expect(teacher).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('portal') === 'teacher')
   await expect(teacher.getByTestId('teacher-portal-gate-banner')).toBeVisible()

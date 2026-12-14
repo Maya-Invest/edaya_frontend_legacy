@@ -1,7 +1,7 @@
 import type { DirectoryPort } from '../application/ports';
 import { fakePort } from '@edaya/web-testing';
 import { expect, test } from 'bun:test';
-import { mountStore, settle } from '../../../tests/support/store';
+import { mountStore, schedule, settle } from '../../../tests/support/store';
 import { createSchoolLookup } from './school-lookup.svelte';
 
 test('a selected school is restored after a transient lookup failure', async () => {
@@ -15,7 +15,7 @@ test('a selected school is restored after a transient lookup failure', async () 
 			return { items: [school], total: 1, offset: 0 };
 		},
 	});
-	const { state } = mountStore(() => createSchoolLookup({ directory }, () => school.id));
+	const { state } = mountStore(() => createSchoolLookup({ directory, schedule }, () => school.id));
 	await settle();
 	expect(state.error).toBe('offline');
 	state.retry++;

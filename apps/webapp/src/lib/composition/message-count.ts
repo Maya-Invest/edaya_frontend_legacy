@@ -2,6 +2,7 @@ import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { messageCounter } from '$lib/application/message-count';
 import { authSession } from '$lib/auth/session.svelte';
 import { hasPermission } from '$lib/permissions';
+import { schedule } from './schedule';
 
 export const counter = messageCounter({
 	access: () => ({
@@ -16,8 +17,5 @@ export const counter = messageCounter({
 		document.addEventListener('visibilitychange', listener);
 		return () => document.removeEventListener('visibilitychange', listener);
 	},
-	schedule(listener, delay) {
-		const timer = setTimeout(listener, delay);
-		return () => clearTimeout(timer);
-	},
+	schedule,
 });

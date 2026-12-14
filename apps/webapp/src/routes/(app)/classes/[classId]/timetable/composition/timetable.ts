@@ -7,11 +7,18 @@ import { routeReadClient } from '$lib/api/school-client';
 import { loadCalendarEvents } from '$lib/api/school-life-data';
 import { schoolScopeIdentity } from '$lib/composition/school-scope';
 import { formatDateInput } from '$lib/date/format';
+import { appGoto, appPath } from '$lib/navigation/app-navigation';
+import { currentRouteSurfaceHref, openRouteSurface, replaceRouteSurface } from '$lib/navigation/route-surface-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { hasPermission } from '$lib/permissions';
 import { attendanceMembership, loadTimetableSlice } from '../adapters/timetable';
 
 export const planningAccess: PlanningAccess = {
+	navigate: appGoto,
+	attendancePath: classId => appPath('/(app)/classes/[classId]/attendance', { classId }),
+	replace: replaceRouteSurface,
+	open: openRouteSurface,
+	currentHref: currentRouteSurfaceHref,
 	mode: id => academicContext.classes.find(row => row.id === id)?.attendanceMode,
 	ready: () => academicContext.shellReady,
 	allowed: (permission, classId) => hasPermission(permission, { classId }),

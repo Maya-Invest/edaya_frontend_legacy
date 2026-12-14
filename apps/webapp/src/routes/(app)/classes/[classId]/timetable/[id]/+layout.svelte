@@ -11,7 +11,7 @@
 	import {
 		clearSessionDetailTabStates,
 		createAndRegisterSessionDetailStates,
-	} from './session-detail-states.svelte';
+	} from './session-detail-composition';
 
 	const { children }: { children: Snippet } = $props();
 

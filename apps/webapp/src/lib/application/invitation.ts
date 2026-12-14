@@ -34,3 +34,24 @@ export function createClaimService(port: InvitationClaimPort, nextId: () => stri
 		},
 	};
 }
+
+interface WorkspaceAdmission {
+	prepare: (invitationId: string) => Promise<void>;
+	resetOnboarding: () => void;
+	resetSession: () => void;
+	signIn: (schoolId?: string) => Promise<boolean>;
+}
+
+export async function openInvitationWorkspace(result: Result, admission: WorkspaceAdmission, current: () => boolean) {
+	const creationId = creationToResume(result);
+	if (creationId) {
+		await admission.prepare(creationId);
+		if (!current())
+			return false;
+		admission.resetOnboarding();
+	}
+	if (!current())
+		return false;
+	admission.resetSession();
+	return admission.signIn(result.schoolId);
+}

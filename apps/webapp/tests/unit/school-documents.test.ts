@@ -109,3 +109,17 @@ test('a missing enrollment grant suppresses the history request and aborted read
 	controller.abort();
 	await expect(pending).rejects.toThrow();
 });
+
+test('school section edits trim only submitted fields and keep explicit false and empty values', async () => {
+	const sent: unknown[] = [];
+	const service = schoolSettings(fakePort<SchoolSettingsPort>({
+		identity: () => 'owner',
+		save: async (id, patch) => { sent.push([id, patch]); throw new Error('rejected'); },
+		commit: async options => options.request().catch(() => null),
+	}));
+	await service.save('school', { city: ' Dakar ', phone: ' ', country: undefined, enforceScheduleConflicts: false }, () => {
+		throw new Error('A rejected patch must not update the view');
+	});
+	expect(sent).toEqual([['school', { city: 'Dakar', phone: '', enforceScheduleConflicts: false }]]);
+	service.dispose();
+});

@@ -8,6 +8,9 @@ test('all existing owners and candidate IDs are registered and protected from si
   const rows = await inventory()
   assertRegistry(rows, baseline)
   expect(rows.map(row => row.id).sort()).toEqual(baseline)
+  const linked = rows.find(row => row.id === 'web.scenario.0025')!
+  expect(linked.unit).toContain('student-directory.test.ts#')
+  expect(() => assertRegistry(rows.map(row => row === linked ? { ...row, unit: undefined } : row), baseline)).toThrow('unit assignment')
   expect(() => assertRegistry(rows.slice(1), baseline)).toThrow('Retired')
   expect(() => assertRegistry([...rows, rows[0]!], baseline)).toThrow('duplicate')
 })

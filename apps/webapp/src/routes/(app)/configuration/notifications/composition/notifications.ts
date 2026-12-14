@@ -12,8 +12,8 @@ export function composeNotifications(): NotificationsPort {
 		updateSchoolNotificationConfiguration: (...args) => getBrowserSchoolClient().commands.updateSchoolNotificationConfiguration(...args),
 		authSession,
 		hasAnyPermission,
-		loadNotificationsSlice,
-		queryNotificationsListPage,
+		loadNotificationsSlice: (...args) => loadNotificationsSlice(getBrowserSchoolClient, ...args),
+		queryNotificationsListPage: (...args) => queryNotificationsListPage(getBrowserSchoolClient, ...args),
 		runNotificationsRouteMutation,
 	};
 }

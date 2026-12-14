@@ -201,3 +201,13 @@ test('annual aggregation preserves weights and cannot refresh, repeat or notify 
 	expect(effects).toEqual([]);
 	expect(sent).toEqual([{ id: '00000000-0000-4000-8000-000000000001', studentId: 's', periodId: 'year', generatedAt: now, aggregation: { source: 'report_cards', sourcePeriodIds: ['p','q'], periodWeightsByPeriodId: { p: 2, q: 1 } } }]);
 });
+
+test('homeroom comment rejection preserves the displayed version and request identity on retry', async () => {
+	const sent: unknown[] = [];
+	const { page } = classroom({ writeHomeroom: async input => { sent.push(input); return sent.length === 2; } });
+	const comment = { resultId: base.id, expectedVersion: base.version!, teacherComment: 'Well done', requestId: 'stable' };
+	expect(await page.performWriteHomeroomReportComment(comment)).toBe(false);
+	expect(await page.performWriteHomeroomReportComment(comment)).toBe(true);
+	expect(sent).toEqual([comment, comment]);
+	page.dispose();
+});

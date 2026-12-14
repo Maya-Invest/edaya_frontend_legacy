@@ -5,7 +5,7 @@ import { t } from '$lib/ui.svelte';
 
 export type School = components['schemas']['LookupSchoolsResponse']['items'][number];
 
-export function createSchoolLookup(dependencies: Pick<Administration, 'directory'>, selectedId: () => string) {
+export function createSchoolLookup(dependencies: Pick<Administration, 'directory' | 'schedule'>, selectedId: () => string) {
 	const { directory: api } = dependencies;
 	const lookup = $state({
 		query: '',
@@ -52,7 +52,7 @@ export function createSchoolLookup(dependencies: Pick<Administration, 'directory
 		lookup.error = '';
 
 		lookup.items = [];
-		const timer = setTimeout(
+		const cancel = dependencies.schedule(
 			async () => {
 				try {
 					const result = await api.lookupSchools({ search, offset: start, limit: lookup.limit });
@@ -74,7 +74,7 @@ export function createSchoolLookup(dependencies: Pick<Administration, 'directory
 		);
 		return () => {
 			current = false;
-			clearTimeout(timer);
+			cancel();
 		};
 	});
 	return lookup;

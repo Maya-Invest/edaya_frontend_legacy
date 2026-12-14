@@ -1,11 +1,8 @@
 import type { SubjectCategoryOption } from '$lib/api/subject-categories-data';
 import type { SubjectCategoriesPort } from './application/subject-categories';
 import type { SubjectCategoriesPageSlice } from './lib/subject-categories-helpers';
-import { academicContext } from '$lib/academic/context.svelte';
-import { authSession } from '$lib/auth/session.svelte';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readSubjectCategoryListFilters, writeSubjectCategoryListFilters } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
 
@@ -23,9 +20,10 @@ export class SubjectCategoriesPageState {
 	constructor(private readonly ports: SubjectCategoriesPort, private readonly getUrl: () => URL) {
 		this.filters = new ListFiltersState(
 			{
+				manualDisposal: true,
 				getUrl,
 				write: writeSubjectCategoryListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: ports.navigate,
 			},
 			() => readSubjectCategoryListFilters(getUrl()),
 		);
@@ -81,17 +79,13 @@ export class SubjectCategoriesPageState {
 		await this.refreshSlice();
 	}
 
-	private schoolId(): string | null {
-		return authSession.schoolId ?? academicContext.schools[0]?.id ?? null;
-	}
-
 	async saveCategory(input: {
 		id?: string;
 		name: string;
 		shortName?: string;
 		successMessage?: string;
 	}): Promise<boolean> {
-		const schoolId = this.schoolId();
+		const schoolId = this.ports.schoolId();
 		if (!schoolId) {
 			return false;
 		}

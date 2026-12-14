@@ -5,6 +5,7 @@ import { createPlatformTransport } from '../api/platform-transport';
 import { createInvitations } from '../application/invitations';
 import { createPlatformSession } from '../auth/platform-session';
 import { restoreLocale } from '../ui.svelte';
+import { navigation } from './navigation';
 
 export function createAdministration(origin: string) {
 	const identity = createIdentityAPI(origin);
@@ -24,11 +25,23 @@ export function createAdministration(origin: string) {
 	denied = adminSession.invalidate;
 	return {
 		...ports,
+		navigation,
 		invitations: createInvitations(ports.invitations),
 		adminSession,
 		restoreLocale,
 		authClient: identity.authClient,
 		authRequest: identity.authRequest,
 		id: () => crypto.randomUUID(),
+		// eslint-disable-next-line no-alert
+		confirmDiscard: (message: string) => window.confirm(message),
+		now: () => Date.now(),
+		every(callback: () => void, delay: number) {
+			const timer = setInterval(callback, delay);
+			return () => clearInterval(timer);
+		},
+		schedule(callback: () => void, delay: number) {
+			const timer = setTimeout(callback, delay);
+			return () => clearTimeout(timer);
+		},
 	};
 }

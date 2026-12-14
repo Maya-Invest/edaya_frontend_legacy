@@ -14,6 +14,7 @@
 	import { appGoto } from '$lib/navigation/app-navigation';
 	import { hasAnyPermission } from '$lib/permissions';
 	import { cn } from '$lib/utils';
+	import { onDestroy } from 'svelte';
 	import GradeLevelFormModal from './levels/components/GradeLevelFormModal.svelte';
 	import { composeGradeLevels } from './levels/composition/grade-levels';
 	import { GradeLevelsPageState, setGradeLevelsPageState } from './levels/grade-levels-page.svelte';
@@ -22,6 +23,7 @@
 	const { children }: { children: Snippet } = $props();
 	const levelsPage = new GradeLevelsPageState(composeGradeLevels(), () => $page.url);
 	setGradeLevelsPageState(levelsPage);
+	onDestroy(() => levelsPage.filters.dispose());
 	const levels = $derived(sortGradeLevels(academicContext.gradeLevels));
 	const selected = $derived(selectedStructureLevel(levels, $page.url.searchParams.get('gradeLevel')));
 	const tab = $derived(structureTab($page.url.pathname));

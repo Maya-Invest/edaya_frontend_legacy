@@ -1,4 +1,4 @@
-import type { SchoolCommand, SchoolQuery } from '$lib/application/school-operations';
+import type { BoundOperation, SchoolCommand, SchoolQuery } from '$lib/application/school-operations';
 import type { authSession } from '$lib/auth/session.svelte';
 import type { hasAnyPermission } from '$lib/permissions';
 import type { loadNotificationsSlice, queryNotificationsListPage } from '../lib/notifications-queries';
@@ -10,7 +10,7 @@ export interface NotificationsPort {
 	updateSchoolNotificationConfiguration: SchoolCommand<'updateSchoolNotificationConfiguration'>;
 	authSession: Pick<typeof authSession, 'schoolId' | 'userId'>;
 	hasAnyPermission: typeof hasAnyPermission;
-	loadNotificationsSlice: typeof loadNotificationsSlice;
-	queryNotificationsListPage: typeof queryNotificationsListPage;
+	loadNotificationsSlice: BoundOperation<typeof loadNotificationsSlice>;
+	queryNotificationsListPage: BoundOperation<typeof queryNotificationsListPage>;
 	runNotificationsRouteMutation: typeof runNotificationsRouteMutation;
 }

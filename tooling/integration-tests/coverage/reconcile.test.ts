@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test'
-import { reconcile } from './reconcile'
+import { frontendCoverage, reconcile } from './reconcile'
 import { assertRegistry, inventory, requiredCheckpoints, scheduled } from './registry'
 import baseline from './responsibilities.json'
 
 const rows = await inventory()
 const results = rows.filter(row => row.layer === 'unit' || row.layer === 'compatibility')
   .map(row => ({ owner: row.replacement, status: 'passed' }))
+for (const owner of new Set(rows.flatMap(row => row.unit ? [row.unit] : [])))
+  results.push({ owner, status: 'passed' })
 const journeys = scheduled().map(({ id }) => ({ id, checkpoints: requiredCheckpoints(id) }))
 
 test('reconciliation preserves every owner and leaves unmatched visual evidence open', () => {
@@ -44,4 +46,24 @@ test('missing assertions and mismatched assignments cannot satisfy the inventory
   expect(() => change({ replacement: 'provisioned/web.scenario.0192' })).toThrow('Duplicate coverage owner')
   expect(() => change({ replacement: 'unregistered/web.scenario.0195' })).toThrow('Invalid coverage owner')
   expect(() => change({ checkpoints: ['teacher-portal'] })).toThrow('Missing candidate assertions')
+})
+
+test('a complete compatibility run cannot mask missing frontend units or partial suite evidence', () => {
+  const missing = rows.find(row => row.id === 'web.scenario.0025')!.unit
+  expect(() => reconcile(rows, results.filter(row => row.owner !== missing), journeys)).toThrow('Missing results')
+  const group = rows.find(row => row.id === 'suite.subject-enrollment')!
+  expect(() => assertRegistry(rows.map(row => row === group ? { ...row, suiteJourneys: [] } : row), baseline)).toThrow('suite assignment')
+  expect(() => reconcile(rows, results, journeys.filter(row => row.id !== 'W38'))).toThrow()
+  expect(rows.filter(row => row.layer === 'compatibility' && !row.unit && !row.candidate && !row.suiteJourneys)).toEqual([])
+})
+
+test('frontend coverage requires its own proof and cannot report a Rust or screenshot outcome', () => {
+  const units = results.filter(row => row.owner.startsWith('tests/'))
+  const ledger = frontendCoverage(rows, units, journeys)
+  expect(ledger.length).toBe(rows.filter(row => row.layer !== 'visual').length)
+  expect(ledger.every(row => row.unit || row.journey || row.suiteJourneys?.length)).toBe(true)
+  expect(ledger.some(row => 'observed' in row || 'replacement' in row)).toBe(false)
+  expect(() => frontendCoverage(rows, units.slice(1), journeys)).toThrow('Missing results')
+  expect(() => frontendCoverage(rows, results, journeys)).toThrow('Unexpected')
+  expect(() => frontendCoverage(rows, units, [...journeys, journeys[0]!])).toThrow('Duplicate')
 })

@@ -2,13 +2,12 @@ import type { OperationsPort } from '../../lib/application/ports';
 import { fakePort } from '@edaya/web-testing';
 import { expect, test } from 'bun:test';
 import { mountStore, operator, settle } from '../../../tests/support/store';
-import { route } from '../../../tests/support/sveltekit-mocks';
 import { createDiagnosticsState } from './diagnostics.svelte';
 import { createOperationsState } from './state.svelte';
 
 test('delivery pagination restores the previous cursor and keeps the school filter', async () => {
-	route.href = 'http://localhost/operations?schoolId=one&offset=50&channel=email';
 	const deps = await operator('PLATFORM_NOTIFICATION_LOG_READ');
+	deps.navigation.url.href = 'http://localhost/operations?schoolId=one&offset=50&channel=email';
 	const calls: Parameters<OperationsPort['listNotificationDeliveries']>[0][] = [];
 	const operations = fakePort<OperationsPort>({
 		listNotificationDeliveries: async (input) => {

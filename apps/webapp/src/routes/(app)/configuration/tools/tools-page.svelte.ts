@@ -13,7 +13,6 @@ import { academicContext } from '$lib/academic/context.svelte';
 import { IMPORT_TYPE_DEFINITIONS } from '$lib/import/catalog/import-types';
 import { createUrlSyncedModals } from '$lib/modal/modal-state.svelte';
 import { writeModalSurface, TASK_QUERY_KEYS } from '$lib/modal/modal-url';
-import { replaceRouteSurface } from '$lib/navigation/route-surface-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { hasPermission } from '$lib/permissions';
 import { getContext, setContext } from 'svelte';
@@ -36,6 +35,7 @@ const TOOLS_PAGE_STATE_KEY = Symbol('tools-page-state');
 export type { ImportPageSlice };
 
 export interface ToolsDependencies {
+  replace: (href: string) => void;
   planning: TimetablePlanningPort;
   imports: ImportDependencies;
   loadSchool: (id: string) => Promise<SchoolRaw | null>;
@@ -53,7 +53,7 @@ export class ToolsPageState {
 
   private readonly versions = new RouteVersionSnapshot(TOOLS_VERSION_FAMILIES);
 
-  constructor(private readonly getUrl: () => URL, dependencies: ToolsDependencies) {
+  constructor(private readonly getUrl: () => URL, private readonly dependencies: ToolsDependencies) {
     this.planningPage = new TimetablePlanningPageState(dependencies.planning);
     this.importState = new DataImportState(dependencies.imports);
     this.loadSchoolForForm = dependencies.loadSchool;
@@ -92,14 +92,14 @@ export class ToolsPageState {
       return;
     const retiredHref = retiredTimetableModalHref(this.getUrl());
     if (retiredHref) {
-      replaceRouteSurface(retiredHref);
+      this.dependencies.replace(retiredHref);
       return;
     }
     const url = this.getUrl();
     const legacy = url.searchParams.get('modal');
     if (legacy === 'import' || legacy === 'generate-timetable') {
       const clean = new SvelteURL(writeModalSurface(url, { modal: null }), url);
-      replaceRouteSurface(writeModalSurface(clean, {
+      this.dependencies.replace(writeModalSurface(clean, {
         modal: legacy,
 target: url.searchParams.get('modalTarget'),
         step: url.searchParams.get('modalStep'),
@@ -146,7 +146,7 @@ this.modals.target = null;
     this.modals.step = canonical.step;
     this.modals.tab = canonical.tab;
     if (href !== `${currentUrl.pathname}${currentUrl.search}`) {
-      replaceRouteSurface(href);
+      this.dependencies.replace(href);
     }
   }
 

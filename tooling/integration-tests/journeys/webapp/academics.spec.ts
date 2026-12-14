@@ -1,3 +1,4 @@
+import { checkpoint } from '../../coverage/checkpoint'
 import { createQuiz } from '../../fixtures/academics'
 import { expect, owner, test } from '../../fixtures/browser'
 
@@ -25,5 +26,6 @@ test('W08 edit class capacity, offer a subject and create an assessment for that
   await page.reload()
   await expect(page.getByText('36', { exact: true }).first()).toBeVisible()
 
+  checkpoint('capacity-persisted')
   await createQuiz(page, workspace, groupId)
 })

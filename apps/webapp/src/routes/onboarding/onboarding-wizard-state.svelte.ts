@@ -7,7 +7,6 @@ import { redirectPathIfAuthenticated } from '$lib/auth/resolve-post-auth';
 import { authSession } from '$lib/auth/session.svelte';
 import { isOnboardingSkipEnabled } from '$lib/env/app-env';
 import { t } from '$lib/i18n';
-import { appGoto, appPath, markWizardOnboardingNavigation } from '$lib/navigation/app-navigation';
 import {
   persistOnboardingFinalizeDebugSnapshot,
   shouldClearOnboardingDraftAfterFinalize,
@@ -177,10 +176,8 @@ export class OnboardingWizardState {
   }
 
   private liveUrl(): URL {
-    if (typeof window !== 'undefined') {
-      return new SvelteURL(window.location.href);
-    }
-    return this.getUrl();
+    const href = this.actions.currentHref();
+    return href ? new SvelteURL(href) : this.getUrl();
   }
 
   get currentStep(): OnboardingStep {
@@ -291,15 +288,15 @@ export class OnboardingWizardState {
   }
 
   private writeStepUrl(step: OnboardingStep) {
-    if (typeof window === 'undefined') {
+    const href = this.actions.currentHref();
+    if (!href)
+      return;
+    const current = new SvelteURL(href);
+    const next = new SvelteURL(onboardingStepUrl(step), current);
+    if (next.pathname === current.pathname && next.search === current.search) {
       return;
     }
-    const next = new SvelteURL(onboardingStepUrl(step), window.location.href);
-    if (next.pathname === window.location.pathname && next.search === window.location.search) {
-      return;
-    }
-    markWizardOnboardingNavigation();
-    history.replaceState(history.state, '', next);
+    this.actions.replaceStep(next);
   }
 
   private gotoStep(step: OnboardingStep) {
@@ -368,7 +365,7 @@ export class OnboardingWizardState {
       }
       const target = redirectPathIfAuthenticated();
       if (target) {
-        appGoto(target, { replaceState: true });
+        this.actions.appGoto(target, { replaceState: true });
       }
       return;
     }
@@ -521,9 +518,9 @@ export class OnboardingWizardState {
     if (
       this.provisionSucceeded
       && authSession.isLoggedIn
-      && (target == null || target.startsWith(appPath('/onboarding')))
+      && (target == null || target.startsWith(this.actions.appPath('/onboarding')))
     ) {
-      target = appPath('/(app)/dashboard');
+      target = this.actions.appPath('/(app)/dashboard');
     }
     persistOnboardingFinalizeDebugSnapshot({
       authUserId: authSession.authUserId,
@@ -533,7 +530,7 @@ export class OnboardingWizardState {
       redirectTarget: target,
     });
     if (target) {
-      appGoto(target, { replaceState: true });
+      this.actions.appGoto(target, { replaceState: true });
       return true;
     }
 
@@ -683,7 +680,7 @@ export class OnboardingWizardState {
     try {
       await authSession.logout();
       onboardingContext.reset();
-      appGoto(appPath('/login'), { replaceState: true });
+      this.actions.appGoto(this.actions.appPath('/login'), { replaceState: true });
     }
     finally {
       this.busy = false;

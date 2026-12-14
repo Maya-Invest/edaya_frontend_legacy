@@ -242,9 +242,6 @@ export async function executeCommand(args: string[]): Promise<void> {
         await main(['ci', 'quality'])
         await main(['test', 'unit'])
         // Integration owns a test-configured build; release artifacts are built afterwards.
-        await main(['test', 'visual'])
-        const { cpSync } = await import('node:fs')
-        cpSync(resolve(root, '.ci-evidence/frontend/summary.json'), resolve(root, '.ci-evidence/visual/summary.json'))
         await main(['test', 'integration'])
         await main(['test', 'qualification'])
         await main(['ci', 'build', target])

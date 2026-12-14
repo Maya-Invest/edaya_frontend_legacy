@@ -2,10 +2,7 @@ import type { GradeScale } from '$lib/types/report-cards';
 import type { GradeLevel } from '$lib/types/school';
 import type { GradeLevelsPort } from './application/grade-levels';
 import type { GradeLevelsPageSlice } from './lib/grade-levels-helpers';
-import { academicContext } from '$lib/academic/context.svelte';
-import { authSession } from '$lib/auth/session.svelte';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
 import { gradeLevelIdFromUrl } from './lib/grade-levels-helpers';
@@ -19,10 +16,6 @@ const GRADE_LEVELS_VERSION_FAMILIES = [] as const;
 const GRADE_LEVELS_PAGE_STATE_KEY = Symbol('grade-levels-page-state');
 
 export type { GradeLevelsPageSlice };
-
-function schoolId(): string {
-  return authSession.schoolId ?? academicContext.schools[0]?.id ?? '';
-}
 
 export class GradeLevelsPageState {
   private gradingRequest = 0;
@@ -39,9 +32,10 @@ export class GradeLevelsPageState {
   constructor(private readonly ports: GradeLevelsPort, private readonly getUrl: () => URL) {
     this.filters = new ListFiltersState(
       {
+        manualDisposal: true,
         getUrl,
         write: writeGradeLevelsListFilters,
-        goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+        goto: ports.navigate,
       },
       () => readGradeLevelsListFilters(getUrl()),
     );
@@ -69,11 +63,11 @@ export class GradeLevelsPageState {
   }
 
   gradeLevelById(id: string): GradeLevel | undefined {
-    return academicContext.gradeLevelById(id);
+    return this.ports.level(id);
   }
 
   classCountFor(levelId: string): number {
-    return academicContext.classes.filter(entry => entry.gradeLevelId === levelId).length;
+    return this.ports.classCount(levelId);
   }
 
   queryListPage() {
@@ -94,12 +88,12 @@ export class GradeLevelsPageState {
 
   async loadGrading(levelId?: string) {
     const request = ++this.gradingRequest;
-    const generation = academicContext.scopeGeneration;
+    const generation = this.ports.generation();
     this.gradingLoading = true;
     this.gradingError = false;
     try {
-      const [level, scales] = await Promise.all([levelId ? this.ports.getGradeLevels(levelId) : null, this.ports.loadGradeScalesCatalogData(schoolId())]);
-      if (request !== this.gradingRequest || generation !== academicContext.scopeGeneration)
+      const [level, scales] = await Promise.all([levelId ? this.ports.getGradeLevels(levelId) : null, this.ports.loadGradeScalesCatalogData(this.ports.schoolId())]);
+      if (request !== this.gradingRequest || generation !== this.ports.generation())
         return;
       this.gradingLevel = level ? { ...level, shortName: level.shortName ?? level.name, cycle: level.cycle ?? '' } : null;
       this.gradingScales = scales;
@@ -117,7 +111,7 @@ export class GradeLevelsPageState {
   async configureGrading(input: { gradeLevelId: string; scaleId: string; expectedScaleRevision?: number; expectedRevision: number; confirmed: boolean; successMessage: string }) {
     const { successMessage, ...configuration } = input;
     const result = await this.ports.runGradeLevelsRouteMutation({
-      request: () => this.ports.configureGrading({ ...configuration, academicYearId: academicContext.yearId, requestId: this.ports.newId() }),
+      request: () => this.ports.configureGrading({ ...configuration, academicYearId: this.ports.yearId(), requestId: this.ports.newId() }),
       successMessage,
       onSuccess: async () => {
         await this.loadGrading(input.gradeLevelId);
@@ -129,7 +123,7 @@ export class GradeLevelsPageState {
 
   async retryGrading(levelId: string, revision: number) {
     await this.ports.runGradeLevelsRouteMutation({
-      request: () => this.ports.retryGrading({ gradeLevelId: levelId, academicYearId: academicContext.yearId, expectedRevision: revision, requestId: this.ports.newId() }),
+      request: () => this.ports.retryGrading({ gradeLevelId: levelId, academicYearId: this.ports.yearId(), expectedRevision: revision, requestId: this.ports.newId() }),
       onSuccess: () => this.loadGrading(levelId),
     });
   }
@@ -142,7 +136,7 @@ export class GradeLevelsPageState {
     order: number;
     successMessage?: string;
   }): Promise<boolean> {
-    const sid = schoolId();
+    const sid = this.ports.schoolId();
     if (!sid) {
       return false;
     }

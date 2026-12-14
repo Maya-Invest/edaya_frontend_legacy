@@ -5,7 +5,6 @@ import { academicContext } from '$lib/academic/context.svelte';
 import { authSession } from '$lib/auth/session.svelte';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readCalendarListFilters, writeCalendarListFilters } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
 
@@ -30,7 +29,7 @@ export class CalendarPageState {
 			{
 				getUrl,
 				write: writeCalendarListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: href => this.ports.navigate(href, { replaceState: true, keepFocus: true, noScroll: true }),
 			},
 			() => readCalendarListFilters(getUrl()),
 		);

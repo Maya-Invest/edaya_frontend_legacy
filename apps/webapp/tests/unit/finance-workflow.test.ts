@@ -137,3 +137,46 @@ test('a changed actor stops refund lookup before querying student names', async 
 	}), () => original === base.identity());
 	expect(result).toBeNull();
 });
+
+test('targeted credit and payment reversal preserve the chosen account, charge and allocation identities', async () => {
+	const { url, base, service } = environment();
+	const calls: unknown[] = [];
+	const send = async (input: unknown) => { calls.push(input); return false; };
+	const billing = new BillingPageState(url, service, fakePort<BillingPort>({ ...base, allocate: send }));
+	const payments = new PaymentPageState(url, service, fakePort<LedgerPort>({ ...base, reverse: send }));
+	const plan = { mode: 'targeted' as const, targets: [{ chargeId: charge.id, amount: 50 }] };
+	expect(await billing.performAllocateAccountBalance({ accountId: 'account', allocation: plan })).toBe(false);
+	expect(await payments.performReversePayment({ paymentId: payment.id, reverseAllocationIds: ['allocation'] })).toBe(false);
+	expect(calls).toEqual([
+		{ accountId: 'account', allocation: plan },
+		{ paymentId: 'receipt', reverseAllocationIds: ['allocation'] },
+	]);
+});
+
+test('reconciliation ignores late school totals after a switch, overlapping refresh or teardown', async () => {
+	const { ReconciliationPageState } = await import('../../src/routes/(app)/configuration/tools/finance-checks/reconciliation-page.svelte');
+	const totals = { schoolId: 'school', accounts: [], charges: [], balanced: true };
+	let scope = 'school/year';
+	let next = deferred<typeof totals>();
+	const page = new ReconciliationPageState({ identity: () => scope, read: () => next.promise });
+	const old = page.refreshSlice();
+	scope = 'school/next';
+	next.resolve(totals);
+	await old;
+	expect(page.reconciliation).toBeNull();
+	const stale = next = deferred<typeof totals>();
+	const slow = page.refreshSlice();
+	next = deferred<typeof totals>();
+	const fast = page.refreshSlice();
+	next.resolve(totals);
+	await fast;
+	stale.resolve({ ...totals, balanced: false });
+	await slow;
+	expect(page.reconciliation?.balanced).toBe(true);
+	next = deferred<typeof totals>();
+	const pending = page.refreshSlice();
+	page.dispose();
+	next.resolve(totals);
+	await pending;
+	expect(page.reconciliation).toBeNull();
+});

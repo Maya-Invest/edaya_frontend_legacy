@@ -23,6 +23,11 @@ export interface TimetablePort {
 }
 
 export interface PlanningAccess {
+	navigate: (href: string, options: { replaceState?: boolean; keepFocus: boolean; noScroll: boolean }) => void;
+	attendancePath: (classId: string) => string;
+	replace: (href: string) => void;
+	open: (href: string, parent: string) => void;
+	currentHref: (url: URL) => string;
 	ready: () => boolean;
 	mode: (classId: string) => ClassAttendanceMode | undefined;
 	allowed: (permission: PlanningSurfacePermission | 'ATTENDANCE_RECORD', classId: string) => boolean;

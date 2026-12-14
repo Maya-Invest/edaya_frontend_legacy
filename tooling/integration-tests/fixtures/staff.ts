@@ -1,6 +1,18 @@
 import type { Page } from 'playwright/test'
+import type { Scenario } from './browser'
 import { checkpoint } from '../coverage/checkpoint'
 import { expect } from './browser'
+
+export async function signIn(scenario: Scenario, email: string) {
+  const page = await scenario.open()
+  await page.goto(`${scenario.staff}/login`)
+  await page.locator('[data-testid="auth-identifier"]:visible').fill(email)
+  await page.locator('[data-testid="auth-submit"]:visible').click()
+  await page.getByTestId('auth-test-reveal').click()
+  await page.getByTestId('auth-test-entered').waitFor()
+  await page.locator('[data-testid="auth-submit"]:visible').click()
+  return page
+}
 
 export async function inviteColleague(page: Page, site: string, retryCatalog = false) {
   const email = 'colleague@edaya.test'

@@ -44,13 +44,13 @@ test('prepared input handoff restores the resolved lock and rejects another atte
     const artifacts = Object.fromEntries(['bun.lock', 'apps/webapp/build/index.html', 'apps/webadmin/build/index.html'].map(path => [path, digest(readFileSync(resolve(directory, path)))]))
     writeJson(resolve(directory, '.release/manifest.json'), { formatVersion: 1, sourceCommit: context.sourceCommit, environment: 'staging', status: 'built', client, artifacts, tests: [] })
     // Browser contents have their own contract suite. Exercise the process
-    // boundary here, including rejection of a missing comparison.
+    // boundary here. Both joins require journeys and work without screenshots.
     const verifier = resolve(directory, 'tooling/integration-tests/coverage/evidence.ts')
-    await Bun.write(verifier, `if (!Bun.argv.includes('--with-visual') || !await Bun.file('.ci-evidence/visual/summary.json').exists()) process.exit(1)`)
+    await Bun.write(verifier, `if (Bun.argv.includes('--with-visual') || !await Bun.file('.ci-evidence/frontend/summary.json').exists()) process.exit(1)`)
     for (const stage of validationStages)
       writeJson(resolve(directory, `.ci-evidence/stages/stage-${stage}-77-1/${stage}.json`), { ...context, stage, status: 'passed', durationMs: 1 })
     await expect(command('validate')).rejects.toThrow()
-    writeJson(resolve(directory, '.ci-evidence/visual/summary.json'), { status: 'passed' })
+    writeJson(resolve(directory, '.ci-evidence/frontend/summary.json'), { status: 'passed' })
     await command('validate')
     expect(JSON.parse(readFileSync(resolve(directory, '.ci-evidence/validation.json'), 'utf8')).releaseQualified).toBe(false)
     expect(JSON.parse(readFileSync(resolve(directory, '.release/manifest.json'), 'utf8')).status).toBe('built')

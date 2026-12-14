@@ -125,3 +125,16 @@ test('relationship service excludes the edited guardian from occupied priorities
 	expect(updates).toBe(1);
 	expect(state.current).toBeUndefined();
 });
+
+test('guardian edits preserve the selected contact and explicit access removal', async () => {
+	const calls: unknown[] = [];
+	const { state } = directory({}, {
+		update: async (input) => {
+			calls.push(input);
+			return { id: input.guardianId, schoolId: 'one', hasAccess: false, emailNotificationsEnabled: false, smsNotificationsEnabled: false, pushNotificationsEnabled: false, firstName: 'Mariam', lastName: 'Diop' };
+		},
+	});
+	expect(await state.updateContact({ guardianId: 'g', firstName: ' Mariam ', lastName: ' Diop ', hasAccess: false })).toBe(true);
+	expect(calls[0]).toMatchObject({ guardianId: 'g', firstName: 'Mariam', lastName: 'Diop', hasAccess: false });
+	state.dispose();
+});

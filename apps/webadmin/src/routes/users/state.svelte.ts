@@ -1,15 +1,12 @@
 import type { Administration } from '$lib/composition/context';
 import type { components } from '@maya-invest/edaya-api-client/schema';
-import { goto } from '$app/navigation';
-import { resolve } from '$app/paths';
-import { page } from '$app/state';
 import { errorMessage } from '$lib/application/errors';
 import { can } from '$lib/auth/platform-session';
 import { createAdministrationMutation } from '$lib/state/administration.svelte';
 import { SvelteURL } from 'svelte/reactivity';
 import { fromStore } from 'svelte/store';
 
-export function createUsersState(dependencies: Pick<Administration, 'adminSession' | 'id' | 'operators'>) {
+export function createUsersState(dependencies: Pick<Administration, 'navigation' | 'adminSession' | 'id' | 'operators'>) {
 	const { adminSession, operators: api } = dependencies;
 	const admission = fromStore(adminSession);
 	let rows = $state<components['schemas']['PlatformUserResponse'][]>([]);
@@ -21,8 +18,8 @@ export function createUsersState(dependencies: Pick<Administration, 'adminSessio
 	});
 	let editing = $state(false);
 	let draft = $state({ id: '', revision: 0, email: '', active: true, permissions: [] as components['schemas']['PlatformUserResponse']['permissions'], reason: '' });
-	const search = $derived(page.url.searchParams.get('q') ?? '');
-	const selected = $derived(rows.find(row => row.id === page.url.searchParams.get('operator')));
+	const search = $derived(dependencies.navigation.url.searchParams.get('q') ?? '');
+	const selected = $derived(rows.find(row => row.id === dependencies.navigation.url.searchParams.get('operator')));
 	const filtered = $derived(rows.filter(row => row.email.toLowerCase().includes(search.toLowerCase())));
 	$effect(() => {
 		const actor = admission.current.me;
@@ -56,14 +53,14 @@ export function createUsersState(dependencies: Pick<Administration, 'adminSessio
 		};
 	});
 	function select(id: string | undefined = undefined) {
-		const url = new SvelteURL(page.url);
+		const url = new SvelteURL(dependencies.navigation.url);
 		if (id) {
 			url.searchParams.set('operator', id);
 		}
 		else {
 			url.searchParams.delete('operator');
 		}
-		void goto(resolve((url.pathname + url.search) as '/'), {
+		void dependencies.navigation.go(url.pathname + url.search, {
 			noScroll: true,
 			keepFocus: true,
 		});

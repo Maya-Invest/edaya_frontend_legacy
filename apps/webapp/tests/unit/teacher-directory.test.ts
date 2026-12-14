@@ -140,3 +140,101 @@ test('an abort from the current roster request is still reported to its caller',
 	await expect(state.refreshList()).rejects.toBe(failure);
 	state.dispose();
 });
+
+test('teacher edits preserve identity and clear blank contacts', async () => {
+	const calls: unknown[] = [];
+	const { state } = directory({}, {
+		get: async id => ({ id, schoolId: 'one', isActive: true, firstName: 'Nina', lastName: 'Sow' }),
+		map: raw => teacher(raw.id),
+		update: async input => { calls.push(input); return true; },
+	});
+	expect(await state.updateProfile({ teacherId: 't', firstName: ' Nia ', lastName: ' Sow ', email: ' ' })).toBe(true);
+	expect(calls).toEqual([{ teacherId: 't', firstName: 'Nia', lastName: 'Sow', email: null, phone: null }]);
+	state.dispose();
+});
+
+test('teacher assignment changes use the selected year and delete by assignment identity', async () => {
+	const calls: unknown[] = [];
+	const record = async (input: unknown) => { calls.push(input); return true; };
+	const { state, effects } = directory({}, { assign: record, unassign: record });
+	const assignment = { id: 'a', teacherId: 't', academicYearId: 'year', kind: 'subject' as const, status: 'active' as const, classGroupId: 'c', subjectId: 'math' };
+	expect(await state.saveAssignment({ assignment })).toBe(true);
+	expect(await state.deleteAssignment({ id: 'a', teacherId: 't' })).toBe(true);
+	expect(calls).toEqual([assignment, { teacherAssignmentId: 'a' }]);
+	expect(effects).toEqual(['teachers', 'teachers']);
+	state.dispose();
+});
+
+test('failed availability removal restores the rule and successful retry removes it', async () => {
+	let rejected = true;
+	const { state } = directory({}, {
+		saveRule: async input => input,
+		deleteRule: async () => {
+			if (rejected) throw new Error('conflict');
+			return true;
+		},
+	});
+	const rule = { id: 'rule', teacherId: 't', academicYearId: 'year', recurrence: 'weekly' as const, isActive: true };
+	expect(await state.saveUnavailability({ rule })).toBe(true);
+	expect(await state.deleteUnavailability({ id: rule.id })).toBe(false);
+	expect(state.teacherUnavailabilities).toEqual([rule]);
+	rejected = false;
+	expect(await state.deleteUnavailability({ id: rule.id })).toBe(true);
+	expect(state.teacherUnavailabilities).toEqual([]);
+	state.dispose();
+});
+
+test('evaluations requests the selected teacher and year and drops the previous tab data', async () => {
+	const { TeacherEvaluationsTabState } = await import('../../src/routes/(app)/school/teachers/[[id]]/(tabs)/evaluations/teacher-evaluations-tab.svelte');
+	const calls: unknown[] = [];
+	const { state } = directory({
+		year: () => 'fall', period: () => 'term',
+		activeAssignments: async (id, year) => { calls.push([id, year]); return []; },
+		assessments: async () => [],
+	});
+	const tab = new TeacherEvaluationsTabState(() => state);
+	const result = await tab.query()(new URL('https://school.test/school/teachers/teacher/evaluations'));
+	expect(result.status).toBe('ready');
+	expect(calls).toEqual([['teacher', 'fall']]);
+	expect(tab.slice?.teacherId).toBe('teacher');
+	expect(tab.evaluationsFor('other')).toEqual([]);
+	tab.clear();
+	expect(tab.slice).toBeNull();
+	state.dispose();
+});
+
+test('family-feedback requests the selected teacher and year and drops the previous tab data', async () => {
+	const { TeacherFamilyFeedbackTabState } = await import('../../src/routes/(app)/school/teachers/[[id]]/(tabs)/family-feedback/teacher-family-feedback-tab.svelte');
+	const calls: unknown[] = [];
+	const { state } = directory({
+		year: () => 'fall', period: () => 'term',
+		targets: async (id, year) => { calls.push([id, year]); return []; },
+	});
+	const tab = new TeacherFamilyFeedbackTabState(() => state);
+	const result = await tab.query()(new URL('https://school.test/school/teachers/teacher/family-feedback'));
+	expect(result.status).toBe('ready');
+	expect(calls).toEqual([['teacher', 'fall']]);
+	expect(tab.slice?.teacherId).toBe('teacher');
+	expect(tab.targetsFor('other')).toEqual([]);
+	tab.clear();
+	expect(tab.slice).toBeNull();
+	state.dispose();
+});
+
+test('documents requests the selected teacher and year and drops the previous tab data', async () => {
+	const { TeacherDocumentsTabState } = await import('../../src/routes/(app)/school/teachers/[[id]]/(tabs)/documents/teacher-documents-tab.svelte');
+	const calls: unknown[] = [];
+	const { state } = directory({
+		year: () => 'fall', period: () => 'term',
+		documents: fakePort<TeacherDirectory['documents']>({ list: async (id, year) => { calls.push([id, year]); return [[], []]; } }),
+	});
+	const tab = new TeacherDocumentsTabState(() => state);
+	const result = await tab.query()(new URL('https://school.test/school/teachers/teacher/documents'));
+	expect(result.status).toBe('ready');
+	expect(calls).toEqual([['teacher', 'fall']]);
+	expect(tab.slice?.teacherId).toBe('teacher');
+	expect(tab.issuancesFor('other')).toEqual([]);
+	tab.clear();
+	expect(tab.slice).toBeNull();
+	state.dispose();
+});

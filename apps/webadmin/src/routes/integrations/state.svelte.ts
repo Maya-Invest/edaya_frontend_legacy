@@ -7,7 +7,7 @@ import { SvelteDate } from 'svelte/reactivity';
 
 type Integration = components['schemas']['ListIntegrationsResponse']['items'][number];
 type Action = Integration['actionScopes'][number];
-export function createIntegrationsState(dependencies: Pick<Administration, 'adminSession' | 'id' | 'integrations'>) {
+export function createIntegrationsState(dependencies: Pick<Administration, 'navigation' | 'adminSession' | 'id' | 'integrations'>) {
 	const { integrations: api } = dependencies;
 	const list = createAdministrationList(dependencies, 'S2S_CLIENT_READ', (input, params) => api.listIntegrations({ ...input, ...(params.get('schoolId') ? { schoolId: params.get('schoolId')! } : {}) }));
 	const mutation = createAdministrationMutation(dependencies, list.refresh);

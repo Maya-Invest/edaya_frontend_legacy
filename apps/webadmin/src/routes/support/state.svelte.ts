@@ -1,13 +1,12 @@
 import type { Administration } from '$lib/composition/context';
 import type { components } from '@maya-invest/edaya-api-client/schema';
-import { page } from '$app/state';
 import { can } from '$lib/auth/platform-session';
 import { createAdministrationList, createAdministrationMutation } from '$lib/state/administration.svelte';
 
 type Case = components['schemas']['ListSupportCasesResponse']['items'][number];
 type Grant = components['schemas']['ListSupportGrantsResponse']['items'][number];
 export const readActions = ['school.summary', 'school.structure', 'school.onboarding'] as const;
-export function createSupportState(dependencies: Pick<Administration, 'adminSession' | 'id' | 'support'>) {
+export function createSupportState(dependencies: Pick<Administration, 'navigation' | 'adminSession' | 'id' | 'support'>) {
 	const { support: api } = dependencies;
 	const cases = createAdministrationList(dependencies, 'PLATFORM_SUPPORT_READ', (input, params) => api.listSupportCases({ ...input, unresolved: params.get('unresolved') === 'true' }));
 	const grants = createAdministrationList(dependencies, 'PLATFORM_SUPPORT_READ', input => api.listSupportGrants(input));
@@ -30,7 +29,7 @@ export function createSupportState(dependencies: Pick<Administration, 'adminSess
 			projection = undefined;
 	});
 	return { cases, grants, mutation, readMutation, get tab() {
-			return page.url.searchParams.get('tab') === 'access' ? 'access' : 'cases';
+			return dependencies.navigation.url.searchParams.get('tab') === 'access' ? 'access' : 'cases';
 		}, get editing() {
 			return editing;
 		}, get draft() {

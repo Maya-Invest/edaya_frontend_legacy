@@ -173,5 +173,100 @@
     "id": "X05",
     "suite": "cross-app",
     "behavior": "School ownership transfer → acceptance → updated access"
+  },
+  {
+    "id": "W21",
+    "suite": "webapp",
+    "behavior": "Localized phone authentication with discovery enabled"
+  },
+  {
+    "id": "W22",
+    "suite": "webapp",
+    "behavior": "Localized phone authentication with discovery disabled"
+  },
+  {
+    "id": "W23",
+    "suite": "webapp",
+    "behavior": "Localized phone authentication with discovery failed"
+  },
+  {
+    "id": "W24",
+    "suite": "webapp",
+    "behavior": "School directories"
+  },
+  {
+    "id": "W25",
+    "suite": "webapp",
+    "behavior": "School and academic settings"
+  },
+  {
+    "id": "W26",
+    "suite": "webapp",
+    "behavior": "Class workspace and finance"
+  },
+  {
+    "id": "W27",
+    "suite": "webapp",
+    "behavior": "Administration and tools"
+  },
+  {
+    "id": "W28",
+    "suite": "webapp",
+    "behavior": "Catalog routes"
+  },
+  {
+    "id": "W29",
+    "suite": "webapp",
+    "behavior": "School and finance dialogs"
+  },
+  {
+    "id": "W30",
+    "suite": "webapp",
+    "behavior": "Academic dialogs"
+  },
+  {
+    "id": "W31",
+    "suite": "webapp",
+    "behavior": "Unusable invitation links"
+  },
+  {
+    "id": "W32",
+    "suite": "webapp",
+    "behavior": "Mobile invitations and staff identity"
+  },
+  {
+    "id": "W33",
+    "suite": "webapp",
+    "behavior": "Offline account entry"
+  },
+  {
+    "id": "W34",
+    "suite": "webapp",
+    "behavior": "Owner session restoration"
+  },
+  {
+    "id": "A11",
+    "suite": "webadmin",
+    "behavior": "Denied admission and operator directory refresh"
+  },
+  {
+    "id": "W35",
+    "suite": "webapp",
+    "behavior": "Retry workspace bootstrap"
+  },
+  {
+    "id": "W36",
+    "suite": "webapp",
+    "behavior": "Email proof and onboarding in another tab"
+  },
+  {
+    "id": "W37",
+    "suite": "webapp",
+    "behavior": "Language and dashboard navigation"
+  },
+  {
+    "id": "W38",
+    "suite": "webapp",
+    "behavior": "Invited colleague switches schools and restores scoped permissions"
   }
 ]

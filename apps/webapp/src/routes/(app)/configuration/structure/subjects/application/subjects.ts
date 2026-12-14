@@ -18,7 +18,7 @@ export interface SubjectsPort {
 	updateSubjectMutation: typeof updateSubjectMutation;
 	loadSubjectCategories: BoundOperation<typeof loadSubjectCategories>;
 	loadSubjectParticipationRevisions: BoundOperation<typeof loadSubjectParticipationRevisions>;
-	loadSubjectsSlice: typeof loadSubjectsSlice;
-	querySubjectsListPage: typeof querySubjectsListPage;
+	loadSubjectsSlice: BoundOperation<typeof loadSubjectsSlice>;
+	querySubjectsListPage: BoundOperation<typeof querySubjectsListPage>;
 	runSubjectsRouteMutation: typeof runSubjectsRouteMutation;
 }

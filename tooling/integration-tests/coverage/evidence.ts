@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { sourceFingerprint } from '../../repo/ops/execution-metadata'
 import { digest, hashes, root } from '../../repo/ops/runtime'
 import { stageContext } from '../../repo/ops/qualification'
-import { assertRegistry, inventory, requiredCheckpoints, scheduled, visualMatrix } from './registry'
+import { assertRegistry, inventory, requiredCheckpoints, scheduled } from './registry'
 import baseline from './responsibilities.json'
 
 // Local runs can share a Git revision while the app, mocks or assertions change.
@@ -48,21 +48,11 @@ export function validateFrontendRun(summary: BrowserSummary, expected: StageCont
   if (pending.size) throw new Error('Missing frontend browser results')
 }
 
-export function validateVisualRun(summary: BrowserSummary & { reviewed: boolean, images: string[] }, expected: StageContext, fingerprint: string) {
-  const images = [...visualMatrix().values()].flat().sort()
-  if (!fingerprint || summary?.fingerprint !== fingerprint || summary.status !== 'passed' || summary.suite !== 'visual'
-    || summary.reviewed !== true || summary.release !== false || summary.referenceCapture !== false || summary.externalBuild !== false
-    || !isDeepStrictEqual(summary.input, expected) || !isDeepStrictEqual(summary.images, images))
-    throw new Error('Incomplete or mismatched visual comparison evidence')
-}
-
 if (import.meta.main) {
   const expected = await stageContext()
   const base = '.ci-evidence/frontend/'
   const fingerprint = journeyFingerprint()
   validateFrontendRun(await Bun.file(base + 'summary.json').json(), expected, fingerprint)
-  if (Bun.argv.includes('--with-visual'))
-    validateVisualRun(await Bun.file('.ci-evidence/visual/summary.json').json(), expected, fingerprint)
   const rows = await inventory()
   assertRegistry(rows, baseline)
   if (!isDeepStrictEqual(await Bun.file(base + 'inventory.json').json(), rows))

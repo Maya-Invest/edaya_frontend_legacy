@@ -1,5 +1,5 @@
 import type { SchoolPorts } from '../../src/routes/(app)/school/administration/application/service';
-import { fakePort, testClock } from '@edaya/web-testing';
+import { deferred, fakePort, testClock } from '@edaya/web-testing';
 import { expect, test } from 'bun:test';
 import { createSchoolAdministration } from '../../src/routes/(app)/school/administration/application/service';
 
@@ -51,4 +51,29 @@ test('school writes retain the selected membership and propagate failures to the
 	});
 	await expect(service.save(membership, school => school.createSchoolSupportCase(fakePort({})))).rejects.toBe(failure);
 	expect(calls).toEqual(['coordinate', 'submit']);
+});
+
+test('administration navigation preserves unrelated fields and ignores profiles received after teardown', async () => {
+	const { SchoolAdministrationState } = await import('../../src/routes/(app)/school/administration/state.svelte');
+	const visits: string[] = [];
+	const url = new URL('https://school.test/support?offset=25&schoolId=a');
+	const started = deferred<void>();
+	const answer = deferred<Awaited<ReturnType<SchoolPorts['profiles']>>>();
+	const state = new SchoolAdministrationState({
+		...setup({}),
+		profiles: () => {
+			started.resolve();
+			return answer.promise;
+		},
+	}, { url: () => url, navigate: href => visits.push(href), school: () => 'a' }, true);
+	expect(state.offset).toBe(25);
+	state.navigate({ offset: undefined, case: 'case-1' });
+	expect(visits).toEqual(['/support?schoolId=a&case=case-1']);
+	const pending = state.query(url);
+	await started.promise;
+	state.dispose();
+	answer.resolve({ profiles: [{ kind: 'staff', actorId: 'actor', schoolId: 'a', schoolName: 'School A', schoolShortName: 'A' }] });
+	await pending;
+	expect(state.memberships).toEqual([]);
+	expect(state.membership).toBeUndefined();
 });

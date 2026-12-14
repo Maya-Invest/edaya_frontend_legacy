@@ -5,6 +5,7 @@ import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { fetchSchoolById } from '$lib/api/school-data';
 import { entityVersions } from '$lib/entity-versions.svelte';
 import { t } from '$lib/i18n';
+import { replaceRouteSurface } from '$lib/navigation/route-surface-navigation';
 import { ApiError } from '@maya-invest/edaya-api-client';
 import { get } from 'svelte/store';
 import { browserImportFiles } from '../adapters/import-files';
@@ -13,6 +14,7 @@ import { composeTimetablePlanning } from './timetable-planning';
 
 export function composeTools(): ToolsDependencies {
 	return {
+		replace: replaceRouteSurface,
 		planning: composeTimetablePlanning(),
 		loadSchool: id => fetchSchoolById(getBrowserSchoolClient(), id),
 		updateDefaults: updateSchoolTimetableDefaultsMutation,

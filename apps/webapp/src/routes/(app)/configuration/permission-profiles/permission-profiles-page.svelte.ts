@@ -3,15 +3,12 @@ import type { StaffPermissionProfile } from '$lib/api/staff-permission-profiles-
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { PermissionProfilesPort } from './application/permission-profiles';
 import type { PermissionProfilesPageSlice } from './lib/permission-profiles-helpers';
-import { academicContext } from '$lib/academic/context.svelte';
 import { boundStaffCount } from '$lib/api/staff-permission-profiles-data';
-import { authSession } from '$lib/auth/session.svelte';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import {
 	readPermissionProfileListFilters,
 	writePermissionProfileListFilters,
 } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
 
@@ -33,9 +30,10 @@ export class PermissionProfilesPageState {
 	constructor(private readonly ports: PermissionProfilesPort, private readonly getUrl: () => URL) {
 		this.filters = new ListFiltersState(
 			{
+				manualDisposal: true,
 				getUrl,
 				write: writePermissionProfileListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: ports.navigate,
 			},
 			() => readPermissionProfileListFilters(getUrl()),
 		);
@@ -103,12 +101,8 @@ export class PermissionProfilesPageState {
 		await this.refreshSlice();
 	}
 
-	private schoolId(): string | null {
-		return authSession.schoolId ?? academicContext.schools[0]?.id ?? null;
-	}
-
   previewProfile(input: Omit<ConfigurePermissionProfileCommand, 'schoolId' | 'previewOnly'>) {
-    return this.ports.runMutation(() => this.ports.configurePermissionProfile({ ...input, schoolId: this.schoolId() ?? '', previewOnly: true }));
+    return this.ports.runMutation(() => this.ports.configurePermissionProfile({ ...input, schoolId: this.ports.schoolId() ?? '', previewOnly: true }));
   }
 
 	async saveProfile(input: {
@@ -119,7 +113,7 @@ export class PermissionProfilesPageState {
 		permissions: ConfigurePermissionProfileCommand['permissions'];
 		successMessage?: string;
 	}): Promise<boolean> {
-		const schoolId = this.schoolId();
+		const schoolId = this.ports.schoolId();
 		if (!schoolId) {
 			return false;
 		}

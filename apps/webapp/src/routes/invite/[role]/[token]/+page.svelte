@@ -9,9 +9,10 @@
 	import { composePasswordless } from '$lib/composition/passwordless';
 	import { lang, t } from '$lib/i18n';
 	import PasswordlessPanel from '$lib/smart-components/passwordless-panel/PasswordlessPanel.svelte';
+	import { composeInvitation } from './composition';
 	import { createInvitationState } from './state.svelte';
 
-	const state = createInvitationState(composePasswordless());
+	const state = createInvitationState(composePasswordless(), composeInvitation());
 </script>
 
 <main class="min-h-screen bg-background px-4 py-8">

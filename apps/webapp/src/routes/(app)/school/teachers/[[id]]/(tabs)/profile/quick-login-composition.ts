@@ -11,6 +11,12 @@ export function quickLogin(): QuickLoginPort {
 	const transport = createBrowserTransport(() => academicContext.yearId || undefined);
 	return {
 		scope: () => academicContext.scopeGeneration,
+		hidden: () => document.hidden,
+		now: () => Date.now(),
+		schedule(callback, delay) {
+			const timer = setTimeout(callback, delay);
+			return () => clearTimeout(timer);
+		},
 		id: () => crypto.randomUUID(),
 		options: teacherId => getBrowserSchoolClient().authorization.teacherQuickCodeOptions({ teacherId }),
 		issue: (teacherId, input) => getBrowserSchoolClient().authorization.issueTeacherQuickCode({ teacherId }, input),

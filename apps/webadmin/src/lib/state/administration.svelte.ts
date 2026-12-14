@@ -1,8 +1,5 @@
 import type { PlatformPermission } from '$lib/auth/platform-session';
 import type { Administration } from '$lib/composition/context';
-import { goto } from '$app/navigation';
-import { resolve } from '$app/paths';
-import { page } from '$app/state';
 import { errorMessage } from '$lib/application/errors';
 import { createMutation } from '$lib/application/mutation';
 import { can } from '$lib/auth/platform-session';
@@ -12,14 +9,14 @@ import { SvelteURL, SvelteURLSearchParams } from 'svelte/reactivity';
 import { fromStore, get } from 'svelte/store';
 
 // Opening a detail must preserve the list DOM and its keyboard focus target.
-export function listQuery() {
-	const filters = Array.from(page.url.searchParams).filter(([key]) => key !== 'detail' && key !== 'delivery');
+export function listQuery(url: URL) {
+	const filters = Array.from(url.searchParams).filter(([key]) => key !== 'detail' && key !== 'delivery');
 	return new SvelteURLSearchParams(filters).toString();
 }
 
 export function createAdministrationList<T extends {
 	id: string;
-}>(dependencies: Pick<Administration, 'adminSession'>, permission: PlatformPermission, load: (input: { offset: number; limit: number; search?: string }, params: URLSearchParams) => Promise<{
+}>(dependencies: Pick<Administration, 'navigation' | 'adminSession'>, permission: PlatformPermission, load: (input: { offset: number; limit: number; search?: string }, params: URLSearchParams) => Promise<{
 	items: T[];
 	total?: number;
 }>, active: () => boolean = () => true) {
@@ -30,10 +27,10 @@ export function createAdministrationList<T extends {
 	let loading = $state(false);
 	let error = $state('');
 	let generation = $state(0);
-	const search = $derived(page.url.searchParams.get('q') ?? '');
-	const offset = $derived(Math.max(0, Number(page.url.searchParams.get('offset')) || 0));
-	const query = $derived(listQuery());
-	const selected = $derived(rows.find(row => row.id === page.url.searchParams.get('detail')));
+	const search = $derived(dependencies.navigation.url.searchParams.get('q') ?? '');
+	const offset = $derived(Math.max(0, Number(dependencies.navigation.url.searchParams.get('offset')) || 0));
+	const query = $derived(listQuery(dependencies.navigation.url));
+	const selected = $derived(rows.find(row => row.id === dependencies.navigation.url.searchParams.get('detail')));
 	$effect(() => {
 		const me = admission.current.me;
 		const input = { offset, limit: 25, ...(search ? { search } : {}) };
@@ -65,14 +62,14 @@ export function createAdministrationList<T extends {
 		};
 	});
 	function navigate(changes: Record<string, string | undefined>) {
-		const url = new SvelteURL(page.url);
+		const url = new SvelteURL(dependencies.navigation.url);
 		for (const [key, value] of Object.entries(changes)) {
 			if (value === undefined)
 				url.searchParams.delete(key);
 			else
 				url.searchParams.set(key, value);
 		}
-		void goto(resolve((url.pathname + url.search) as '/'), { noScroll: true, keepFocus: true });
+		void dependencies.navigation.go(url.pathname + url.search, { noScroll: true, keepFocus: true });
 	}
 	return {
 		get admission() { return admission.current; },

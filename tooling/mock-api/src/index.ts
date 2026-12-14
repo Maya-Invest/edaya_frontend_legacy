@@ -33,8 +33,8 @@ export function startMockApi(port = 0) {
         const binary = request.method === 'PUT' && url.pathname.startsWith('/core/files/memory/')
         const raw = binary ? '' : await request.text()
         const input = raw ? JSON.parse(raw) : undefined
-        // Local OTP capture is build-gated and deliberately absent from the public document.
-        const check = ['GET /auth/edaya/testing/capabilities', 'POST /auth/edaya/testing/otp'].includes(key)
+        // The health probe and local OTP capture have no generated operations.
+        const check = ['GET /reference', 'GET /auth/edaya/testing/capabilities', 'POST /auth/edaya/testing/otp'].includes(key)
           ? undefined
           : contract(request.method, url, input)
         const fault = state.faults.get(key)

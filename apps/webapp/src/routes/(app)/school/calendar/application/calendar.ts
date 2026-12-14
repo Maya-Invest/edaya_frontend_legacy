@@ -4,10 +4,11 @@ import type { createCalendarEventOnPage, updateCalendarEventOnPage, deleteCalend
 import type { querySchoolCalendarPage } from '../lib/calendar-queries';
 
 export interface CalendarPort {
+	navigate: (href: string, options: { replaceState: boolean; keepFocus: boolean; noScroll: boolean }) => void;
 	status: (error: unknown) => number | undefined;
 	loadCalendarEvents: BoundOperation<typeof loadCalendarEvents>;
-	createCalendarEventOnPage: typeof createCalendarEventOnPage;
-	updateCalendarEventOnPage: typeof updateCalendarEventOnPage;
-	deleteCalendarEventOnPage: typeof deleteCalendarEventOnPage;
+	createCalendarEventOnPage: BoundOperation<typeof createCalendarEventOnPage>;
+	updateCalendarEventOnPage: BoundOperation<typeof updateCalendarEventOnPage>;
+	deleteCalendarEventOnPage: BoundOperation<typeof deleteCalendarEventOnPage>;
 	querySchoolCalendarPage: typeof querySchoolCalendarPage;
 }

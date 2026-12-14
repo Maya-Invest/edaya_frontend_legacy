@@ -7,3 +7,5 @@ Use explicit dependencies, one state instance per test and a teardown for subscr
 Create a fresh `ShellContext`, `ToastStore`, `PageQueryStatus`, query cache and preference store for each test that needs them. Inject storage and scheduling effects. Exercise dismissal and late callbacks after disposal. `AcademicContext.dispose()` detaches the language subscription and drops the active scope while preserving saved selections. Call `connect()` to test a remount. The root layout owns teardown of shared browser instances.
 
 Use [browser journeys](../../../../tooling/integration-tests/README.md) for focus, keyboard, hydration, layout and event bindings. `bun repo test unit` at the repository root runs all workspace tests without reusing Turbo test results.
+
+[Frontend ownership](../fixtures/frontend-owners.json) associates a legacy scenario ID with a file and exact Bun test title. Update the assignment when renaming a test. The runner checks a fresh JUnit report and rejects a missing, duplicate, skipped or assertion-free owner. A test can cover multiple IDs when it asserts each behavior separately.

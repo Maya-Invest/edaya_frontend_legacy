@@ -1,3 +1,5 @@
+import type { AdministrationNavigation } from '../../src/lib/application/navigation';
+import { SvelteURL } from 'svelte/reactivity';
 import type { PlatformMe, PlatformPermission } from '../../src/lib/auth/platform-session';
 import { testClock } from '@edaya/web-testing';
 import { flushSync, tick } from 'svelte';
@@ -49,7 +51,23 @@ export async function operator(...permissions: PlatformPermission[]) {
 	});
 	cleanups.add(adminSession.dispose);
 	await adminSession.restore();
-	return { adminSession, id: testClock().id };
+	const route = new SvelteURL('http://localhost/');
+	let guard: Parameters<AdministrationNavigation['before']>[0] | undefined;
+	const navigation: AdministrationNavigation = {
+		url: route,
+		before(callback) { guard = callback; },
+		async go(href) {
+			let cancelled = false;
+			guard?.({ willUnload: false, cancel: () => { cancelled = true; } });
+			if (!cancelled) route.href = new URL(href, route).href;
+		},
+	};
+	return { navigation, adminSession, id: testClock().id, now: () => 1000, every: () => () => {}, schedule };
+}
+
+export function schedule(callback: () => void, delay: number) {
+	const timer = setTimeout(callback, delay);
+	return () => clearTimeout(timer);
 }
 
 export async function settle() {

@@ -136,6 +136,8 @@ export function financeHandlers(scope: typeof fixture, roster: () => Pupil[]) {
         }
         break
       case '/core/queries/get-finance-reconciliation':
+        if (input.schoolId === schoolId && !charge && !payment)
+          return ok({ schoolId, balanced: true, accounts: [], charges: [] })
         if (input.schoolId === schoolId && charge && payment) {
           const { studentId, id: chargeId } = charge
           return ok({ schoolId, balanced: true, accounts: [{ accountId, studentId, projectedAvailable: 0, entrySum: 0, difference: 0 }], charges: [{ chargeId, studentId, projectedAllocated: 1000, settlement: 1000, difference: 0 }] })

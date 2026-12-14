@@ -12,7 +12,7 @@
 	import {
 		clearStudentDetailTabStates,
 		createAndRegisterStudentDetailStates,
-	} from './student-detail-states.svelte';
+	} from './student-detail-composition';
 
 	const { children }: { children: Snippet } = $props();
 

@@ -1,23 +1,26 @@
 import type { components } from '$lib/api/schema';
+import type { createClaimService, openInvitationWorkspace } from '$lib/application/invitation';
 import type { PasswordlessPort } from '$lib/application/passwordless';
-import { resolve } from '$app/paths';
-import { page } from '$app/state';
-import { creationToResume } from '$lib/application/invitation';
-import { resetBootstrapSession } from '$lib/auth/bootstrap';
-import { completeAuthSignIn } from '$lib/auth/complete-sign-in';
-import { switchInvitationAccount } from '$lib/auth/invitation-claims';
-import { workspace } from '$lib/composition/workspace';
-import { mobileAppStoreUrls } from '$lib/env/app-env';
+import type { MobileAppStoreUrls } from '$lib/env/app-env';
 import { lang } from '$lib/i18n';
-import { prepareCreationOnboarding } from '$lib/onboarding/creation-admission';
 import { PasswordlessPanelState } from '$lib/smart-components/passwordless-panel/passwordless-panel-state.svelte';
-import { ApiError } from '@maya-invest/edaya-api-client';
 import { onMount, tick, untrack } from 'svelte';
-import { SvelteURLSearchParams } from 'svelte/reactivity';
 import { fromStore } from 'svelte/store';
-import { onboardingContext } from '../../../onboarding/context.svelte';
 
-export function createInvitationState(passwordless: PasswordlessPort) {
+export interface InvitationDependencies {
+    invitations: ReturnType<typeof createClaimService>;
+    readToken: () => string;
+    stores: (role: 'guardian' | 'teacher') => MobileAppStoreUrls;
+    switchAccount: () => Promise<void>;
+    resetSession: () => void;
+    open: (result: components['schemas']['InvitationClaimResult'], current: () => boolean) => ReturnType<typeof openInvitationWorkspace>;
+    failure: (reason: unknown) => { code?: string; status?: number };
+
+    removeToken: () => void;
+    copy: () => Promise<boolean>;
+}
+
+export function createInvitationState(passwordless: PasswordlessPort, ports: InvitationDependencies) {
     const localeState = fromStore(lang);
     const terms = new PasswordlessPanelState(passwordless);
     let review = $state<components['schemas']['InvitationClaimReview'] | null>(null);
@@ -32,12 +35,13 @@ export function createInvitationState(passwordless: PasswordlessPort) {
     let busy = $state(false);
     let error = $state('');
     let copied = $state(false);
-    const { invitations } = workspace();
+    const { invitations } = ports;
+    let disposed = false;
     let claim: Awaited<ReturnType<typeof invitations.verify>>;
     let heading: HTMLHeadingElement;
-    const token = $derived(page.params.token === 'link' ? new SvelteURLSearchParams(page.url.hash.slice(1)).get('token') ?? '' : page.params.token?.trim() ?? '');
+    const token = $derived(ports.readToken());
     const mobileRole = $derived(review?.kind === 'teacher' || review?.kind === 'guardian' ? review.kind : null);
-    const storeUrls = $derived(mobileRole ? mobileAppStoreUrls(mobileRole) : null);
+    const storeUrls = $derived(mobileRole ? ports.stores(mobileRole) : null);
     async function focusStep() {
         await tick();
         heading?.focus();
@@ -48,11 +52,7 @@ export function createInvitationState(passwordless: PasswordlessPort) {
             untrack(() => void terms.loadTerms(locale));
     });
     function showError(reason: unknown) {
-        const key = reason instanceof ApiError
-? (reason.body as {
-            code?: string;
-        })?.code
-: undefined;
+        const { code: key, status } = ports.failure(reason);
         if (key === 'terms_version_changed') {
             void terms.loadTerms(localeState.current);
             terms.termsAccepted = false;
@@ -70,7 +70,7 @@ export function createInvitationState(passwordless: PasswordlessPort) {
         else if (key === 'invitation_account_mismatch' || key === 'sign_in_required')
             error = '';
         else
-            error = key === 'rate_limited' ? 'invitation.limited' : key === 'authenticator_required' ? 'invitation.signInAgain' : reason instanceof ApiError && reason.status < 500 ? 'invitation.invalidCode' : 'dataState.error';
+            error = key === 'rate_limited' ? 'invitation.limited' : key === 'authenticator_required' ? 'invitation.signInAgain' : status !== undefined && status < 500 ? 'invitation.invalidCode' : 'dataState.error';
     }
     async function verify() {
         if (!token) {
@@ -83,6 +83,8 @@ export function createInvitationState(passwordless: PasswordlessPort) {
         error = '';
         try {
             claim = await invitations.verify(token);
+            if (disposed)
+                return;
             review = claim.review;
             terms.reset();
             contactConfirmed = false;
@@ -93,7 +95,8 @@ export function createInvitationState(passwordless: PasswordlessPort) {
         }
         catch (reason) {
             review = null;
-            showError(reason);
+            if (!disposed)
+                showError(reason);
         }
         finally {
             busy = false;
@@ -102,6 +105,10 @@ export function createInvitationState(passwordless: PasswordlessPort) {
     }
     onMount(() => {
         void verify();
+        return () => {
+            disposed = true;
+            terms.reset();
+        };
     });
     async function authorize() {
         if (!review || ['teacher', 'guardian'].includes(review.kind) || busy)
@@ -110,7 +117,9 @@ export function createInvitationState(passwordless: PasswordlessPort) {
         error = '';
         try {
             if (review.action === 'switch_account') {
-                await switchInvitationAccount();
+                await ports.switchAccount();
+                if (disposed)
+                    return;
                 busy = false;
                 await verify();
                 return;
@@ -126,6 +135,8 @@ export function createInvitationState(passwordless: PasswordlessPort) {
                 terms.terms?.enforced && terms.termsAccepted ? document ?? undefined : undefined,
                 secret ? authenticatorCode : undefined,
             );
+            if (disposed)
+                return;
             if (response.state === 'enrollment_required') {
                 secret = response.secret ?? '';
             }
@@ -136,16 +147,16 @@ export function createInvitationState(passwordless: PasswordlessPort) {
                 secret = '';
                 authenticatorCode = '';
                 contactConfirmed = false;
-                resetBootstrapSession();
-                if (typeof window !== 'undefined')
-                    window.history.replaceState({}, '', resolve('/invite'));
+                ports.resetSession();
+                ports.removeToken();
             }
             await focusStep();
-            if (accepted && !accepted.recoveryCodes?.length)
+            if (!disposed && accepted && !accepted.recoveryCodes?.length)
                 await loadWorkspace();
         }
         catch (reason) {
-            showError(reason);
+            if (!disposed)
+                showError(reason);
         }
         finally {
             busy = false;
@@ -163,13 +174,7 @@ export function createInvitationState(passwordless: PasswordlessPort) {
         try {
             if (!accepted)
                 return;
-            const creationId = creationToResume(accepted);
-            if (creationId) {
-                await prepareCreationOnboarding(creationId);
-                onboardingContext.reset();
-            }
-            resetBootstrapSession();
-            if (!await completeAuthSignIn(undefined, { replaceState: true }, accepted.schoolId))
+            if (!await ports.open(accepted, () => !disposed) && !disposed)
                 error = 'dataState.error';
         }
         catch {
@@ -177,11 +182,8 @@ export function createInvitationState(passwordless: PasswordlessPort) {
         }
     }
     async function copyCurrentLink() {
-        if (typeof window === 'undefined' || !navigator.clipboard)
-            return;
         try {
-            await navigator.clipboard.writeText(window.location.href);
-            copied = true;
+            copied = await ports.copy();
         }
         catch {
             copied = false;

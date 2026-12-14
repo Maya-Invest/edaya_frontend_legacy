@@ -135,3 +135,14 @@ test('teardown aborts the detail and list reads and suppresses late results', as
 	expect(await drawer).toBe(false);
 	expect(state.staff).toEqual([]);
 });
+
+test('staff edits normalize identity fields and distinguish omitted and cleared phone values', async () => {
+	const calls: unknown[] = [];
+	const { state } = setup({}, { update: async input => { calls.push(input); return true; } });
+	const data = { staffId: 'new', firstName: ' Awa ', lastName: ' Ba ', email: ' ' };
+	expect(await state.updateProfile(data)).toBe(true);
+	expect(await state.updateProfile({ ...data, phone: '  ' })).toBe(true);
+	const expected = { staffId: 'new', firstName: 'Awa', lastName: 'Ba', email: null, profileRole: null };
+	expect(calls).toEqual([expected, { ...expected, phone: null }]);
+	state.dispose();
+});

@@ -7,7 +7,6 @@ import { entitiesByIds } from '$lib/api/entity-list-filters';
 import { authSession } from '$lib/auth/session.svelte';
 import { mergeById } from '$lib/detail-data/seed-policies';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
@@ -43,7 +42,7 @@ export class TeacherAssignmentsPageState {
 			{
 				getUrl,
 				write: writeTeacherAssignmentsListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: href => this.ports.navigate(href, { replaceState: true, keepFocus: true, noScroll: true }),
 			},
 			() => readTeacherAssignmentsListFilters(getUrl()),
 		);

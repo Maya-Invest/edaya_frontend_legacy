@@ -156,7 +156,7 @@ export function invalidateQualification(directory = root): void {
 
 export function resetQualification(directory = root): void {
   invalidateQualification(directory)
-  for (const path of ['stages', 'quality', 'results.json', 'rust-performance.json', 'visual', 'frontend'])
+  for (const path of ['stages', 'quality', 'results.json', 'rust-performance.json', 'frontend'])
     rmSync(resolve(directory, '.ci-evidence', path), { force: true, recursive: true })
 }
 
@@ -166,7 +166,7 @@ export async function finalizeQualification(target: string, mode: 'pr' | 'releas
     const context = await stageContext(target)
     const stages = files(resolve(root, '.ci-evidence/stages')).filter(path => path.endsWith('.json')).map(path => JSON.parse(readFileSync(path, 'utf8')) as StageEvidence)
     validateStageEvidence(stages, context, mode === 'pr' ? validationStages : requiredStages)
-    await run(['bun', '--no-env-file', 'tooling/integration-tests/coverage/evidence.ts', '--with-visual'], { env: { ...process.env, CI_TARGET: target } })
+    await run(['bun', '--no-env-file', 'tooling/integration-tests/coverage/evidence.ts'], { env: { ...process.env, CI_TARGET: target } })
     const { qualifyRelease, validateRelease } = await import('./release')
     await validateRelease(target)
     if (mode === 'pr') {

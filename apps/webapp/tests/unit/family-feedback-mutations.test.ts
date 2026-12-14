@@ -319,3 +319,17 @@ test('campaign creation requires a year and separates the notice from the comman
 	expect(create).toHaveBeenCalledWith({ ...input, academicYearId: year, academicPeriodId: undefined });
 	state.dispose();
 });
+
+test('campaign settings and dates are updated together and keep the selected campaign after rejection', async () => {
+	const requests: unknown[] = [];
+	const p = page(initial, { writer: () => ({
+		update: async input => { requests.push(input); throw new Error('offline'); },
+		read: async () => initial,
+		transition: async () => { throw new Error('Unexpected transition'); },
+	}) });
+	const input = { id: initial.id, title: 'Revised', classGroupIds: ['new-class'], opensAt: '2027-01-01', closesAt: '2027-02-01' };
+	expect(await p.state.updateCampaign({ ...input, successMessage: 'Saved' })).toBe(false);
+	expect(requests).toEqual([input]);
+	expect(p.current().title).toBe(initial.title);
+	p.state.dispose();
+});

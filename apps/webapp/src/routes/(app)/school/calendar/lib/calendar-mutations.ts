@@ -1,44 +1,17 @@
 import type { components } from '$lib/api/schema';
+import type { getBrowserSchoolClient } from '$lib/api/school-client';
 import type { SchoolYearEvent } from '$lib/types/school';
 import type { CalendarPageState } from '../calendar-page.svelte';
 import { academicContext } from '$lib/academic/context.svelte';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { authSession } from '$lib/auth/session.svelte';
 import { t } from '$lib/i18n';
 import { toast } from '$lib/toast.svelte';
 import { get } from 'svelte/store';
+import { calendarSavePayload, defaultBlocksTimetable, resolveIsNonSchoolDay, UI_TO_API_KIND } from '../application/event';
 import { runCalendarRouteMutation } from './calendar-route-mutation';
 
 type ApiCalendarEvent = components['schemas']['CalendarEvent'];
-type ApiKind = ApiCalendarEvent['kind'];
-type ApiScopeKind = ApiCalendarEvent['scopeKind'];
 type SchoolClient = ReturnType<typeof getBrowserSchoolClient>;
-
-const UI_TO_API_KIND: Record<SchoolYearEvent['type'], ApiKind> = {
-	holiday: 'holiday',
-	vacation: 'break',
-	closure: 'other',
-	ceremony: 'event',
-};
-
-function defaultBlocksTimetable(type: SchoolYearEvent['type']): boolean {
-	return type !== 'ceremony';
-}
-
-function resolveIsNonSchoolDay(type: SchoolYearEvent['type'], blocksTimetable: boolean): boolean {
-	if (type === 'ceremony') {
-		return false;
-	}
-	return blocksTimetable;
-}
-
-function scopeFromUi(scope: SchoolYearEvent['scope']): { scopeKind: ApiScopeKind; scopeId?: string | null } {
-	if (scope === 'all') {
-		return { scopeKind: 'school', scopeId: null };
-	}
-	const classGroupId = scope[0];
-	return { scopeKind: 'class_group', scopeId: classGroupId ?? null };
-}
 
 function createdAtIso(value: unknown): string {
 	return typeof value === 'string' ? value : new Date().toISOString();
@@ -82,41 +55,6 @@ async function createClassGroupCalendarEvents(
 			createdAt: input.createdAt,
 		});
 	}
-}
-
-function calendarSavePayload(
-	existing: ApiCalendarEvent,
-	updates: {
-		title: string;
-		description: string;
-		startDate: string;
-		endDate: string;
-		startTime?: string | null;
-		endTime?: string | null;
-		location?: string | null;
-		type: SchoolYearEvent['type'];
-		scope: SchoolYearEvent['scope'];
-		blocksTimetable: boolean;
-	},
-): ApiCalendarEvent {
-	const { scopeKind, scopeId } = scopeFromUi(updates.scope);
-	return {
-		id: existing.id,
-		schoolId: existing.schoolId,
-		academicYearId: existing.academicYearId,
-		title: updates.title,
-		description: updates.description,
-		startDate: updates.startDate,
-		endDate: updates.endDate,
-		startTime: updates.startTime || null,
-		endTime: updates.endTime || null,
-		location: updates.location || null,
-		kind: UI_TO_API_KIND[updates.type],
-		isNonSchoolDay: resolveIsNonSchoolDay(updates.type, updates.blocksTimetable),
-		scopeKind,
-		scopeId: scopeKind === 'school' ? null : scopeId,
-		createdAt: existing.createdAt,
-	};
 }
 
 async function syncScopedCalendarEvents(
@@ -221,6 +159,7 @@ async function syncScopedCalendarEvents(
 }
 
 export async function createCalendarEventOnPage(
+	currentClient: typeof getBrowserSchoolClient,
 	state: CalendarPageState,
 	input: {
 		title: string;
@@ -236,7 +175,7 @@ export async function createCalendarEventOnPage(
 		successMessage?: string;
 	},
 ): Promise<string | null> {
-	const client = getBrowserSchoolClient();
+	const client = currentClient();
 	const schoolId = authSession.schoolId;
 	const academicYearId = academicContext.yearId;
 	if (!schoolId || !academicYearId) {
@@ -321,6 +260,7 @@ export async function createCalendarEventOnPage(
 }
 
 export async function updateCalendarEventOnPage(
+	currentClient: typeof getBrowserSchoolClient,
 	state: CalendarPageState,
 	input: {
 		eventId: string;
@@ -338,7 +278,7 @@ export async function updateCalendarEventOnPage(
 		successMessage?: string;
 	},
 ): Promise<boolean> {
-	const client = getBrowserSchoolClient();
+	const client = currentClient();
 	const endDate = input.endDate?.trim() || input.date;
 	const startTime = input.startTime?.trim() || null;
 	const endTime = input.endTime?.trim() || null;
@@ -417,11 +357,12 @@ export async function updateCalendarEventOnPage(
 }
 
 export async function deleteCalendarEventOnPage(
+	currentClient: typeof getBrowserSchoolClient,
 	state: CalendarPageState,
 	event: Pick<SchoolYearEvent, 'id' | 'linkedIds'>,
 	opts?: { successMessage?: string },
 ): Promise<boolean> {
-	const client = getBrowserSchoolClient();
+	const client = currentClient();
 	const ids = event.linkedIds?.length ? [...event.linkedIds] : [event.id];
 	const previous = ids
 		.map(id => state.findEvent(id))

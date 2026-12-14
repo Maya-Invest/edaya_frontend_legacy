@@ -3,6 +3,9 @@ import { ApiError } from '$lib/api/http';
 
 export interface QuickLoginPort {
 	scope: () => number;
+	hidden: () => boolean;
+	now: () => number;
+	schedule: (callback: () => void, delay: number) => () => void;
 	id: () => string;
 	options: (teacherId: string) => Promise<Options>;
 	issue: (teacherId: string, input: { identifierId: string; expiry: Expiry; requestId: string }) => Promise<{ status: string }>;
@@ -27,7 +30,7 @@ export class TeacherQuickLoginState {
 	private disposed = false;
 	private scope: number;
 	private request: { id: string; selection: string } | undefined;
-	private timeout: ReturnType<typeof setTimeout> | undefined;
+	private cancelExpiry?: () => void;
 	constructor(private teacherId: string, private readonly port: QuickLoginPort) {
 		this.scope = port.scope();
 	}
@@ -38,7 +41,8 @@ export class TeacherQuickLoginState {
 
 	clear = () => {
 		this.generation++;
-		clearTimeout(this.timeout);
+		this.cancelExpiry?.();
+		this.cancelExpiry = undefined;
 		this.code = '';
 	};
 
@@ -108,10 +112,10 @@ export class TeacherQuickLoginState {
 		const generation = this.generation;
 		try {
 			const result = await this.port.reveal(this.teacherId);
-			if (!this.current || generation !== this.generation || document.hidden)
+			if (!this.current || generation !== this.generation || this.port.hidden())
 				return;
 			this.code = result.code;
-			this.timeout = setTimeout(this.clear, Math.max(0, Math.min(60000, (this.options?.active?.expiry ?? Infinity) - Date.now())));
+			this.cancelExpiry = this.port.schedule(this.clear, Math.max(0, Math.min(60000, (this.options?.active?.expiry ?? Infinity) - this.port.now())));
 		}
 		catch {
 			if (this.current && generation === this.generation) {

@@ -1,7 +1,7 @@
+import type { getBrowserSchoolClient } from '$lib/api/school-client';
 import type { PageQueryRequest } from '$lib/queries/page-status';
 import type { TeacherAssignmentsPageState } from '../teacher-assignments-page.svelte';
 import { academicContext } from '$lib/academic/context.svelte';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { fetchTeacherAssignmentsHubData } from '$lib/api/teacher-assignments-hub-data';
 import { authSession } from '$lib/auth/session.svelte';
 import { listPageHasItems, resolvePageLoad } from '$lib/queries/page-status';
@@ -16,7 +16,7 @@ function hubScopeFromContext() {
 	};
 }
 
-export function querySchoolTeacherAssignmentsPage(state: TeacherAssignmentsPageState) {
+export function querySchoolTeacherAssignmentsPage(currentClient: typeof getBrowserSchoolClient, state: TeacherAssignmentsPageState) {
 	return (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
 		empty: () => ({}),
 		load: async (signal) => {
@@ -26,7 +26,7 @@ export function querySchoolTeacherAssignmentsPage(state: TeacherAssignmentsPageS
 				state.seed([], [], []);
 				return {};
 			}
-			const data = await fetchTeacherAssignmentsHubData(getBrowserSchoolClient(), scope);
+			const data = await fetchTeacherAssignmentsHubData(currentClient(), scope);
 			signal.throwIfAborted();
 			state.seed(data.teachers, data.assignments, data.classSubjects);
 			return {};

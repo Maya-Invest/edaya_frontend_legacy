@@ -1,3 +1,4 @@
+import { schedule } from '$lib/composition/schedule';
 import { onDestroy } from 'svelte';
 
 export function listHref(url: URL): string {
@@ -18,6 +19,7 @@ export interface ListFiltersSyncConfig<T extends Record<string, string>> {
 	write: (url: URL, values: T) => string;
 	goto: (href: string) => void;
 	debounceMs?: number;
+	schedule?: (callback: () => void, delay: number) => () => void;
 	/** Route owners that provide explicit teardown may instantiate outside a component. */
 	manualDisposal?: boolean;
 }
@@ -26,7 +28,7 @@ export class ListFiltersState<T extends Record<string, string>> {
 	values = $state<T>({} as T);
 	ready = $state(false);
 
-	private timer: ReturnType<typeof setTimeout> | undefined;
+	private cancelPending?: () => void;
 
 	constructor(
 		private readonly config: ListFiltersSyncConfig<T>,
@@ -41,13 +43,13 @@ export class ListFiltersState<T extends Record<string, string>> {
 	}
 
 	dispose() {
-		clearTimeout(this.timer);
-		this.timer = undefined;
+		this.cancelPending?.();
+		this.cancelPending = undefined;
 	}
 
 	restore(next: T) {
-		clearTimeout(this.timer);
-		this.timer = undefined;
+		this.cancelPending?.();
+		this.cancelPending = undefined;
 		this.hydrate(next);
 	}
 
@@ -56,7 +58,7 @@ export class ListFiltersState<T extends Record<string, string>> {
 			return;
 		}
 		// Debounced URL sync can lag behind in-memory edits — keep local values until it flushes.
-		if (this.ready && this.timer !== undefined) {
+		if (this.ready && this.cancelPending !== undefined) {
 			const merged = { ...next, ...this.values };
 			if (!filtersEqual(this.values, merged)) {
 				this.values = merged;
@@ -83,8 +85,8 @@ export class ListFiltersState<T extends Record<string, string>> {
 			return;
 		}
 		this.values = { ...this.values, ...partial };
-		clearTimeout(this.timer);
-		this.timer = undefined;
+		this.cancelPending?.();
+		this.cancelPending = undefined;
 		this.syncNow();
 	}
 
@@ -92,9 +94,9 @@ export class ListFiltersState<T extends Record<string, string>> {
 		if (!this.ready) {
 			return;
 		}
-		clearTimeout(this.timer);
-		this.timer = setTimeout(() => {
-			this.timer = undefined;
+		this.cancelPending?.();
+		this.cancelPending = (this.config.schedule ?? schedule)(() => {
+			this.cancelPending = undefined;
 			this.syncNow();
 		}, this.config.debounceMs ?? 400);
 	}
@@ -103,8 +105,8 @@ export class ListFiltersState<T extends Record<string, string>> {
 		if (!this.ready) {
 			return;
 		}
-		clearTimeout(this.timer);
-		this.timer = undefined;
+		this.cancelPending?.();
+		this.cancelPending = undefined;
 		const currentUrl = this.config.getUrl();
 		const href = this.config.write(currentUrl, this.values);
 		if (href === listHref(currentUrl)) {

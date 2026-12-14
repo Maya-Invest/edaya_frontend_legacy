@@ -223,13 +223,13 @@ test('artifact setup freezes dependencies while finalization only joins results'
   expect(workflow('_finalize.yml').on.workflow_call.inputs.release_mode.default).toBe(false)
   expect(workflow('_finalize.yml').jobs.qualification.steps.at(-1).with.release_mode).toBe('${{ inputs.release_mode }}')
   const browser = finalize.findIndex((step: any) => step.with?.name === 'frontend-journeys-${{ github.run_id }}-${{ github.run_attempt }}')
-  const verify = finalize.findIndex((step: any) => step.with?.name === 'frontend-visual-${{ github.run_id }}-${{ github.run_attempt }}')
+  expect(JSON.stringify(finalize)).not.toMatch(/frontend-visual|with-visual|test visual/)
   expect(finalize.find((step: any) => step.run?.includes('ci validate')).if).toBe('inputs.release_mode != \'true\'')
   expect(finalize.find((step: any) => step.run?.includes('ci finalize')).if).toBe('inputs.release_mode == \'true\'')
   expect(finalize.find((step: any) => step.with?.name?.startsWith('browser-results-')).if).toBe('inputs.release_mode == \'true\'')
   expect(browser).toBeGreaterThan(-1)
-  expect(verify).toBeGreaterThan(browser)
-  expect(verify).toBeLessThan(finalize.findIndex((step: any) => step.run?.includes('ci finalize')))
+  for (const command of ['ci validate', 'ci finalize'])
+    expect(browser).toBeLessThan(finalize.findIndex((step: any) => step.run?.includes(command)))
   expect(artifact.with.name).toBe('qualified-${{ github.run_id }}-${{ github.run_attempt }}')
   expect(artifact.with.path).toContain('apps/webapp/build/')
   expect(artifact.with.path).toContain('apps/webadmin/build/')
@@ -309,19 +309,17 @@ test('the mock job uses the prepared client without backend checkout or release 
   expect(JSON.stringify(job)).not.toMatch(/BACKEND_CHECKOUT_TOKEN|edaya_backend|stages\/integration|test qualification/)
 })
 
-test('PR checks run both frontend suites and require no runtime or credential after preparation', () => {
+test('frontend journeys are mandatory and screenshot comparisons stay local', () => {
   const validation = workflow('pr_validation.yml').jobs.integration
   expect(validation.secrets).toBeUndefined()
   expect(validation.with.release_mode).toBeUndefined()
   const definition = workflow('_integration_test.yml')
   expect(definition.on.workflow_call.inputs.release_mode.default).toBe(false)
   expect(definition.on.workflow_call.secrets.BACKEND_CHECKOUT_TOKEN.required).toBe(false)
-  for (const name of ['frontend', 'visual']) {
-    const job = definition.jobs[name]
-    expect(job.if).toBeUndefined()
-    expect(job.steps.map((step: any) => step.run)).toContain(name === 'visual' ? 'bun run repo test visual' : 'bun run repo test integration')
-    expect(JSON.stringify(job)).not.toMatch(/BACKEND_CHECKOUT_TOKEN|edaya_backend|EDAYA_CAPTURE_REFERENCE|EDAYA_BROWSER_BUILD/)
-  }
+  expect(definition.jobs.visual).toBeUndefined()
+  expect(JSON.stringify(definition.jobs)).not.toMatch(/test visual|frontend-visual|EDAYA_VISUAL_RUNNER/)
+  expect(definition.jobs.frontend.if).toBeUndefined()
+  expect(JSON.stringify(definition.jobs.frontend)).not.toMatch(/EDAYA_CAPTURE_REFERENCE|EDAYA_BROWSER_BUILD/)
 })
 
 test('only releases pin a Rust Worker and require its browser and performance evidence', () => {

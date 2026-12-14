@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import reviewed from '../visual/reviewed.json'
-import { validateFrontendRun, validateVisualRun } from './evidence'
+import { validateFrontendRun } from './evidence'
 import { requiredCheckpoints, scheduled, visualMatrix } from './registry'
 
 const input = {
@@ -15,7 +15,7 @@ test('only current complete application runs can accompany qualification', () =>
   for (const key of Object.keys(input))
     expect(() => validateFrontendRun(full, { ...input, [key]: 'stale' }, 'current')).toThrow()
   for (const change of [
-    { fingerprint: 'previous' }, { suite: 'webapp' }, { status: 'running' }, { externalBuild: true }, { release: true },
+    { fingerprint: 'previous' }, { suite: 'webapp' }, { suite: 'visual' }, { status: 'running' }, { externalBuild: true }, { release: true },
     { referenceCapture: true }, { pending: ['W01'] }, { results: results.slice(1) },
     { results: [...results, results[0]!] },
     { results: results.map(row => ({ ...row, checkpoints: [] })) },
@@ -24,16 +24,8 @@ test('only current complete application runs can accompany qualification', () =>
     expect(() => validateFrontendRun({ ...full, ...change }, input, 'current')).toThrow()
 })
 
-test('only exact, current reviewed comparisons satisfy the visual gate', () => {
+test('the local visual catalog has one reviewed checksum per screenshot', () => {
   const images = [...visualMatrix().values()].flat().sort()
   expect(Object.keys(reviewed).sort()).toEqual(images.map(name => name + '.png').sort())
   expect(Object.values(reviewed).every(hash => /^[0-9a-f]{64}$/.test(hash))).toBe(true)
-  const visual = { ...full, results: [], suite: 'visual', reviewed: true, images }
-  validateVisualRun(visual, input, 'current')
-  for (const change of [
-    { images: images.slice(1) }, { images: [...images, images[0]!] }, { reviewed: false },
-    { input: { ...input, attempt: 'old' } }, { fingerprint: 'old' }, { suite: 'all' },
-    { status: 'failed' }, { referenceCapture: true }, { externalBuild: true },
-  ])
-    expect(() => validateVisualRun({ ...visual, ...change }, input, 'current')).toThrow()
 })

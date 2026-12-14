@@ -2,7 +2,6 @@ import type { OperationsPort } from '../../lib/application/ports';
 import { deferred, fakePort } from '@edaya/web-testing';
 import { expect, test } from 'bun:test';
 import { mountStore, operator, settle } from '../../../tests/support/store';
-import { route } from '../../../tests/support/sveltekit-mocks';
 import { createActivityState } from './state.svelte';
 
 type Page = Awaited<ReturnType<OperationsPort['listActivity']>>;
@@ -27,8 +26,8 @@ test('activity filters survive detail navigation without reloading and paginatio
 			return input.offset ? { items: [event] } : first.promise;
 		},
 	});
-	route.href = 'http://localhost/activity?actorId=actor&outcome=succeeded';
 	const deps = await operator('PLATFORM_AUDIT_READ');
+	deps.navigation.url.href = 'http://localhost/activity?actorId=actor&outcome=succeeded';
 	const { state } = mountStore(() => createActivityState({ ...deps, operations }));
 	expect(state.loading).toBe(true);
 	state.paginate(1);

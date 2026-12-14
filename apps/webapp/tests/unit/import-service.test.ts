@@ -70,3 +70,37 @@ test('a pending report from a closed batch cannot overwrite a new template downl
 	expect(requests).toEqual([{ batchId: 'batch', fileId: 'version', format: 'xlsx' }, { type: 'students', format: 'csv' }]);
 	expect(saved).toEqual(['students.csv']);
 });
+
+for (const type of [
+	'guardians',
+	'staff',
+	'teachers',
+	'classes',
+	'subjects',
+	'teacher_assignments',
+	'chapters',
+	'billing',
+	'payments',
+] as const) {
+	test(`submit ${type} import with a stable batch and file identity`, async () => {
+		const calls: unknown[] = [];
+		const port = fakePort<ImportPort>({
+			submit: async (input) => {
+				calls.push(input);
+				throw new Error('rejected');
+			},
+		});
+		const service = importService(() => port, {
+			encode: bytes => Buffer.from(bytes).toString('base64'),
+			download: () => {},
+			limitMessage: () => 'too large',
+		}, request => request());
+		const file = { name: `${type}.csv`, size: 1, arrayBuffer: async () => new Uint8Array([97]).buffer };
+		for (let attempt = 0; attempt < 2; attempt++)
+			await expect(service.submit('batch', file, type, 'file', () => true)).rejects.toThrow('rejected');
+		const request = { batchId: 'batch', fileId: 'file', type, fileName: file.name, base64: 'YQ==' };
+		expect(calls).toEqual([request, request]);
+		await expect(service.submit('batch', file, type, 'file', () => false)).rejects.toThrow('Import closed');
+		expect(calls).toHaveLength(2);
+	});
+}

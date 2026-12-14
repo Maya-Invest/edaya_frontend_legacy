@@ -8,6 +8,7 @@ const success = (body: unknown) => ({ status: 200, body })
 
 export function operations(data: typeof fixture, list: (items: unknown[], input: Input) => unknown) {
   const { actorId, subjectId, email, permissions } = data.operator
+  const delivery = { id: 'delivery', schoolId: 'browser-school', title: 'Browser notification', status: 'sent', createdAt, updatedAt: createdAt }
   const audit: Input[] = []
   const grants: Input[] = []
   const replies: Input[] = []
@@ -81,7 +82,11 @@ export function operations(data: typeof fixture, list: (items: unknown[], input:
         return success(grant)
       }
       case '/core/platform/operations/list': return success(list([], input))
-      case '/core/platform/notification-deliveries/list': return success({ items: [] })
+      case '/core/platform/notification-deliveries/list': return success({ items: [{ ...delivery, detail: 'full', channels: [] }] })
+      case '/core/platform/notification-deliveries/inspect':
+        if (input.deliveryId !== delivery.id)
+          throw new Error('Unknown notification delivery')
+        return success({ delivery, detail: 'full', contactsMasked: true, channels: [] })
       case '/core/platform/accounts/inspect':
         return success({ subjectId: 'customer', email: input.email, status: 'active', identifiers: [], totpEnabled: false, activeSessions, linkedSchoolIds: ['browser-school'] })
       case '/core/platform/accounts/revoke-sessions': {

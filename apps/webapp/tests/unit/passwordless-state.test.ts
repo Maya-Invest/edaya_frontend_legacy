@@ -1,15 +1,14 @@
-import { fakePort, testClock } from '@edaya/web-testing';
 import type { PasswordlessPort } from '$lib/application/passwordless';
 import type { AuthFailure, AuthOutcome, AuthTerms, PrimaryStatus } from '$lib/auth/client';
+import { fakePort, testClock } from '@edaya/web-testing';
 import { beforeEach, describe, expect, test } from 'bun:test';
-
 
 const calls: Array<{ method: string; args: unknown[] }> = [];
 let outcome: { data: AuthOutcome | null; error: AuthFailure | null };
 let termsResponse: { data: AuthTerms | null; error: AuthFailure | null };
 let readTerms: () => Promise<typeof termsResponse>;
 let peek: () => Promise<{ data: { challenge: string; otp: string; expiresAt: number } | null; error: null }>;
-const methods = ['startOtp', 'linkIdentifier', 'enroll', 'verifyOtp', 'verifyTotp', 'recover', 'confirmEnrollment'];
+const methods = ['startOtp', 'resendOtp', 'linkIdentifier', 'enroll', 'verifyOtp', 'verifyTotp', 'recover', 'confirmEnrollment'];
 function dependencies(): PasswordlessPort {
 	const clock = testClock(Date.now());
 	const record = (method: string) => async (...args: unknown[]) => {
@@ -49,8 +48,10 @@ describe('shared authentication state ownership', () => {
 	});
 	test('owns enrollment, primary, authenticator, recovery and linked-contact requests', async () => {
 		for (const [stage, recovery, enroll, expected] of [
-			['form', false, true, 'enroll'], ['primary_required', false, false, 'verifyOtp'],
-			['enrollment_required', false, false, 'confirmEnrollment'], ['totp_required', false, false, 'verifyTotp'],
+			['form', false, true, 'enroll'],
+			['primary_required', false, false, 'verifyOtp'],
+			['enrollment_required', false, false, 'confirmEnrollment'],
+			['totp_required', false, false, 'verifyTotp'],
 			['totp_required', true, false, 'recover'],
 		] as const) {
 			const state = new PasswordlessPanelState(dependencies()); state.state = stage; state.recovery = recovery; state.challenge = 'challenge'; state.code = 'code';
@@ -71,12 +72,15 @@ describe('shared authentication state ownership', () => {
 		for (const change of ['replace', 'expire', 'hide'] as const) {
 			let current = primary(); let now = 0; let finish!: (value: Awaited<ReturnType<typeof peek>>) => void;
 			let filled = '';
-			peek = () => new Promise(resolve => { finish = resolve; });
+			peek = () => new Promise((resolve) => { finish = resolve; });
 			const state = new TestOtpPanelState(otpAccess, () => current, () => false, () => now, (code) => { filled = code; }, () => { filled = ''; }); state.synchronize();
 			const read = state.enter();
-			if (change === 'replace') current = primary('next');
-			if (change === 'expire') now = 1001;
-			if (change === 'hide') state.visible = false;
+			if (change === 'replace')
+				current = primary('next');
+			if (change === 'expire')
+				now = 1001;
+			if (change === 'hide')
+				state.visible = false;
 			state.synchronize(); finish({ data: { challenge: 'first', otp: '123456', expiresAt: 1000 }, error: null }); await read;
 			expect(state.otp).toBe(''); expect(state.loading).toBe(false); expect(filled).toBe('');
 		}
@@ -127,7 +131,7 @@ describe('terms acceptance before authentication', () => {
 	test('stale locale responses cannot replace the latest document', async () => {
 		const state = new PasswordlessPanelState(dependencies());
 		let finish!: (value: typeof termsResponse) => void;
-		readTerms = () => new Promise(resolve => { finish = resolve; });
+		readTerms = () => new Promise((resolve) => { finish = resolve; });
 		const first = state.loadTerms('fr');
 		readTerms = async () => ({ data: publishedTerms('new'), error: null });
 		await state.loadTerms('en');
@@ -146,8 +150,42 @@ describe('terms acceptance before authentication', () => {
 });
 
 test('discarding account verification clears transient secrets and recovery codes', () => {
- const state = new PasswordlessPanelState(dependencies());
- state.state = 'recovery_codes'; state.secret = 'synthetic-secret'; state.code = 'synthetic-code'; state.recoveryCodes = ['synthetic-recovery']; state.reauthenticationRequired = true;
- state.reset();
- expect(state.secret).toBe(''); expect(state.code).toBe(''); expect(state.recoveryCodes).toEqual([]); expect(state.reauthenticationRequired).toBe(false);
+	const state = new PasswordlessPanelState(dependencies());
+	state.state = 'recovery_codes'; state.secret = 'synthetic-secret'; state.code = 'synthetic-code'; state.recoveryCodes = ['synthetic-recovery']; state.reauthenticationRequired = true;
+	state.reset();
+	expect(state.secret).toBe(''); expect(state.code).toBe(''); expect(state.recoveryCodes).toEqual([]); expect(state.reauthenticationRequired).toBe(false);
+});
+
+test('phone sign in prefers WhatsApp and sends SMS only when the challenge permits switching', async () => {
+	const state = new PasswordlessPanelState(dependencies());
+	await state.loadTerms('en');
+	state.phoneAvailable = true;
+	state.phoneMethods = ['whatsapp', 'sms'];
+	outcome = { data: { ...primary(), channel: 'whatsapp', actions: { resend: true, sms: true } }, error: null };
+	await state.submit({ ...input, email: '+2250712345678' });
+	expect(calls[0]?.args[0]).toMatchObject({ kind: 'phone', channel: 'whatsapp', value: '+2250712345678' });
+	await state.resend('sms', input.onComplete);
+	expect(calls).toHaveLength(1);
+	state.now += 100;
+	expect(state.canSms).toBe(true);
+	await state.resend('sms', input.onComplete);
+	expect(calls[1]).toMatchObject({ method: 'resendOtp', args: ['first', 'sms', expect.any(String)] });
+});
+
+test('email challenge enforces cooldown, replaces the challenge on resend and reports expiry', async () => {
+	const state = new PasswordlessPanelState(dependencies());
+	await state.loadTerms('en');
+	await state.submit(input);
+	expect(state.canResend).toBe(false);
+	state.now += 100;
+	expect(state.canResend).toBe(true);
+	outcome = { data: primary('new'), error: null };
+	await state.resend('resend', input.onComplete);
+	expect(calls[1]).toMatchObject({ method: 'resendOtp', args: ['first', 'resend', expect.any(String)] });
+	expect(state.challenge).toBe('new');
+	outcome = { data: null, error: { code: 'challenge_expired', message: 'expired' } };
+	state.code = '123456';
+	await state.submit(input);
+	expect(calls[2]?.args[0]).toBe('new');
+	expect(state.error).toBe('auth.error.challengeExpired');
 });

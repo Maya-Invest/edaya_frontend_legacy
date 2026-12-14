@@ -10,6 +10,7 @@ import { stageContext } from '../../repo/ops/qualification'
 import { root, run, writeJson } from '../../repo/ops/runtime'
 import { journeyFingerprint, validateFrontendRun } from './evidence'
 import { assertRegistry, inventory, verifyReport } from './registry'
+import unitOwners from '../../../apps/webapp/tests/fixtures/frontend-owners.json'
 import baseline from './responsibilities.json'
 
 interface Result {
@@ -17,22 +18,44 @@ interface Result {
   status: string
 }
 
-// A candidate checkpoint cannot stand in for the still-required compatibility test.
-export function reconcile(rows: Responsibility[], results: Result[], journeys: { id: string, checkpoints: string[] }[]) {
+interface Journey { id: string, checkpoints: string[] }
+
+function validateResults(rows: Responsibility[], results: Result[], journeys: Journey[], includeRust: boolean) {
   assertRegistry(rows, baseline)
-  const pending = new Set(rows.filter(row => row.layer === 'unit' || row.layer === 'compatibility').map(row => row.replacement))
+  const pending = new Set(rows.filter(row => row.layer === 'unit' || (includeRust && row.layer === 'compatibility')).map(row => row.replacement))
+  for (const row of rows)
+    if (row.unit) pending.add(row.unit)
   for (const { owner, status } of results) {
     if (!pending.delete(owner) || status !== 'passed')
       throw new Error('Unexpected, duplicate or unsuccessful result ' + owner)
   }
   if (pending.size) throw new Error('Missing results for ' + [...pending].join(', '))
   const checks = new Map(journeys.map(row => [row.id, new Set(row.checkpoints)]))
-  return rows.map((row) => {
+  if (checks.size !== journeys.length) throw new Error('Duplicate frontend journey')
+  for (const row of rows) {
+    if (row.suiteJourneys?.some(id => !checks.has(id)))
+      throw new Error('Incomplete frontend suite evidence for ' + row.id)
     if (row.candidate) {
       const observed = checks.get(row.candidate)
       if (!row.checkpoints?.every(name => observed?.has(name)))
         throw new Error('Missing journey evidence for ' + row.id)
     }
+  }
+}
+
+// A frontend assertion cannot prove a Rust suite passed.
+export function frontendCoverage(rows: Responsibility[], units: Result[], journeys: Journey[]) {
+  validateResults(rows, units, journeys, false)
+  return rows.filter(row => row.layer !== 'visual').map(row => ({
+    id: row.id, application: row.application, feature: row.feature, behavior: row.behavior,
+    unit: row.layer === 'unit' ? row.replacement : row.unit,
+    journey: row.candidate, checkpoints: row.checkpoints, suiteJourneys: row.suiteJourneys,
+  }))
+}
+
+export function reconcile(rows: Responsibility[], results: Result[], journeys: Journey[]) {
+  validateResults(rows, results, journeys, true)
+  return rows.map((row) => {
     // The approved comparison set and the legacy screenshot catalog have different IDs.
     const observed = row.layer === 'visual' ? 'unverified' : 'passed'
     return { ...row, observed, retired: false }
@@ -41,18 +64,20 @@ export function reconcile(rows: Responsibility[], results: Result[], journeys: {
 
 const webapp = resolve(root, 'apps/webapp')
 
-function redirects(): Result[] {
-  const proc = Bun.spawnSync([process.execPath, 'test', './tests/unit/legacy-redirects.test.ts'], {
+// The runner validates the exact file, title, assertion count and outcome in a fresh JUnit report.
+export function frontendUnits(): Result[] {
+  const proc = Bun.spawnSync([process.execPath, 'scripts/unit-tests.ts'], {
     cwd: webapp,
     env: { ...process.env, NO_COLOR: '1' },
   })
   const log = stripVTControlCharacters(proc.stderr.toString() + proc.stdout.toString())
   if (proc.exitCode !== 0 || /^\((?:skip|todo|fail)\)/m.test(log))
-    throw new Error('Redirect unit tests did not complete')
-  return [...log.matchAll(/^\(pass\) redirects (.+?) to its exact destination/gm)].map(([, route]) => {
+    throw new Error('Frontend unit tests did not complete')
+  const redirects = [...log.matchAll(/^\(pass\) redirects (.+?) to its exact destination/gm)].map(([, route]) => {
     const path = route!.replace('/(tabs)', '').replace('/[...path]', '').replaceAll('[[', '[').replaceAll(']]', ']')
     return { owner: 'tests/unit/legacy-redirects.test.ts#/' + path, status: 'passed' }
   })
+  return [...redirects, ...[...new Set(Object.values(unitOwners))].map(owner => ({ owner, status: 'passed' }))]
 }
 
 function read(path: string) {
@@ -84,7 +109,9 @@ async function compatibility(runId: string, fingerprint: string) {
 
 if (import.meta.main) {
   const dir = resolve(root, '.ci-evidence/frontend')
-  const output = resolve(dir, 'reconciliation.json')
+  const standalone = process.argv[2] === '--frontend-only'
+  if (process.argv.length > (standalone ? 3 : 2)) throw new Error('Expected only --frontend-only or no arguments')
+  const output = resolve(dir, standalone ? 'frontend-coverage.json' : 'reconciliation.json')
   rmSync(output, { force: true })
   const rows = await inventory()
   const input = await stageContext()
@@ -93,9 +120,17 @@ if (import.meta.main) {
   if (!isDeepStrictEqual(rows, read(resolve(dir, 'inventory.json')))
     || !isDeepStrictEqual(verifyReport(read(resolve(dir, 'playwright.json'))), summary.results))
     throw new Error('Browser evidence does not match the current inventory or report')
+  if (standalone) {
+    const ledger = frontendCoverage(rows, frontendUnits(), summary.results)
+    if (journeyFingerprint() !== summary.fingerprint || !isDeepStrictEqual(summary, read(resolve(dir, 'summary.json'))))
+      throw new Error('Sources or browser attempt changed during frontend reconciliation')
+    writeJson(output, { scope: 'frontend-only', releaseQualified: false, input, fingerprint: summary.fingerprint, ledger })
+    console.log(ledger.length + ' frontend assignments verified. Rust results and visual comparisons are separate.')
+    process.exit(0)
+  }
   const { runId } = read(resolve(root, '.ci-evidence/results.json'))
   const fingerprint = sourceFingerprint()
-  const results = [...await compatibility(runId, fingerprint), ...redirects()]
+  const results = [...await compatibility(runId, fingerprint), ...frontendUnits()]
   const ledger = reconcile(rows, results, summary.results)
   const passed = ledger.filter(row => row.observed === 'passed').length
   if (journeyFingerprint() !== summary.fingerprint || read(resolve(root, '.ci-evidence/results.json')).runId !== runId)

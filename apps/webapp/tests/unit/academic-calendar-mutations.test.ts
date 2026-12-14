@@ -124,3 +124,11 @@ test('a scope change after creating the year prevents further draft writes', asy
 	expect(created).not.toHaveBeenCalled();
 	expect(refreshed).not.toHaveBeenCalled();
 });
+
+test('publishing targets the selected year and refreshes only after success', async () => {
+	const publishYear = mock(async (_id: string) => true);
+	const service = calendar({ publishYear });
+	expect(await service.publishYear('selected')).toBe(true);
+	expect(publishYear.mock.calls).toEqual([['selected']]);
+	expect(refreshed).toHaveBeenCalledTimes(1);
+});

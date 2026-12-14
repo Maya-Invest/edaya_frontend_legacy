@@ -4,7 +4,6 @@ import type { PeriodGridPageSlice } from './lib/period-grid-helpers';
 import { academicContext } from '$lib/academic/context.svelte';
 import { authSession } from '$lib/auth/session.svelte';
 import { t } from '$lib/i18n';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { hasPermission } from '$lib/permissions';
 import { getContext, setContext } from 'svelte';
@@ -59,7 +58,7 @@ export class PeriodGridPageState {
 		this.selectedYearId = selectedYearId;
 		const canonicalHref = writePeriodGridYear(url, selectedYearId);
 		if (canonicalHref !== `${url.pathname}${url.search}`) {
-			void appGoto(canonicalHref, {
+			void this.ports.navigate(canonicalHref, {
 				replaceState: true,
 				keepFocus: true,
 				noScroll: true,
@@ -73,7 +72,7 @@ export class PeriodGridPageState {
 		if (href === `${this.getUrl().pathname}${this.getUrl().search}`) {
 			return;
 		}
-		void appGoto(href, {
+		void this.ports.navigate(href, {
 			replaceState: true,
 			keepFocus: true,
 			noScroll: true,

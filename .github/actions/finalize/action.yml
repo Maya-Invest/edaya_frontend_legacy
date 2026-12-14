@@ -29,10 +29,6 @@ runs:
       with:
         name: frontend-journeys-${{ github.run_id }}-${{ github.run_attempt }}
         path: .ci-evidence/frontend
-    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-      with:
-        name: frontend-visual-${{ github.run_id }}-${{ github.run_attempt }}
-        path: .ci-evidence/visual
     - shell: bash
       if: inputs.release_mode != 'true'
       env:
