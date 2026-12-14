@@ -1,0 +1,740 @@
+{
+  "methods": {
+    "teacherCodesAvailable": true,
+    "publicAccountRegistration": true,
+    "methods": [
+      {
+        "key": "email_otp",
+        "kind": "email",
+        "available": true,
+        "channels": [
+          "email"
+        ]
+      },
+      {
+        "key": "phone_otp",
+        "kind": "phone",
+        "available": true,
+        "channels": [
+          "whatsapp",
+          "sms"
+        ],
+        "defaultChannel": "whatsapp",
+        "methodPrefixes": {
+          "sms": [
+            "+225"
+          ],
+          "whatsapp": [
+            "+22501",
+            "+22505",
+            "+22507"
+          ]
+        },
+        "countries": [
+          "CI"
+        ],
+        "prefixes": [
+          "+22501",
+          "+22505",
+          "+22507"
+        ]
+      }
+    ]
+  },
+  "operator": {
+    "kind": "platform",
+    "actorId": "00000000-0000-4000-8000-000000000001",
+    "subjectId": "subject-admin",
+    "email": "admin@edaya.test",
+    "permissions": [
+      "PLATFORM_SCHOOL_READ",
+      "PLATFORM_SCHOOL_MANAGE",
+      "PLATFORM_SETTINGS_READ",
+      "PLATFORM_SETTINGS_MANAGE",
+      "PLATFORM_ORGANIZATION_READ",
+      "PLATFORM_ORGANIZATION_MANAGE",
+      "PLATFORM_INVITATION_READ",
+      "PLATFORM_INVITATION_MANAGE",
+      "PLATFORM_SUPPORT_READ",
+      "PLATFORM_SUPPORT_MANAGE",
+      "PLATFORM_SUPPORT_ACCESS",
+      "PLATFORM_ACCOUNT_READ",
+      "PLATFORM_ACCOUNT_SESSIONS_REVOKE",
+      "PLATFORM_AUDIT_READ",
+      "PLATFORM_OPERATIONS_READ",
+      "PLATFORM_OPERATIONS_RETRY",
+      "PLATFORM_ANALYTICS_READ",
+      "PLATFORM_USER_READ",
+      "PLATFORM_USER_MANAGE",
+      "S2S_CLIENT_READ",
+      "S2S_CLIENT_MANAGE",
+      "PLATFORM_NOTIFICATION_LOG_READ"
+    ],
+    "assuranceLevel": "verified"
+  },
+  "settings": {
+    "profilePhotoMaxBytes": 1048576,
+    "accountInvitationsEnabled": true,
+    "automaticInvitationsDefault": true,
+    "teacherCodesEnabled": true,
+    "teacherCodesDefault": true,
+    "creationInvitationsEnabled": true,
+    "accountInvitationTtlDays": 7,
+    "creationInvitationTtlDays": 7,
+    "ownershipTransferTtlDays": 7,
+    "sparkEnabled": true,
+    "sparkDefault": true,
+    "notifyEmail": true,
+    "notifySms": true,
+    "notifyWhatsapp": true,
+    "notifyPush": true,
+    "revision": 3,
+    "initializedAt": "2026-12-13T12:00:00.000Z"
+  },
+  "invitation": {
+    "email": "invited-school-owner@edaya.test",
+    "locale": "fr",
+    "status": "pending",
+    "expiresAt": "2026-12-20T12:00:00.000Z",
+    "createdBy": "subject-admin",
+    "admittedSubjectId": null,
+    "consumedBy": null,
+    "schoolId": null,
+    "delivery": "pending",
+    "deliveryVersion": 1,
+    "deliveryFailure": null,
+    "outgoingOwner": null,
+    "retainOutgoingStaff": false,
+    "id": "00000000-0000-4000-8000-000000000002",
+    "revision": 1,
+    "createdAt": "2026-12-13T12:00:00.000Z",
+    "expired": false,
+    "onboardingCompleted": false
+  },
+  "review": {
+    "claim": "fixture",
+    "expiresAt": 1797175601384,
+    "schoolName": "EDaya",
+    "maskedContact": "i•••@edaya.test",
+    "kind": "school-creation",
+    "action": "register"
+  },
+  "choices": {
+    "datasets": [
+      {
+        "id": "ci-general-secondary",
+        "version": "1.0.0",
+        "countryCode": "CI",
+        "label": "Enseignement général — Côte d’Ivoire",
+        "isDefault": true
+      }
+    ]
+  },
+  "provision": {
+    "schoolId": "00000000-0000-4000-8000-000000000003",
+    "yearId": "00000000-0000-4000-8000-000000000004",
+    "periodId": "00000000-0000-4000-8000-000000000005",
+    "staff": {
+      "invitedCount": 0,
+      "permissionAssignmentsEnsured": 0
+    },
+    "status": {
+      "wizardCompleted": true,
+      "maxReachedStep": 4,
+      "schoolStepSubmitted": true,
+      "structureStepSubmitted": true
+    },
+    "phases": [
+      {
+        "phase": "registerSchool",
+        "ms": 1
+      },
+      {
+        "phase": "resolveOwnerActor",
+        "ms": 1
+      },
+      {
+        "phase": "ensureAcademicStructure",
+        "ms": 1
+      },
+      {
+        "phase": "structure.curriculum",
+        "ms": 1
+      },
+      {
+        "phase": "structure.classMirrors",
+        "ms": 1
+      },
+      {
+        "phase": "structure.reportCards",
+        "ms": 1
+      },
+      {
+        "phase": "completeWizard",
+        "ms": 1
+      }
+    ],
+    "structure": {
+      "gradeLevelCount": 1,
+      "classGroupCount": 1,
+      "subjectCount": 12,
+      "classSubjectCount": 12,
+      "gradeScaleCount": 1,
+      "reportModuleCount": 3,
+      "reportSubjectAssignmentCount": 12
+    }
+  },
+  "profiles": {
+    "profiles": [
+      {
+        "kind": "staff",
+        "actorId": "00000000-0000-4000-8000-000000000006",
+        "schoolId": "00000000-0000-4000-8000-000000000003",
+        "schoolName": "Invited browser school",
+        "schoolShortName": "Invited browser school"
+      }
+    ]
+  },
+  "permissions": [
+    "SCHOOL_STRUCTURE_READ",
+    "SCHOOL_CONFIGURE",
+    "SCHOOL_LIFECYCLE_MANAGE",
+    "STAFF_READ",
+    "STAFF_MANAGE",
+    "ACCESS_CONTROL_READ",
+    "ACCESS_CONTROL_MANAGE",
+    "SERVICE_ACCOUNT_READ",
+    "SERVICE_ACCOUNT_MANAGE",
+    "ACADEMIC_PROGRAM_READ",
+    "ACADEMIC_PROGRAM_MANAGE",
+    "ACADEMIC_CATALOG_MANAGE",
+    "ACADEMIC_CATALOG_READ",
+    "STUDENT_READ",
+    "STUDENT_CREATE",
+    "STUDENT_MANAGE",
+    "STUDENT_HEALTH_READ",
+    "STUDENT_HEALTH_UPDATE",
+    "STUDENT_NOTE_MANAGE",
+    "STUDENT_NOTE_READ",
+    "PARENT_READ",
+    "PARENT_MANAGE",
+    "ENROLLMENT_READ",
+    "ENROLLMENT_MANAGE",
+    "DISCIPLINE_READ",
+    "DISCIPLINE_CREATE",
+    "DISCIPLINE_MANAGE",
+    "DISCIPLINE_VALIDATE",
+    "ATTENDANCE_READ",
+    "ATTENDANCE_RECORD",
+    "ATTENDANCE_MANAGE",
+    "ATTENDANCE_VALIDATE",
+    "ASSESSMENT_READ",
+    "ASSESSMENT_MANAGE",
+    "GRADE_SCALE_CONFIGURE",
+    "GRADE_READ",
+    "GRADE_MANAGE",
+    "GRADE_VALIDATE",
+    "REPORT_CARD_READ",
+    "REPORT_CARD_CONFIGURE",
+    "REPORT_CARD_GENERATE",
+    "REPORT_CARD_PUBLISH",
+    "REPORT_CARD_EXPORT",
+    "REPORT_CARD_COMMENT",
+    "REPORT_CARD_REVIEW_COMMENTS",
+    "CLASS_LOGBOOK_READ",
+    "CLASS_LOGBOOK_MANAGE",
+    "CLASS_LOGBOOK_VALIDATE",
+    "TIMETABLE_READ",
+    "TIMETABLE_MANAGE",
+    "FINANCIAL_CONFIG_READ",
+    "FINANCIAL_CATALOG_MANAGE",
+    "PAYMENT_READ",
+    "PAYMENT_RECORD",
+    "PAYMENT_ALLOCATE",
+    "PAYMENT_CANCEL",
+    "PAYMENT_REVERSE",
+    "FINANCIAL_REPORT_READ",
+    "DOCUMENT_VOID",
+    "FAMILY_FEEDBACK_CAMPAIGN_READ",
+    "FAMILY_FEEDBACK_CAMPAIGN_MANAGE",
+    "FAMILY_FEEDBACK_MODERATE",
+    "FAMILY_FEEDBACK_PUBLISH",
+    "SCHOOL_MESSAGES_READ",
+    "SCHOOL_MESSAGES_REPLY",
+    "TEACHER_MESSAGES_REVIEW",
+    "COMMUNICATION_READ",
+    "COMMUNICATION_DRAFT_MANAGE",
+    "COMMUNICATION_SEND",
+    "COMMUNICATION_SEND_BROADCAST",
+    "NOTIFICATION_LOG_READ",
+    "RESOURCE_READ",
+    "RESOURCE_CONFIGURE",
+    "ATTACHMENT_READ",
+    "ATTACHMENT_CONFIGURE",
+    "RESOURCE_ASSIGNMENT_MANAGE",
+    "RESOURCE_ASSIGNMENT_READ",
+    "CLASS_READ",
+    "GUARDIAN_SELF_READ",
+    "OVERDUE_BALANCE_READ",
+    "PERSONAL_COMMUNICATIONS_READ",
+    "WORKSPACE_ACCESS"
+  ],
+  "staff": {
+    "id": "00000000-0000-4000-8000-000000000006",
+    "schoolId": "00000000-0000-4000-8000-000000000003",
+    "firstName": "Owner",
+    "lastName": "Account",
+    "email": "invited-school-owner@edaya.test",
+    "subjectId": "subject-owner",
+    "accountKind": "human",
+    "serviceElevated": false,
+    "isActive": true,
+    "onboardingWizardCompletedAt": "2026-12-13T12:00:00.000Z",
+    "onboardingMaxReachedStep": 4,
+    "createdAt": "2026-12-13T12:00:00.000Z"
+  },
+  "academic": {
+    "school": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Invited browser school",
+      "shortName": "Invited browser school",
+      "timeZone": "Africa/Abidjan",
+      "financeCurrency": "XOF",
+      "ownerSubjectId": "subject-owner",
+      "country": "Côte d'Ivoire",
+      "city": "Abidjan",
+      "enforceScheduleConflicts": false,
+      "timetableEnforceWorkloadFulfillment": true,
+      "timetableExcludeBreakSlots": true,
+      "timetableMinDayGapSameSubject": 1,
+      "timetablePreferredPeriodDefinitionIds": [],
+      "timetableAllowUnassignedTeacherPlacements": false,
+      "timetableUseHomeroomTeacherFallback": false,
+      "timetableGenerationMode": "weekly",
+      "timetableMinPeriodSpan": 1,
+      "timetableMaxPeriodSpan": 1,
+      "issuanceAssetVersion": 0,
+      "publicBrandingPurposes": [],
+      "createdAt": "2026-12-13T12:00:00.000Z"
+    },
+    "years": [
+      {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "schoolId": "00000000-0000-4000-8000-000000000003",
+        "name": "2026-2027",
+        "shortName": "2026-2027",
+        "startDate": "2026-09-01T00:00:00.000Z",
+        "endDate": "2027-07-03T00:00:00.000Z",
+        "status": "published",
+        "createdAt": "2026-12-13T12:00:00.000Z"
+      }
+    ],
+    "periods": [
+      {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "schoolId": "00000000-0000-4000-8000-000000000003",
+        "academicYearId": "00000000-0000-4000-8000-000000000004",
+        "name": "Trimestre 2",
+        "shortName": "Trimestre 2",
+        "type": "trimester",
+        "startDate": "2027-01-05T00:00:00.000Z",
+        "endDate": "2027-04-03T00:00:00.000Z",
+        "isPublished": true,
+        "createdAt": "2026-12-13T12:00:00.000Z"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "schoolId": "00000000-0000-4000-8000-000000000003",
+        "academicYearId": "00000000-0000-4000-8000-000000000004",
+        "name": "Trimestre 3",
+        "shortName": "Trimestre 3",
+        "type": "trimester",
+        "startDate": "2027-04-20T00:00:00.000Z",
+        "endDate": "2027-07-03T00:00:00.000Z",
+        "isPublished": true,
+        "createdAt": "2026-12-13T12:00:00.000Z"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "schoolId": "00000000-0000-4000-8000-000000000003",
+        "academicYearId": "00000000-0000-4000-8000-000000000004",
+        "name": "Trimestre 1",
+        "shortName": "Trimestre 1",
+        "type": "trimester",
+        "startDate": "2026-09-01T00:00:00.000Z",
+        "endDate": "2026-12-19T00:00:00.000Z",
+        "isPublished": true,
+        "createdAt": "2026-12-13T12:00:00.000Z"
+      }
+    ]
+  },
+  "levels": [
+    {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "reportSettings": [
+        {
+          "academicYearId": "00000000-0000-4000-8000-000000000004",
+          "revision": 1,
+          "passThreshold": 10
+        }
+      ],
+      "gradingPolicies": [
+        {
+          "academicYearId": "00000000-0000-4000-8000-000000000004",
+          "revision": 1,
+          "scale": {
+            "id": "00000000-0000-4000-8000-000000000010",
+            "schoolId": "00000000-0000-4000-8000-000000000003",
+            "name": "Sur 20",
+            "shortName": "Sur 20",
+            "minScore": 0,
+            "maxScore": 20,
+            "decimalPlaces": 2,
+            "roundingMode": "nearest",
+            "intervalConvention": "continuous",
+            "revision": 0,
+            "isDefault": true,
+            "createdAt": "2026-12-13T12:00:00.000Z",
+            "ranges": [
+              {
+                "id": "00000000-0000-4000-8000-000000000011",
+                "letter": "TF",
+                "minScore": 0,
+                "maxScore": 4,
+                "interpretation": "Très-faible"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000012",
+                "letter": "F",
+                "minScore": 4,
+                "maxScore": 6,
+                "interpretation": "Faible"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000013",
+                "letter": "TI",
+                "minScore": 6,
+                "maxScore": 8,
+                "interpretation": "Très-insuffisant"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000014",
+                "letter": "I",
+                "minScore": 8,
+                "maxScore": 10,
+                "interpretation": "Insuffisant"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000015",
+                "letter": "P",
+                "minScore": 10,
+                "maxScore": 12,
+                "interpretation": "Passable"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000016",
+                "letter": "AB",
+                "minScore": 12,
+                "maxScore": 14,
+                "interpretation": "Assez-Bien"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000017",
+                "letter": "B",
+                "minScore": 14,
+                "maxScore": 16,
+                "interpretation": "Bien"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000018",
+                "letter": "TB",
+                "minScore": 16,
+                "maxScore": 18,
+                "interpretation": "Très-Bien"
+              },
+              {
+                "id": "00000000-0000-4000-8000-000000000019",
+                "letter": "EX",
+                "minScore": 18,
+                "maxScore": 20,
+                "interpretation": "Excellent"
+              }
+            ]
+          },
+          "status": "completed"
+        }
+      ],
+      "schoolId": "00000000-0000-4000-8000-000000000003",
+      "name": "Sixième",
+      "shortName": "6ème",
+      "order": 1,
+      "cycle": "Collège",
+      "createdAt": "2026-12-13T12:00:00.000Z"
+    }
+  ],
+  "classes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000020",
+      "schoolId": "00000000-0000-4000-8000-000000000003",
+      "academicYearId": "00000000-0000-4000-8000-000000000004",
+      "gradeLevelId": "00000000-0000-4000-8000-000000000009",
+      "name": "6ème 1",
+      "shortName": "6ème 1",
+      "capacity": 30,
+      "attendanceMode": "session",
+      "createdAt": "2026-12-13T12:00:00.000Z"
+    }
+  ],
+  "counts": {
+    "schoolId": "00000000-0000-4000-8000-000000000003",
+    "activeEnrollmentCountsByClass": {
+      "00000000-0000-4000-8000-000000000020": 0
+    },
+    "studentCount": 0,
+    "guardianCount": 0,
+    "staffCount": 1,
+    "teacherCount": 0
+  },
+  "overview": {
+    "schoolId": "00000000-0000-4000-8000-000000000003",
+    "academicYearId": "00000000-0000-4000-8000-000000000004",
+    "academicPeriodId": "00000000-0000-4000-8000-000000000005",
+    "referenceDate": "2026-12-13",
+    "generatedAt": "2026-12-13T12:00:00.000Z",
+    "kpis": {
+      "studentCount": 0,
+      "staffCount": 1,
+      "overdueFeeCount": 0,
+      "overdueFeeAmount": 0,
+      "publishedReportCardCount": 0,
+      "unpublishedReportCardCount": 0,
+      "attendanceRateToday": null,
+      "absencesToday": 0,
+      "openIncidentCount": 0,
+      "highSeverityIncidentCount": 0,
+      "pendingJustificationCount": 0,
+      "incompleteGradingClassCount": 0
+    },
+    "upcoming": [
+      {
+        "id": "period-end-00000000-0000-4000-8000-000000000005",
+        "date": "2026-12-19",
+        "title": "Trimestre 1",
+        "kind": "report_card_deadline",
+        "highlight": true
+      }
+    ],
+    "classRiskRows": [
+      {
+        "classGroupId": "00000000-0000-4000-8000-000000000020",
+        "className": "6ème 1",
+        "coordinatorName": null,
+        "attendanceRateToday": null,
+        "gradingCompletionPercent": null,
+        "openIncidentCount": 0,
+        "overdueFeeCount": 0,
+        "riskLevel": "normal"
+      }
+    ],
+    "areaHealth": {
+      "students": {
+        "attendanceRateToday": null,
+        "absencesToday": 0,
+        "pendingJustifications": 0
+      },
+      "academics": {
+        "gradingCompletionPercent": null,
+        "publishedReportCards": 0,
+        "totalReportCards": 0,
+        "incompleteGradingClassCount": 0
+      },
+      "finance": {
+        "overdueAmount": 0,
+        "studentsWithBalance": 0,
+        "recentPaymentCount": 0,
+        "recentPaymentAmount": 0
+      },
+      "schoolLife": {
+        "openIncidentCount": 0,
+        "highSeverityIncidentCount": 0,
+        "unresolvedDisciplineCount": 0
+      }
+    },
+    "actionItems": []
+  },
+  "schools": [
+    {
+      "id": "browser-school",
+      "name": "Browser School",
+      "shortName": "BROWSER",
+      "country": null,
+      "city": null,
+      "ownerSubjectId": "fixture-owner",
+      "createdAt": "2026-12-13T12:00:00.000Z",
+      "revision": 0,
+      "policy": {
+        "automaticInvitations": null,
+        "teacherCodes": null,
+        "active": true,
+        "reason": "",
+        "spark": null,
+        "organizationId": null
+      },
+      "effective": {
+        "schoolId": "browser-school",
+        "revision": 0,
+        "systemRevision": 3,
+        "allowedChannels": [
+          "email",
+          "sms",
+          "whatsapp",
+          "push"
+        ],
+        "notifications": null,
+        "active": true,
+        "profilePhotoMaxBytes": 1048576,
+        "accountInvitationsEnabled": true,
+        "automaticInvitations": true,
+        "teacherCodes": true,
+        "accountInvitationTtlDays": 7,
+        "spark": true,
+        "sparkEnforcement": "blocked"
+      },
+      "onboardingCompleted": false,
+      "onboardingStep": 1
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Invited browser school",
+      "shortName": "Invited browser school",
+      "country": "Côte d'Ivoire",
+      "city": "Abidjan",
+      "ownerSubjectId": "subject-owner",
+      "createdAt": "2026-12-13T12:00:00.000Z",
+      "revision": 1,
+      "policy": {
+        "notifications": {
+          "enabled": [
+            "email",
+            "sms",
+            "whatsapp",
+            "push"
+          ],
+          "preferred": "email"
+        },
+        "automaticInvitations": null,
+        "teacherCodes": null,
+        "active": true,
+        "reason": "",
+        "spark": null,
+        "organizationId": null
+      },
+      "effective": {
+        "schoolId": "00000000-0000-4000-8000-000000000003",
+        "revision": 1,
+        "systemRevision": 3,
+        "allowedChannels": [
+          "email",
+          "sms",
+          "whatsapp",
+          "push"
+        ],
+        "notifications": {
+          "enabled": [
+            "email",
+            "sms",
+            "whatsapp",
+            "push"
+          ],
+          "preferred": "email"
+        },
+        "active": true,
+        "profilePhotoMaxBytes": 1048576,
+        "accountInvitationsEnabled": true,
+        "automaticInvitations": true,
+        "teacherCodes": true,
+        "accountInvitationTtlDays": 7,
+        "spark": true,
+        "sparkEnforcement": "blocked"
+      },
+      "onboardingCompleted": true,
+      "onboardingStep": 4
+    }
+  ],
+  "deliveries": {
+    "from": "2026-12-07T00:00:00.000Z",
+    "to": "2026-12-13T12:00:00.000Z",
+    "daily": [
+      {
+        "date": "2026-12-07",
+        "total": 0,
+        "failed": 0,
+        "uncertain": 0,
+        "summaryOnly": 0
+      },
+      {
+        "date": "2026-12-08",
+        "total": 0,
+        "failed": 0,
+        "uncertain": 0,
+        "summaryOnly": 0
+      },
+      {
+        "date": "2026-12-09",
+        "total": 0,
+        "failed": 0,
+        "uncertain": 0,
+        "summaryOnly": 0
+      },
+      {
+        "date": "2026-12-10",
+        "total": 0,
+        "failed": 0,
+        "uncertain": 0,
+        "summaryOnly": 0
+      },
+      {
+        "date": "2026-12-11",
+        "total": 0,
+        "failed": 0,
+        "uncertain": 0,
+        "summaryOnly": 0
+      },
+      {
+        "date": "2026-12-12",
+        "total": 0,
+        "failed": 0,
+        "uncertain": 0,
+        "summaryOnly": 0
+      },
+      {
+        "date": "2026-12-13",
+        "total": 1,
+        "failed": 0,
+        "uncertain": 0,
+        "summaryOnly": 1
+      }
+    ]
+  },
+  "attention": {
+    "jobs": 0,
+    "schools": 0,
+    "support": 0
+  },
+  "metrics": {
+    "asOf": "2026-12-13T12:00:00.000Z",
+    "timeZone": "UTC",
+    "coverageStart": "2026-12-13",
+    "humanActive7": 1,
+    "humanActive30": 1,
+    "machineRequests30": 0,
+    "schools": 2,
+    "invitationCohort": {
+      "from": "2026-11-14T00:00:00.000Z",
+      "to": "2026-12-13T12:00:00.000Z",
+      "issued": 1,
+      "converted": 1,
+      "onboardingCompleted": 1
+    }
+  }
+}

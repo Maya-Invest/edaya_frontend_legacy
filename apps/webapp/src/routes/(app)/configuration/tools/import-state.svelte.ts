@@ -1,23 +1,28 @@
 import type { runMutation } from '$lib/api/mutations/run-mutation';
 import type { components } from '$lib/api/schema';
 import type { PageLoadState } from '$lib/page/load-state';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { entityVersions } from '$lib/entity-versions.svelte';
-import { t } from '$lib/i18n';
-import { ApiError } from '@maya-invest/edaya-api-client';
+import type { importService } from './application/imports';
 import { SvelteMap } from 'svelte/reactivity';
-import { get } from 'svelte/store';
+import { approvedPreview } from './application/imports';
 
 type Batch = components['schemas']['SchoolImportBatch'];
 type Detail = components['schemas']['SchoolImportDetail'];
-type Download = components['schemas']['SchoolImportDownload'];
 export type ImportMode = Batch['defaultOnExisting'];
 export type DurableImportType = Detail['files'][number]['type'];
 const IMPORT_VERSIONS = ['students', 'guardians', 'teachers', 'staff', 'subjects', 'planning', 'enrollments', 'billing', 'payments'] as const;
 
-/** Owns transport and polling. Closing stops polling, never the persisted server batch. */
+export interface ImportDependencies {
+	service: ReturnType<typeof importService>;
+	runMutation: typeof runMutation;
+	translate: (key: string) => string;
+	bump: (key: typeof IMPORT_VERSIONS[number]) => void;
+	status: (error: unknown) => number | undefined;
+	schedule: (callback: () => void, delay: number) => () => void;
+}
+
+/** Closing stops local polling, never the persisted batch. */
 export class DataImportState {
-	constructor(private readonly dependencies: { runMutation: typeof runMutation }) {}
+	constructor(private readonly dependencies: ImportDependencies) {}
 	detail = $state<Detail | null>(null);
 	history = $state<Batch[]>([]);
 	busy = $state(false);
@@ -31,23 +36,26 @@ export class DataImportState {
 	private scope = '';
 	private generation = 0;
 	private readGeneration = 0;
-	private timer: ReturnType<typeof setTimeout> | undefined;
+	private cancelPoll?: () => void;
 	private activeId: string | null = null;
 	private previousCounts = '';
-	private get api() { return getBrowserSchoolClient().imports; }
+	private get service() { return this.dependencies.service; }
+
+	private capture() {
+		const generation = this.generation;
+		return () => generation === this.generation;
+	}
 
 	get canExecute() {
-		return !this.busy && !this.error && !this.previewStale
-			&& this.detail?.batch.state === 'validated'
-			&& Boolean(this.detail.batch.previewDigest)
-			&& this.detail.rows.some(row => row.outcome === 'pending');
+		return !this.busy && !this.error && !this.previewStale && Boolean(approvedPreview(this.detail));
 	}
 
 	disconnect() {
 		this.generation++;
 		this.readGeneration++;
-		clearTimeout(this.timer);
-		this.timer = undefined;
+		this.busy = false;
+		this.cancelPoll?.();
+		this.cancelPoll = undefined;
 		this.loading = false;
 	}
 
@@ -87,7 +95,7 @@ export class DataImportState {
 		const generation = this.generation;
 		this.loading = true;
 		try {
-			const history = await this.api.history({ limit: 100 });
+			const history = await this.service.history();
 			if (generation === this.generation) {
 				this.history = history.batches;
 				this.historyError = '';
@@ -95,7 +103,7 @@ export class DataImportState {
 		}
 		catch {
 			if (generation === this.generation)
-				this.historyError = get(t)('durableImport.historyError');
+				this.historyError = this.dependencies.translate('durableImport.historyError');
 		}
 		finally {
 			if (generation === this.generation)
@@ -110,7 +118,7 @@ export class DataImportState {
 			return;
 		this.loading = true;
 		try {
-			const next = await this.api.history({ limit: 100, before });
+			const next = await this.service.history(before);
 			if (generation === this.generation) {
 				this.history = [...new SvelteMap([...this.history, ...next.batches].map(batch => [batch.id, batch])).values()];
 				this.historyError = '';
@@ -118,7 +126,7 @@ export class DataImportState {
 		}
 		catch {
 			if (generation === this.generation)
-				this.historyError = get(t)('durableImport.historyError');
+				this.historyError = this.dependencies.translate('durableImport.historyError');
 		}
 		finally {
 			if (generation === this.generation)
@@ -133,7 +141,7 @@ export class DataImportState {
 		const counts = JSON.stringify(detail.counts);
 		if (counts !== this.previousCounts) {
 			for (const key of IMPORT_VERSIONS)
-				entityVersions.bump(key);
+				this.dependencies.bump(key);
 			this.previousCounts = counts;
 		}
 	}
@@ -149,8 +157,8 @@ export class DataImportState {
 	}
 
 	async refresh(progressOnly = false): Promise<boolean> {
-		clearTimeout(this.timer);
-		this.timer = undefined;
+		this.cancelPoll?.();
+		this.cancelPoll = undefined;
 		if (!this.activeId)
 			return true;
 		const generation = this.generation;
@@ -161,7 +169,7 @@ export class DataImportState {
 		let completionReadFailed = false;
 		try {
 			if (progressOnly && this.detail) {
-				const status = await this.api.status({ batchId });
+				const status = await this.service.status(batchId);
 				if (!current())
 					return false;
 				this.applyDetail({ ...this.detail, batch: status.batch, counts: status.counts });
@@ -172,7 +180,7 @@ export class DataImportState {
 					return true;
 				}
 			}
-			const detail = await this.api.detail({ batchId });
+			const detail = await this.service.detail(batchId);
 			if (!current())
 				return false;
 			this.applyDetail(detail);
@@ -184,10 +192,11 @@ export class DataImportState {
 		}
 		catch (error) {
 			if (current()) {
-				this.readStatus = error instanceof ApiError && (error.status === 401 || error.status === 403)
+				const status = this.dependencies.status(error);
+				this.readStatus = status === 401 || status === 403
 					? 'denied'
-					: error instanceof ApiError && error.status === 404 ? 'unavailable' : 'error';
-				this.error = get(t)('durableImport.loadError');
+					: status === 404 ? 'unavailable' : 'error';
+				this.error = this.dependencies.translate('durableImport.loadError');
 				if (this.readStatus === 'denied' || this.readStatus === 'unavailable')
 					this.detail = null;
 			}
@@ -195,8 +204,7 @@ export class DataImportState {
 		}
 		finally {
 			if (current() && this.detail && (this.detail.batch.state === 'running' || completionReadFailed)) {
-				clearTimeout(this.timer);
-				this.timer = setTimeout(() => {
+				this.cancelPoll = this.dependencies.schedule(() => {
 					void this.refresh(this.detail?.batch.state === 'running');
 				}, 3000);
 			}
@@ -216,14 +224,17 @@ export class DataImportState {
 					return await request();
 				}
 				catch (error) {
-					if (generation === this.generation && error instanceof ApiError && error.status === 409)
-this.previewStale = true;
-					if (generation === this.generation)
-						this.mutationError = get(t)(error instanceof ApiError && error.status === 409 ? 'mutation.conflict' : 'durableImport.writeError');
+					if (generation === this.generation) {
+						const conflict = this.dependencies.status(error) === 409;
+						if (conflict)
+							this.previewStale = true;
+						this.mutationError = this.dependencies.translate(conflict ? 'mutation.conflict' : 'durableImport.writeError');
+					}
 					throw error;
 				}
 			}, {
-				successMessage: get(t)(message),
+				current: () => generation === this.generation,
+				successMessage: this.dependencies.translate(message),
 				versionKeys: [...IMPORT_VERSIONS],
 				onSuccess: async (confirmed) => {
 					if (generation !== this.generation)
@@ -231,39 +242,35 @@ this.previewStale = true;
 					apply?.(confirmed);
 					if (!await this.refresh() && generation === this.generation) {
 						this.savedRefreshFailed = true;
-						throw new Error(get(t)('mutation.savedRefreshFailed'));
+						throw new Error(this.dependencies.translate('mutation.savedRefreshFailed'));
 					}
 				},
 			});
 			return generation === this.generation ? result : null;
 		}
-		finally { this.busy = false; }
+		finally {
+			if (generation === this.generation)
+				this.busy = false;
+		}
 	}
 
 	create(academicYearId: string, defaultOnExisting: ImportMode, enrollmentEffectiveDate: string) {
-		return this.mutate(() => this.api.create({ academicYearId, defaultOnExisting, enrollmentEffectiveDate: enrollmentEffectiveDate || null }), 'durableImport.created', batch => this.applyBatch(batch));
+		return this.mutate(() => this.service.create(academicYearId, defaultOnExisting, enrollmentEffectiveDate), 'durableImport.created', batch => this.applyBatch(batch));
 	}
 
 	settings(defaultOnExisting: ImportMode, enrollmentEffectiveDate: string) {
 		const batchId = this.detail?.batch.id;
 		if (!batchId)
 			return Promise.resolve(null);
-		return this.mutate(() => this.api.settings({ batchId, defaultOnExisting, enrollmentEffectiveDate: enrollmentEffectiveDate || null }), 'durableImport.settingsSaved', batch => this.applyBatch(batch));
+		return this.mutate(() => this.service.settings(batchId, defaultOnExisting, enrollmentEffectiveDate), 'durableImport.settingsSaved', batch => this.applyBatch(batch));
 	}
 
 	async submit(file: File, type: DurableImportType, fileId?: string) {
 		const batchId = this.detail?.batch.id;
 		if (!batchId)
 			return null;
-		return this.mutate(async () => {
-			if (file.size > 5 * 1024 * 1024)
-				throw new Error(get(t)('durableImport.fileLimit'));
-			const bytes = new Uint8Array(await file.arrayBuffer());
-			let binary = '';
-			for (let offset = 0; offset < bytes.length; offset += 8192)
-				binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
-			return this.api.submit({ batchId, type, fileId, fileName: file.name, base64: btoa(binary) });
-		}, 'durableImport.uploaded', (saved) => {
+		const current = this.capture();
+		return this.mutate(() => this.service.submit(batchId, file, type, fileId, current), 'durableImport.uploaded', (saved) => {
 			this.previewStale = true;
 			if (this.detail)
 				this.detail = { ...this.detail, files: [...this.detail.files.filter(existing => existing.fileId !== saved.fileId), saved] };
@@ -272,81 +279,53 @@ this.previewStale = true;
 
 	validate() {
 		const batchId = this.detail?.batch.id;
-		return batchId ? this.mutate(() => this.api.validate({ batchId }), 'durableImport.validated', detail => this.applyDetail(detail)) : Promise.resolve(null);
+		return batchId ? this.mutate(() => this.service.validate(batchId), 'durableImport.validated', detail => this.applyDetail(detail)) : Promise.resolve(null);
 	}
 
 	confirm() {
-		const batch = this.detail?.batch;
-		if (!batch || !this.canExecute || !batch.previewDigest)
+		const payload = approvedPreview(this.detail);
+		if (!payload || !this.canExecute)
 			return Promise.resolve(null);
-		const payload = { batchId: batch.id, revision: batch.revision, previewDigest: batch.previewDigest };
-		return this.mutate(() => this.api.confirm(payload), 'durableImport.started', result => this.applyBatch(result));
+		return this.mutate(() => this.service.confirm(payload), 'durableImport.started', result => this.applyBatch(result));
 	}
 
 	retry() {
 		const batchId = this.detail?.batch.id;
-		return batchId ? this.mutate(() => this.api.retry({ batchId }), 'durableImport.validated', detail => this.applyDetail(detail)) : Promise.resolve(null);
+		return batchId ? this.mutate(() => this.service.retry(batchId), 'durableImport.validated', detail => this.applyDetail(detail)) : Promise.resolve(null);
 	}
 
 	cancel() {
 		const batchId = this.detail?.batch.id;
-		return batchId ? this.mutate(() => this.api.cancel({ batchId }), 'durableImport.cancelled', batch => this.applyBatch(batch)) : Promise.resolve(null);
+		return batchId ? this.mutate(() => this.service.cancel(batchId), 'durableImport.cancelled', batch => this.applyBatch(batch)) : Promise.resolve(null);
 	}
 
 	async candidates(rowId: string, field: string) {
 		const generation = this.generation;
 		const batch = this.detail?.batch;
 		if (!batch)
-return null;
-		const result = await this.dependencies.runMutation(() => this.api.candidates({ batchId: batch.id, rowId, field }));
+			return null;
+		const result = await this.dependencies.runMutation(() => this.service.candidates({ batchId: batch.id, rowId, field }), { current: this.capture() });
 		return result && generation === this.generation && this.detail?.batch.revision === result.revision ? result : null;
 	}
 
 	resolve(rowId: string, field: string, targetId?: string, decision?: 'create' | 'update') {
 		const batch = this.detail?.batch;
 		if (!batch)
-return Promise.resolve(null);
-		return this.mutate(() => this.api.resolve({ batchId: batch.id, revision: batch.revision, rowId, field, targetId, decision }), 'durableImport.resolved', detail => this.applyDetail(detail));
+			return Promise.resolve(null);
+		return this.mutate(() => this.service.resolve({ batchId: batch.id, revision: batch.revision, rowId, field, targetId, decision }), 'durableImport.resolved', detail => this.applyDetail(detail));
 	}
 
-	async export(type: DurableImportType, academicYearId: string, format: 'csv' | 'xlsx') {
-		const generation = this.generation;
-		let after: string | undefined;
-		let page = 1;
-		do {
-			const result = await this.dependencies.runMutation(() => this.api.export({ type, academicYearId, format, after, limit: 500 }));
-			if (!result || generation !== this.generation)
-return;
-			this.download({ ...result, fileName: result.fileName.replace(/\.(csv|xlsx)$/, `-${page}.$1`) });
-			after = result.nextCursor ?? undefined;
-			page++;
-		} while (after);
+	export(type: DurableImportType, academicYearId: string, format: 'csv' | 'xlsx') {
+		return this.service.export(type, academicYearId, format, this.capture());
 	}
 
-	async template(type: DurableImportType, format: 'csv' | 'xlsx') {
-		const generation = this.generation;
-		const result = await this.dependencies.runMutation(() => this.api.template({ type, format }));
-		if (result && generation === this.generation)
-			this.download(result);
+	template(type: DurableImportType, format: 'csv' | 'xlsx') {
+		return this.service.template(type, format, this.capture());
 	}
 
 	async report(fileId: string, format: 'csv' | 'xlsx' = 'xlsx') {
-		const generation = this.generation;
 		const batchId = this.detail?.batch.id;
-		if (!batchId)
-			return;
-		const result = await this.dependencies.runMutation(() => this.api.report({ batchId, fileId, format }));
-		if (result && generation === this.generation)
-			this.download(result);
-	}
-
-	private download(result: Download) {
-		const bytes = Uint8Array.from(atob(result.base64), value => value.charCodeAt(0));
-		const url = URL.createObjectURL(new Blob([bytes], { type: result.contentType }));
-		const link = document.createElement('a');
-		link.href = url;
-		link.download = result.fileName;
-		link.click();
-		setTimeout(() => URL.revokeObjectURL(url), 1000);
+		if (batchId)
+			await this.service.report(batchId, fileId, format, this.capture());
 	}
 }

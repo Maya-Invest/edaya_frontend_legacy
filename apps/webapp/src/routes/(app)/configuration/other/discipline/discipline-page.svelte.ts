@@ -1,16 +1,14 @@
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { DisciplinaryActionCatalogItem, DisciplinaryActionKind } from '$lib/types/discipline';
+import type { DisciplinePort } from './application/discipline';
 import type { DisciplinePageSlice } from './lib/discipline-helpers';
 import { academicContext } from '$lib/academic/context.svelte';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { authSession } from '$lib/auth/session.svelte';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readDisciplineCatalogListFilters, writeDisciplineCatalogListFilters } from '$lib/list/list-url-filters';
 import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
-import { loadDisciplineSlice, queryDisciplineListPage } from './lib/discipline-queries';
-import { runDisciplineRouteMutation } from './lib/discipline-route-mutation';
 
 const DISCIPLINE_VERSION_FAMILIES = ['incidents'] as const satisfies readonly EntityVersionKey[];
 
@@ -25,7 +23,7 @@ export class DisciplinePageState {
 
 	private readonly versions = new RouteVersionSnapshot(DISCIPLINE_VERSION_FAMILIES);
 
-	constructor(private readonly getUrl: () => URL) {
+	constructor(private readonly ports: DisciplinePort, private readonly getUrl: () => URL) {
 		this.filters = new ListFiltersState(
 			{
 				getUrl,
@@ -70,11 +68,11 @@ export class DisciplinePageState {
 	}
 
 	queryListPage() {
-		return queryDisciplineListPage(this);
+		return this.ports.queryDisciplineListPage(this);
 	}
 
 	async refreshSlice() {
-		const data = await loadDisciplineSlice();
+		const data = await this.ports.loadDisciplineSlice();
 		this.applySlice(data);
 	}
 
@@ -104,7 +102,6 @@ export class DisciplinePageState {
 			return false;
 		}
 
-		const client = getBrowserSchoolClient();
 		const id = input.id ?? `disc-${Date.now().toString(36)}`;
 		const entity: DisciplinaryActionCatalogItem = {
 			id,
@@ -118,8 +115,8 @@ export class DisciplinePageState {
 		};
 		const previous = input.id ? this.actions.find(entry => entry.id === input.id) : undefined;
 
-		const result = await runDisciplineRouteMutation({
-			request: () => client.commands.configureDisciplinaryAction({
+		const result = await this.ports.runDisciplineRouteMutation({
+			request: () => this.ports.configureDisciplinaryAction({
 				id,
 				name: entity.name,
 				shortName: entity.shortName,
@@ -146,11 +143,10 @@ export class DisciplinePageState {
 		actionId: string;
 		successMessage?: string;
 	}): Promise<boolean> {
-		const client = getBrowserSchoolClient();
 		const previous = this.actions.find(entry => entry.id === input.actionId);
 
-		const result = await runDisciplineRouteMutation({
-			request: () => client.commands.removeDisciplinaryAction({ disciplinaryActionId: input.actionId }),
+		const result = await this.ports.runDisciplineRouteMutation({
+			request: () => this.ports.removeDisciplinaryAction({ disciplinaryActionId: input.actionId }),
 			successMessage: input.successMessage,
 			apply: () => this.removeAction(input.actionId),
 			rollback: () => {

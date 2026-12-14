@@ -4,6 +4,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Checkbox from '$lib/components/ui/checkbox/checkbox.svelte';
 	import FormModal from '$lib/components/ui/FormModal.svelte';
+	import { composeSubjectEnrollment } from '$lib/composition/subject-enrollment';
 	import { t } from '$lib/i18n';
 	import SubjectSelectionFields from '$lib/subjects/SubjectSelectionFields.svelte';
 	import { onDestroy, untrack } from 'svelte';
@@ -15,7 +16,7 @@
 		onClose: () => void;
 		onSaved?: () => void | Promise<void>;
 	} = $props();
-	const workflow = new SubjectEnrollmentState();
+	const workflow = new SubjectEnrollmentState(composeSubjectEnrollment());
 	let lastContext = '';
 	$effect(() => {
 		const key = JSON.stringify(context);

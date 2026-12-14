@@ -1,6 +1,6 @@
 import type { SubjectMatterDrawerRow } from '$lib/api/mutations/subject-matter.mutations';
 import type { PageQueryRequest } from '$lib/queries/page-status';
-import { deleteSubjectMatterMutation, loadTeachingSubjectProgressionRows, saveSubjectMatterMutation } from '$lib/api/mutations/subject-matter.mutations';
+import type { SubjectProgressionPort } from './application/subject-progression';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { VersionedRouteQuery } from '$lib/navigation/versioned-route-query';
 import { resolvePageLoad } from '$lib/queries/page-status';
@@ -21,12 +21,14 @@ export interface SubjectProgressionTabSlice {
 }
 
 export class SubjectProgressionTabState {
+	constructor(private readonly ports: SubjectProgressionPort) {}
+
   private readonly versionedQuery = new VersionedRouteQuery(new RouteVersionSnapshot(['subjects', 'planning']));
   invalidateIfStale = () => this.versionedQuery.invalidateIfStale();
 
-  performSaveSubjectMatter = (...args: Parameters<typeof saveSubjectMatterMutation>) => saveSubjectMatterMutation(...args);
+  performSaveSubjectMatter = (...args: Parameters<SubjectProgressionPort['saveSubjectMatterMutation']>) => this.ports.saveSubjectMatterMutation(...args);
 
-  performDeleteSubjectMatter = (...args: Parameters<typeof deleteSubjectMatterMutation>) => deleteSubjectMatterMutation(...args);
+  performDeleteSubjectMatter = (...args: Parameters<SubjectProgressionPort['deleteSubjectMatterMutation']>) => this.ports.deleteSubjectMatterMutation(...args);
 
   slice = $state<SubjectProgressionTabSlice | null>(null);
 
@@ -100,7 +102,7 @@ export class SubjectProgressionTabState {
           this.slice = null;
           return {};
         }
-        const loaded = await loadTeachingSubjectProgressionRows(classSubjectId);
+        const loaded = await this.ports.loadTeachingSubjectProgressionRows(classSubjectId);
         signal.throwIfAborted();
         this.slice = {
           classSubjectId,

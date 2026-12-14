@@ -79,3 +79,25 @@ describe('confirmed mutation outcomes', () => {
 		}
 	});
 });
+
+for (const rejected of [false, true]) {
+	it('discards stale ' + (rejected ? 'rejection' : 'success') + ' after a change of actor', async () => {
+		const { events, port } = feedback();
+		let active = true;
+		const result = await executeMutation({
+			current: () => active,
+			apply: () => { events.push('apply'); },
+			request: async () => {
+				active = false;
+				if (rejected) throw new Error('late rejection');
+				return 'saved';
+			},
+			onSuccess: () => { events.push('refresh'); },
+			rollback: () => { events.push('rollback'); },
+			versionKeys: ['students'],
+			successMessage: 'Saved',
+		}, port);
+		expect(result).toBeNull();
+		expect(events).toEqual(['apply']);
+	});
+}

@@ -2,7 +2,6 @@
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/stores';
 	import { academicContext } from '$lib/academic/context.svelte';
-	import { financeReadKey } from '$lib/api/finance-workspace';
 	import DataState from '$lib/components/ui/DataState.svelte';
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
 	import { closeDetailDrawer, listSurfaceHref } from '$lib/navigation/route-surface-navigation';
@@ -13,6 +12,7 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 	const state = getBillingPageState();
+	const financeReadKey = state.financeReadKey;
 	const query = state.queryDetail();
 	let generation = academicContext.scopeGeneration;
 	$effect(() => {

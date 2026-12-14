@@ -1,12 +1,9 @@
 import type { components } from '$lib/api/schema';
 import type { PageQueryRequest } from '../../../lib/teacher-page-status';
 import type { TeachersPageState } from '../../../teachers-page.svelte';
-import { entitiesByIds, teacherAssignmentsForTeachers } from '$lib/api/entity-list-filters';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { VersionedRouteQuery } from '$lib/navigation/versioned-route-query';
 import { getContext, setContext } from 'svelte';
-import { SvelteSet } from 'svelte/reactivity';
 import { resolveTeacherPageLoad } from '../../../lib/teacher-page-status';
 import { teacherDetailIdFromUrl } from '../../../lib/teacher-selectors';
 
@@ -19,12 +16,8 @@ export interface TeacherAssignmentsTabSlice {
 export class TeacherAssignmentsTabState {
     private readonly versionedQuery = new VersionedRouteQuery(new RouteVersionSnapshot(['teachers', 'subjects', 'staff']));
     invalidateIfStale = () => this.versionedQuery.invalidateIfStale();
-    async loadClassSubjectChoices(schoolId: string, classGroupId: string) {
-        const client = getBrowserSchoolClient();
-        const classSubjects = await client.entities.classSubjects.list({ classGroupId });
-        const ids = [...new SvelteSet(classSubjects.map(entry => entry.subjectId))];
-        const subjects = ids.length ? await client.entities.subjects.list(entitiesByIds(ids)) : [];
-        return { classSubjects, subjects };
+    async loadClassSubjectChoices(_schoolId: string, classGroupId: string) {
+        return this.getPage().directory.choices(classGroupId);
     }
 
     slice = $state<TeacherAssignmentsTabSlice | null>(null);
@@ -77,13 +70,15 @@ export class TeacherAssignmentsTabState {
                 }
                 const page = this.getPage();
                 const scope = page.teacherScope();
-                const assignments = await getBrowserSchoolClient().entities.teacherAssignments.list({
-                    ...teacherAssignmentsForTeachers([teacherId]),
-                    academicYearId: scope.academicYearId,
-                });
+                const identity = page.directory.identity();
+                const assignments = await page.directory.assignments(teacherId, scope.academicYearId);
                 signal.throwIfAborted();
+                if (identity !== page.directory.identity())
+                    return {};
                 await page.ensureClassSubjectsCached((assignments ?? []).flatMap(row => row.classSubjectId ? [row.classSubjectId] : []), signal);
                 signal.throwIfAborted();
+                if (identity !== page.directory.identity())
+                    return {};
                 this.slice = {
                     teacherId,
                     assignments: assignments ?? [],

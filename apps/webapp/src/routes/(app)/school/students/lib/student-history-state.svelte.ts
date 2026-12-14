@@ -1,9 +1,12 @@
 import type { PageQueryRequest } from './student-page-status';
-import { academicContext } from '$lib/academic/context.svelte';
 import { studentDetailIdFromPathname } from '$lib/api/student-detail-url';
 import { mergeById } from '$lib/detail-data/seed-policies';
-import { ApiError } from '@maya-invest/edaya-api-client';
 import { resolveStudentPageLoad } from './student-page-status';
+
+export interface HistoryScope {
+	identity: () => string;
+	denied: (error: unknown) => boolean;
+}
 
 interface Selection { studentId: string; subject?: string }
 interface HistoryPage { items: { id: string }[]; nextCursor: string | null }
@@ -14,10 +17,11 @@ export class StudentHistoryState<P extends HistoryPage> {
 	loadingMore = $state(false);
 	moreError = $state<'error' | 'denied' | null>(null);
 	private controller?: AbortController;
-	private generation = -1;
+	private generation?: string;
 	private requestVersion = 0;
 
 	constructor(
+		private readonly scope: HistoryScope,
 		private readonly read: (selection: Selection, cursor: string | undefined, signal: AbortSignal) => Promise<P>,
 		private readonly subjectFromUrl?: (url: URL) => string | undefined,
 	) {}
@@ -41,8 +45,8 @@ export class StudentHistoryState<P extends HistoryPage> {
 			empty: () => ({}),
 			load: async (signal) => {
 				const studentId = studentDetailIdFromPathname(url.pathname);
-				const generation = academicContext.scopeGeneration;
-				if (!studentId || studentId !== this.selection?.studentId || this.generation !== generation) {
+				const generation = this.scope.identity();
+				if (!studentId || studentId !== this.selection?.studentId || this.generation !== generation || this.subjectFromUrl?.(url) !== this.selection?.subject) {
 					this.clear();
 				}
 				else {
@@ -56,7 +60,7 @@ export class StudentHistoryState<P extends HistoryPage> {
 				const version = this.requestVersion;
 				const page = await this.read(selection, undefined, signal);
 				signal.throwIfAborted();
-				if (version === this.requestVersion && academicContext.scopeGeneration === generation) {
+				if (version === this.requestVersion && this.scope.identity() === generation) {
 					this.selection = selection;
 					this.generation = generation;
 					this.page = page;
@@ -70,7 +74,7 @@ export class StudentHistoryState<P extends HistoryPage> {
 	async loadMore() {
 		const previous = this.page;
 		const selection = this.selection;
-		if (!previous?.nextCursor || !selection || this.loadingMore || this.generation !== academicContext.scopeGeneration)
+		if (!previous?.nextCursor || !selection || this.loadingMore || this.generation !== this.scope.identity())
 			return;
 		const controller = new AbortController();
 		this.controller = controller;
@@ -78,14 +82,14 @@ export class StudentHistoryState<P extends HistoryPage> {
 		this.moreError = null;
 		try {
 			const page = await this.read(selection, previous.nextCursor, controller.signal);
-			if (controller.signal.aborted || previous !== this.page || this.generation !== academicContext.scopeGeneration)
+			if (controller.signal.aborted || previous !== this.page || this.generation !== this.scope.identity())
 				return;
 			this.page = { ...page, items: mergeById(previous.items, page.items) };
 		}
 		catch (error) {
-			if (controller.signal.aborted || previous !== this.page || this.generation !== academicContext.scopeGeneration)
+			if (controller.signal.aborted || previous !== this.page || this.generation !== this.scope.identity())
 				return;
-			if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+			if (this.scope.denied(error)) {
 				this.clear();
 				this.moreError = 'denied';
 			}

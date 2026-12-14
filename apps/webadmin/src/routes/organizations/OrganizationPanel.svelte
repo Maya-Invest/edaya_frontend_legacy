@@ -6,6 +6,7 @@
 	import DetailDialog from '$lib/components/DetailDialog.svelte';
 	import ListStatus from '$lib/components/ListStatus.svelte';
 	import MutationDialog from '$lib/components/MutationDialog.svelte';
+	import { administration } from '$lib/composition/context';
 
 	import { design } from '$lib/design';
 	import { t } from '$lib/ui.svelte';
@@ -21,7 +22,7 @@
 	import { createOrganizationsState } from './state.svelte';
 
 	const { directory }: { directory: ReturnType<typeof createSchoolsState> } = $props();
-	const editor = createOrganizationsState(() => directory.refreshOrganizations());
+	const editor = createOrganizationsState(administration(), () => directory.refreshOrganizations());
 	const query = $derived(directory.organizationQuery);
 	let expanded = $state(false);
 	const current = $derived(page.url.searchParams.get('organization'));

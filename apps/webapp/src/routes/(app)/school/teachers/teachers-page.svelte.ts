@@ -2,31 +2,16 @@ import type { components } from '$lib/api/schema';
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { TeacherListFilters } from '$lib/list/list-url-filters';
 import type { Teacher } from '$lib/types/school';
-import { academicContext } from '$lib/academic/context.svelte';
+import type { TeacherDirectory } from './application/directory';
 import { DEFAULT_LIST_PAGE_SIZE, uniqueIds } from '$lib/api/entity-list-filters';
-import { directoryQueries } from '$lib/api/performance';
-import { getBrowserSchoolClient, routeReadClient } from '$lib/api/school-client';
-import { loadClassSubjectLabels } from '$lib/api/subjects-data';
-import { fetchTeacherById, fetchTeachersPage, mapTeachers } from '$lib/api/teachers-data';
-import { authSession } from '$lib/auth/session.svelte';
 import { mergeById } from '$lib/detail-data/seed-policies';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readTeacherListFilters, writeTeacherListFilters } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
+import { isPageQueryAbortError } from '$lib/queries/page-query-runtime';
 import { getContext, setContext } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import {
-	createTeacherOnPage,
-	deleteTeacherAssignmentOnPage,
-	deleteTeacherOnPage,
-	deleteTeacherUnavailabilityOnPage,
-	saveTeacherAssignmentOnPage,
-	saveTeacherUnavailabilityOnPage,
-	updateTeacherProfileOnPage,
-	updateTeacherProfilePhotoOnPage,
-	updateTeacherStatusOnPage,
-} from './lib/teacher-detail-mutations';
+import { createTeacherService } from './application/teachers';
 import {
 	filterTeacherList,
 	teacherListUsesFullRoster,
@@ -47,7 +32,7 @@ export class TeachersPageState {
 	fullRosterTeachers = $state<Teacher[]>([]);
 	assignmentCounts = $state<Record<string, number>>({});
 	teacherUnavailabilities = $state<TeacherUnavailability[]>([]);
-	subjects = $state<Awaited<ReturnType<typeof loadClassSubjectLabels>>>([]);
+	subjects = $state<Awaited<ReturnType<TeacherDirectory['labels']>>>([]);
 	totalTeachers = $state(0);
 	listLoading = $state(false);
 	listLoadingMore = $state(false);
@@ -61,29 +46,26 @@ export class TeachersPageState {
 
 	private async directoryPage(offset: number, signal: AbortSignal) {
 		const filters = this.committed ?? readTeacherListFilters(this.getUrl());
-		const result = await getBrowserSchoolClient().queries.getTeacherDirectory({
+		return this.directory.page({
 			q: filters.q.trim() || undefined,
 			sort: (['roster', 'name', 'assignments', 'status'] as const).find(column => column === filters.sort),
 			sortDir: filters.sortDir === 'desc' ? 'desc' : 'asc',
 			status: filters.status === 'active' || filters.status === 'inactive' ? filters.status : undefined,
 			offset,
 			limit: SCHOOL_TEACHERS_PAGE_SIZE,
-		}, { signal });
-		signal.throwIfAborted();
-		const teachers = mapTeachers(result.teachers);
-		return { result, teachers };
+		}, signal);
 	}
 
 	async exportMatches() {
 		const signal = this.controller?.signal;
 		if (!signal)
 			throw new Error('Directory is not ready');
-		const scope = academicContext.scopeGeneration;
+		const scope = this.directory.identity();
 		const rows = new SvelteMap<string, Teacher>();
 		let total = 0;
 		do {
 			const { result, teachers } = await this.directoryPage(rows.size, signal);
-			if (academicContext.scopeGeneration !== scope)
+			if (this.directory.identity() !== scope)
 				throw new DOMException('Scope changed', 'AbortError');
 			this.assignmentCounts = { ...this.assignmentCounts, ...result.assignmentCounts };
 			total = result.total;
@@ -97,7 +79,10 @@ export class TeachersPageState {
 	}
 
 	private async readPage(offset: number, signal: AbortSignal) {
+		const scope = this.directory.identity();
 		const { result, teachers } = await this.directoryPage(offset, signal);
+		if (scope !== this.directory.identity())
+			return;
 		signal.throwIfAborted();
 		this.assignmentCounts = { ...offset ? this.assignmentCounts : {}, ...result.assignmentCounts };
 		if (!offset)
@@ -111,19 +96,31 @@ export class TeachersPageState {
 	}
 
 	get loadedCount() {
-		return directoryQueries ? this.pageIds.length : this.teachers.length;
+		return this.directory.directoryQueries ? this.pageIds.length : this.teachers.length;
 	}
 
 	private readonly versions = new RouteVersionSnapshot(TEACHERS_VERSION_FAMILIES);
 
 	readonly filters: ListFiltersState<TeacherListFilters>;
 
-	constructor(private readonly getUrl: () => URL) {
+	private disposed = false;
+	private readonly commands: ReturnType<typeof createTeacherService>;
+
+	dispose() {
+		this.filters.dispose();
+		this.disposed = true;
+		this.listRequestVersion++;
+		this.controller?.abort();
+	}
+
+	constructor(private readonly getUrl: () => URL, readonly directory: TeacherDirectory) {
+		this.commands = createTeacherService(directory.commands, this, () => this.disposed ? null : directory.identity());
 		this.filters = new ListFiltersState(
 			{
 				getUrl,
 				write: writeTeacherListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: directory.navigate,
+				manualDisposal: true,
 			},
 			() => readTeacherListFilters(getUrl()),
 		);
@@ -142,7 +139,7 @@ export class TeachersPageState {
 	}
 
 	get usesFullRoster() {
-		return !directoryQueries && teacherListUsesFullRoster(this.committed ?? this.filters.values);
+		return !this.directory.directoryQueries && teacherListUsesFullRoster(this.committed ?? this.filters.values);
 	}
 
 	findTeacher(id: string): Teacher | undefined {
@@ -151,7 +148,7 @@ export class TeachersPageState {
 	}
 
 	filterVisible(teachers: readonly Teacher[]): Teacher[] {
-		if (directoryQueries) {
+		if (this.directory.directoryQueries) {
 			const rows = new SvelteMap(teachers.map(row => [row.id, row]));
 			return this.pageIds.flatMap(id => rows.get(id) ?? []);
 		}
@@ -221,11 +218,10 @@ export class TeachersPageState {
 			this.seedTeacherUnavailabilities(teacherId, []);
 			return;
 		}
-		const rows = await getBrowserSchoolClient().entities.teacherUnavailabilities.list({
-			teacherId,
-			academicYearId,
-			$orderBy: [{ field: 'effectiveFrom', direction: 'asc' }],
-		});
+		const identity = this.directory.identity();
+		const rows = await this.directory.unavailable(teacherId, academicYearId);
+		if (this.disposed || identity !== this.directory.identity())
+			return;
 		this.seedTeacherUnavailabilities(teacherId, rows);
 	}
 
@@ -242,11 +238,10 @@ export class TeachersPageState {
 		if (!missing.length) {
 			return;
 		}
-		const scope = this.teacherScope();
-		const labels = await loadClassSubjectLabels(getBrowserSchoolClient(), missing);
+		const scope = this.directory.identity();
+		const labels = await this.directory.labels(missing);
 		signal?.throwIfAborted();
-		const current = this.teacherScope();
-		if (labels.length && current.schoolId === scope.schoolId && current.academicYearId === scope.academicYearId) {
+		if (!this.disposed && labels.length && this.directory.identity() === scope) {
 			this.subjects = mergeById(this.subjects, labels);
 		}
 	}
@@ -280,7 +275,7 @@ export class TeachersPageState {
 	}
 
 	appendTeacher(teacher: Teacher) {
-		if (directoryQueries && !this.pageIds.includes(teacher.id))
+		if (this.directory.directoryQueries && !this.pageIds.includes(teacher.id))
 			this.pageIds.push(teacher.id);
 		this.mergeTeachers([teacher]);
 		this.totalTeachers += 1;
@@ -295,20 +290,16 @@ export class TeachersPageState {
 	}
 
 	teacherScope() {
-		const schoolId = authSession.schoolId ?? academicContext.schools[0]?.id ?? '';
-		const academicYearId = academicContext.yearId
-			|| academicContext.year?.id
-			|| academicContext.years[0]?.id
-			|| '';
-		return { schoolId, academicYearId };
+		return this.directory.scope();
 	}
 
 	async ensureSelectedTeacher(id: string): Promise<boolean> {
 		if (this.findTeacher(id)) {
 			return true;
 		}
-		const teacher = await fetchTeacherById(getBrowserSchoolClient(), id);
-		if (!teacher) {
+		const identity = this.directory.identity();
+		const teacher = await this.directory.detail(id);
+		if (!teacher || this.disposed || identity !== this.directory.identity()) {
 			return false;
 		}
 		this.mergeTeachers([teacher]);
@@ -316,7 +307,16 @@ export class TeachersPageState {
 	}
 
 	async refreshList() {
-		await this.loadFirstPage();
+		const refresh = this.loadFirstPage();
+		const signal = this.controller?.signal;
+		try {
+			await refresh;
+		}
+		catch (error) {
+			// Navigation can supersede this background refresh with a new PageQuery.
+			if (!signal?.aborted || !isPageQueryAbortError(error))
+				throw error;
+		}
 	}
 
 	clearFullRoster() {
@@ -336,14 +336,15 @@ export class TeachersPageState {
 		this.listLoading = true;
 		this.fullRosterTeachers = [];
 		try {
-			if (directoryQueries)
+			if (this.directory.directoryQueries)
 				return await this.readPage(0, signal);
-			const result = await fetchTeachersPage(
-				routeReadClient(signal),
+			const identity = this.directory.identity();
+			const result = await this.directory.legacyPage(
+				signal,
 				this.teacherScope(),
 				{ offset: 0, limit: SCHOOL_TEACHERS_PAGE_SIZE },
 			);
-			if (signal?.aborted || version !== this.listRequestVersion) {
+			if (signal?.aborted || version !== this.listRequestVersion || identity !== this.directory.identity()) {
 				return;
 			}
 			this.seedPage(result.teachers, result.totalTeachers);
@@ -367,14 +368,15 @@ export class TeachersPageState {
 		this.listLoadingMore = true;
 		const signal = this.controller?.signal;
 		try {
-			if (directoryQueries && signal)
+			if (this.directory.directoryQueries && signal)
 				return await this.readPage(this.loadedCount, signal);
-			const result = await fetchTeachersPage(
-				routeReadClient(signal),
+			const identity = this.directory.identity();
+			const result = await this.directory.legacyPage(
+				signal,
 				this.teacherScope(),
 				{ offset: this.teachers.length, limit: SCHOOL_TEACHERS_PAGE_SIZE },
 			);
-			if (signal?.aborted || version !== this.listRequestVersion) {
+			if (signal?.aborted || version !== this.listRequestVersion || identity !== this.directory.identity()) {
 				return;
 			}
 			this.mergeTeachers(result.teachers);
@@ -398,12 +400,13 @@ export class TeachersPageState {
 			let teachers: Teacher[] = [];
 
 			while (true) {
-				const result = await fetchTeachersPage(
-					routeReadClient(signal),
+				const identity = this.directory.identity();
+				const result = await this.directory.legacyPage(
+					signal,
 					this.teacherScope(),
 					{ offset, limit: SCHOOL_TEACHERS_PAGE_SIZE },
 				);
-				if (signal?.aborted || version !== this.listRequestVersion) {
+				if (signal?.aborted || version !== this.listRequestVersion || identity !== this.directory.identity()) {
 					return;
 				}
 				total = result.totalTeachers;
@@ -448,40 +451,40 @@ export class TeachersPageState {
 		return ensureTeacherDrawerSelection(this, teacherId);
 	}
 
-	createTeacher(...args: Parameters<typeof createTeacherOnPage> extends [TeachersPageState, ...infer R] ? R : never) {
-		return createTeacherOnPage(this, ...args);
+	createTeacher(...args: Parameters<typeof this.commands.createTeacherOnPage>) {
+		return this.commands.createTeacherOnPage(...args);
 	}
 
-	updateProfile(...args: Parameters<typeof updateTeacherProfileOnPage> extends [TeachersPageState, ...infer R] ? R : never) {
-		return updateTeacherProfileOnPage(this, ...args);
+	updateProfile(...args: Parameters<typeof this.commands.updateTeacherProfileOnPage>) {
+		return this.commands.updateTeacherProfileOnPage(...args);
 	}
 
-	updateProfilePhoto(...args: Parameters<typeof updateTeacherProfilePhotoOnPage> extends [TeachersPageState, ...infer R] ? R : never) {
-		return updateTeacherProfilePhotoOnPage(this, ...args);
+	updateProfilePhoto(...args: Parameters<typeof this.commands.updateTeacherProfilePhotoOnPage>) {
+		return this.commands.updateTeacherProfilePhotoOnPage(...args);
 	}
 
-	updateStatus(...args: Parameters<typeof updateTeacherStatusOnPage> extends [TeachersPageState, ...infer R] ? R : never) {
-		return updateTeacherStatusOnPage(this, ...args);
+	updateStatus(...args: Parameters<typeof this.commands.updateTeacherStatusOnPage>) {
+		return this.commands.updateTeacherStatusOnPage(...args);
 	}
 
-	deleteTeacher(...args: Parameters<typeof deleteTeacherOnPage> extends [TeachersPageState, ...infer R] ? R : never) {
-		return deleteTeacherOnPage(this, ...args);
+	deleteTeacher(...args: Parameters<typeof this.commands.deleteTeacherOnPage>) {
+		return this.commands.deleteTeacherOnPage(...args);
 	}
 
-	saveAssignment(...args: Parameters<typeof saveTeacherAssignmentOnPage> extends [TeachersPageState, ...infer R] ? R : never) {
-		return saveTeacherAssignmentOnPage(this, ...args);
+	saveAssignment(...args: Parameters<typeof this.commands.saveTeacherAssignmentOnPage>) {
+		return this.commands.saveTeacherAssignmentOnPage(...args);
 	}
 
-	deleteAssignment(...args: Parameters<typeof deleteTeacherAssignmentOnPage> extends [TeachersPageState, ...infer R] ? R : never) {
-		return deleteTeacherAssignmentOnPage(this, ...args);
+	deleteAssignment(...args: Parameters<typeof this.commands.deleteTeacherAssignmentOnPage>) {
+		return this.commands.deleteTeacherAssignmentOnPage(...args);
 	}
 
-	saveUnavailability(...args: Parameters<typeof saveTeacherUnavailabilityOnPage> extends [TeachersPageState, ...infer R] ? R : never) {
-		return saveTeacherUnavailabilityOnPage(this, ...args);
+	saveUnavailability(...args: Parameters<typeof this.commands.saveTeacherUnavailabilityOnPage>) {
+		return this.commands.saveTeacherUnavailabilityOnPage(...args);
 	}
 
-	deleteUnavailability(...args: Parameters<typeof deleteTeacherUnavailabilityOnPage> extends [TeachersPageState, ...infer R] ? R : never) {
-		return deleteTeacherUnavailabilityOnPage(this, ...args);
+	deleteUnavailability(...args: Parameters<typeof this.commands.deleteTeacherUnavailabilityOnPage>) {
+		return this.commands.deleteTeacherUnavailabilityOnPage(...args);
 	}
 }
 

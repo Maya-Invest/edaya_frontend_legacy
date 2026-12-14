@@ -524,7 +524,9 @@ export async function runConfigurationChapter(journey: UiJourney): Promise<void>
 		try {
 			const profileName = `E2E-Profile-${Date.now()}`;
 			await page.getByRole('dialog').locator('input').first().fill(profileName);
-			await submitDialog(page);
+			const saved = await uiCommand(page, '/commands/configure-permission-profile', () => submitDialog(page));
+			const profile = saved.request().postDataJSON() as { id?: string };
+			entities.permissionProfileId = profile.id ?? null;
 			const closed = await waitForDialogClosed(page);
 			const listed = await assertListContains(page, profileName, true, 20_000);
 			coverCompletedModal(journey, '/configuration/permission-profiles', 'create', {

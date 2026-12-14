@@ -1,7 +1,8 @@
-import { platform } from '$lib/api/client';
+import type { Administration } from '$lib/composition/context';
 import { createAdministrationList } from '$lib/state/administration.svelte';
 import { activityFilters } from './filters';
 
-export function createActivityState() {
-	return createAdministrationList('PLATFORM_AUDIT_READ', (input, params) => platform.platformUsers.listActivity({ ...input, ...activityFilters(params) }));
+export function createActivityState(dependencies: Pick<Administration, 'adminSession' | 'operations'>) {
+	const { operations: api } = dependencies;
+	return createAdministrationList(dependencies, 'PLATFORM_AUDIT_READ', (input, params) => api.listActivity({ ...input, ...activityFilters(params) }));
 }

@@ -1,16 +1,10 @@
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { Subject } from '$lib/types/school';
+import type { TeachingDirectory } from './application/teaching';
 import type { TeachingPageSlice } from './lib/teaching-helpers';
-import { academicContext } from '$lib/academic/context.svelte';
-import { requestDocumentIssuanceMutation } from '$lib/api/mutations/documents.mutations';
-import { createScheduleMutation } from '$lib/api/mutations/schedule.mutations';
-import { setClassSubjectOfferedMutation } from '$lib/api/mutations/subject-offerings.mutations';
-import { createSubjectForClassMutation, updateSubjectMutation } from '$lib/api/mutations/subject.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { loadSubjectCategories } from '$lib/api/subject-categories-data';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
-import { loadSubjectParticipationRevisions } from '$lib/subjects/update-subject';
 import { getContext, setContext } from 'svelte';
+import { subjectOfferings } from './application/teaching';
 import {
   emptyTeachingSlice,
   overallClassProgress,
@@ -19,7 +13,6 @@ import {
   teachingDetailIdFromUrl,
 } from './lib/teaching-helpers';
 import { loadTeachingSlice, queryTeachingListPage } from './lib/teaching-queries';
-import { runTeachingRouteMutation } from './lib/teaching-route-mutation';
 
 const TEACHING_VERSION_FAMILIES = ['subjects', 'planning', 'teachers', 'staff'] as const satisfies readonly EntityVersionKey[];
 
@@ -28,24 +21,33 @@ const TEACHING_PAGE_STATE_KEY = Symbol('teaching-page-state');
 export type { TeachingPageSlice };
 
 export class TeachingPageState {
-  onLoadParticipationRevisions = (subjectId: string) => loadSubjectParticipationRevisions(getBrowserSchoolClient(), subjectId);
-  onLoadCategories = (schoolId: string) => loadSubjectCategories(getBrowserSchoolClient(), schoolId);
-
-  performUpdateSubject = (...args: Parameters<typeof updateSubjectMutation>) => updateSubjectMutation(...args);
-
-  performCreateSubjectForClass = (...args: Parameters<typeof createSubjectForClassMutation>) => createSubjectForClassMutation(...args);
-
-  performCreateSchedule = (...args: Parameters<typeof createScheduleMutation>) => createScheduleMutation(...args);
-
-  performSetClassSubjectOffered = (...args: Parameters<typeof setClassSubjectOfferedMutation>) => setClassSubjectOfferedMutation(...args);
-
-  performRequestDocumentIssuance = (...args: Parameters<typeof requestDocumentIssuanceMutation>) => requestDocumentIssuanceMutation(...args);
+  private generation = 0;
+  private refreshVersion = 0;
+  private readonly performSetClassSubjectOffered;
+  readonly onLoadParticipationRevisions;
+  readonly onLoadCategories;
+  readonly performUpdateSubject;
+  readonly performCreateSubjectForClass;
+  readonly performCreateSchedule;
+  readonly performRequestDocumentIssuance;
 
   slice = $state<TeachingPageSlice | null>(null);
 
   private readonly versions = new RouteVersionSnapshot(TEACHING_VERSION_FAMILIES);
 
-  constructor(private readonly getUrl: () => URL) {}
+  constructor(private readonly getUrl: () => URL, private readonly directory: TeachingDirectory) {
+    this.performSetClassSubjectOffered = subjectOfferings(directory, () => this.identity());
+    this.onLoadParticipationRevisions = directory.revisions;
+    this.onLoadCategories = directory.categories;
+    this.performUpdateSubject = directory.update;
+    this.performCreateSubjectForClass = directory.create;
+    this.performCreateSchedule = directory.schedule;
+    this.performRequestDocumentIssuance = directory.document;
+  }
+
+  private identity() {
+    return JSON.stringify([this.generation, this.directory.identity(), teachingClassIdFromUrl(this.getUrl())]);
+  }
 
   applySlice(classId: string, data: Partial<Omit<TeachingPageSlice, 'classId'>>) {
     this.slice = { ...emptyTeachingSlice(classId), ...data, classId };
@@ -57,6 +59,7 @@ export class TeachingPageState {
   }
 
   clear() {
+    this.generation++;
     this.slice = null;
   }
 
@@ -109,6 +112,22 @@ export class TeachingPageState {
     };
   }
 
+  async toggleOffering(subject: Subject, successMessage: string, classId?: string) {
+    const isOffered = !(subject.isOffered ?? true);
+    const expectedParticipationRevision = subject.participationRevision ?? 0;
+    const ok = await this.performSetClassSubjectOffered({
+      classSubjectId: subject.id,
+isOffered,
+expectedParticipationRevision,
+successMessage,
+    });
+    if (!ok)
+      return;
+    this.patchSubject(subject.id, { isOffered, participationRevision: expectedParticipationRevision + 1 });
+    if (classId)
+      await this.refreshSlice(classId);
+  }
+
   patchSubject(id: string, patch: Partial<Subject>) {
     if (!this.slice) {
       return;
@@ -132,13 +151,14 @@ export class TeachingPageState {
   }
 
   queryListPage() {
-    return queryTeachingListPage();
+    return queryTeachingListPage(this.directory);
   }
 
   async refreshSlice(classId: string) {
-    const scope = academicContext.scopeGeneration;
-    const data = await loadTeachingSlice(classId);
-    if (scope === academicContext.scopeGeneration && teachingClassIdFromUrl(this.getUrl()) === classId)
+    const scope = this.identity();
+    const version = ++this.refreshVersion;
+    const data = await loadTeachingSlice(this.directory, classId);
+    if (scope === this.identity() && version === this.refreshVersion && teachingClassIdFromUrl(this.getUrl()) === classId)
       this.applySlice(classId, data);
   }
 
@@ -157,17 +177,18 @@ export class TeachingPageState {
     classSubjectId: string;
     successMessage?: string;
   }): Promise<boolean> {
-    const client = getBrowserSchoolClient();
+    const scope = this.identity();
     const previous = this.slice?.subjects.find(subject => subject.id === input.classSubjectId);
-    const result = await runTeachingRouteMutation({
-      request: () => client.entities.classSubjects.delete({ id: input.classSubjectId }),
+    const result = await this.directory.mutate({
+      current: () => this.identity() === scope,
+      request: () => this.directory.remove(input.classSubjectId),
       successMessage: input.successMessage,
       versionKeys: ['subjects', 'planning', 'teachers', 'staff'],
       apply: () => {
         this.removeSubject(input.classSubjectId);
       },
       rollback: () => {
-        if (previous) {
+        if (previous && !this.slice?.subjects.some(subject => subject.id === previous.id)) {
           this.appendSubject(previous);
         }
       },

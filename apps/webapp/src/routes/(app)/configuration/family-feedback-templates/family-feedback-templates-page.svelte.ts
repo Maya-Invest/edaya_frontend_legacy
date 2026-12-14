@@ -1,31 +1,30 @@
 import type { FamilyFeedbackQuestion, FamilyFeedbackTemplate } from '$lib/api/family-feedback-types';
-import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { FamilyFeedbackTemplatesListFilters } from '$lib/list/list-url-filters';
-import { academicContext } from '$lib/academic/context.svelte';
-import { listFamilyFeedbackTemplates } from '$lib/api/family-feedback-data';
-import { authSession } from '$lib/auth/session.svelte';
+import type { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
+import type { TemplateService } from './application/templates';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import {
 	readFamilyFeedbackTemplatesListFilters,
 	writeFamilyFeedbackTemplatesListFilters,
 } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
-import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
-import { queryClient } from '$lib/queries/client';
-import { ApiError } from '@maya-invest/edaya-api-client';
 import { getContext, setContext } from 'svelte';
-import {
-	archiveFamilyFeedbackTemplateOnConfigPage,
-	createFamilyFeedbackTemplateOnConfigPage,
-	updateFamilyFeedbackTemplateOnConfigPage,
-} from './lib/family-feedback-templates-mutations';
 import { queryFamilyFeedbackTemplatesPage } from './lib/family-feedback-templates-queries';
 
-const FAMILY_FEEDBACK_TEMPLATES_VERSION_FAMILIES = ['familyFeedback'] as const satisfies readonly EntityVersionKey[];
 const FAMILY_FEEDBACK_TEMPLATES_PAGE_STATE_KEY = Symbol('family-feedback-templates-page-state');
 
 export class FamilyFeedbackTemplatesPageState {
-	templates = $state<FamilyFeedbackTemplate[]>([]);
+	private rows = $state<FamilyFeedbackTemplate[]>([]);
+	private loadedScope = $state<string>();
+
+	get templates() {
+		return this.loadedScope === this.scope ? this.rows : [];
+	}
+
+	private set templates(items: FamilyFeedbackTemplate[]) {
+		this.loadedScope = this.scope;
+		this.rows = items;
+	}
+
 	includeArchived = $state(false);
 	reloading = $state(false);
 	denied = $state(false);
@@ -33,21 +32,36 @@ export class FamilyFeedbackTemplatesPageState {
 
 	readonly filters: ListFiltersState<FamilyFeedbackTemplatesListFilters>;
 
-	private readonly versions = new RouteVersionSnapshot(FAMILY_FEEDBACK_TEMPLATES_VERSION_FAMILIES);
+	private readonly versions: Pick<RouteVersionSnapshot, 'hasLoaded' | 'markLoaded' | 'isStale'>;
 
-	constructor(private readonly getUrl: () => URL) {
+	constructor(
+		private readonly getUrl: () => URL,
+		private readonly service: TemplateService & { versions: FamilyFeedbackTemplatesPageState['versions'] },
+	) {
+		this.versions = service.versions;
 		this.filters = new ListFiltersState(
 			{
 				getUrl,
 				write: writeFamilyFeedbackTemplatesListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: service.navigate,
+				manualDisposal: true,
 			},
 			() => readFamilyFeedbackTemplatesListFilters(getUrl()),
 		);
 	}
 
+	private request = 0;
+
+	dispose() {
+		this.service.dispose();
+		this.filters.dispose();
+		this.request++;
+		this.templates = [];
+		this.reloading = false;
+	}
+
 	get scope() {
-		return JSON.stringify([authSession.authUserId, authSession.userId, authSession.schoolId, academicContext.scopeGeneration]);
+		return this.service.scope();
 	}
 
 	applyTemplates(items: FamilyFeedbackTemplate[]) {
@@ -80,23 +94,24 @@ export class FamilyFeedbackTemplatesPageState {
 	}
 
 	async loadTemplates(includeArchived = this.includeArchived, signal?: AbortSignal): Promise<FamilyFeedbackTemplate[]> {
-		const capturedScope = this.scope;
+		const request = ++this.request;
+		const current = this.service.current();
 		this.includeArchived = includeArchived;
 		this.reloading = true;
 		this.error = false;
 		try {
-			const items = await listFamilyFeedbackTemplates(queryClient(), { includeArchived }, signal);
-			if (signal?.aborted || capturedScope !== this.scope) {
+			const items = await this.service.list(includeArchived, signal);
+			if (signal?.aborted || request !== this.request || !current()) {
 				return this.templates;
 			}
 			this.applyTemplates(items);
 			return items;
 		}
 		catch (err) {
-			if (signal?.aborted || capturedScope !== this.scope) {
+			if (signal?.aborted || request !== this.request || !current()) {
 				return this.templates;
 			}
-			if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+			if (this.service.denied(err)) {
 				this.templates = [];
 				this.denied = true;
 				throw err;
@@ -105,7 +120,7 @@ export class FamilyFeedbackTemplatesPageState {
 			throw err;
 		}
 		finally {
-			if (capturedScope === this.scope) {
+			if (request === this.request) {
 				this.reloading = false;
 			}
 		}
@@ -139,7 +154,7 @@ export class FamilyFeedbackTemplatesPageState {
 		isDefault: boolean;
 		successMessage?: string;
 	}) {
-		return createFamilyFeedbackTemplateOnConfigPage(this, input);
+		return this.service.create(this, input);
 	}
 
 	updateTemplate(input: {
@@ -151,11 +166,11 @@ export class FamilyFeedbackTemplatesPageState {
 		isDefault: boolean;
 		successMessage?: string;
 	}) {
-		return updateFamilyFeedbackTemplateOnConfigPage(this, input);
+		return this.service.update(this, input);
 	}
 
 	archiveTemplate(id: string, successMessage?: string) {
-		return archiveFamilyFeedbackTemplateOnConfigPage(this, id, successMessage);
+		return this.service.archive(this, id, successMessage);
 	}
 }
 

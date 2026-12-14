@@ -1,29 +1,39 @@
 import type { Evaluation } from '../../src/lib/types/school';
 import type { components } from '../../src/lib/api/schema';
-import { plugin } from 'bun';
-import { beforeEach, expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
-import { writable } from 'svelte/store';
+import type { AssessmentDirectory } from '../../src/routes/(app)/classes/[classId]/evaluations/application/directory';
+import { fakePort, testClock } from '@edaya/web-testing';
+import { beforeEach, expect, test } from 'bun:test';
+import { executeMutation } from '../../src/lib/api/mutations/execute-mutation';
 import { marksReview } from '../fixtures/grading/data';
-plugin({ name: 'grading-state-runes', setup(build) {
-	build.onLoad({ filter: /(?:evaluations-page|evaluation-grading-tab)\.svelte\.ts$/ }, async ({ path }) => ({ contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await Bun.file(path).text()), { filename: path, generate: 'client' }).js.code, loader: 'js' }));
-} });
+
 const academic = { schoolScopeId: 'school', yearId: 'year', scopeGeneration: 0 };
 let allowed = true, failWrite = false, failRead = false;
 let wait: Promise<void> | undefined, readWait: Promise<void> | undefined;
 let server = marksReview();
 const requests: Array<Record<string, unknown>> = [];
 const errors: string[] = [];
-mock.module('$lib/academic/context.svelte', () => ({ academicContext: academic }));
-mock.module('$lib/auth/session.svelte', () => ({ authSession: { userId: 'staff' } }));
-mock.module('$lib/permissions', () => ({ hasPermission: () => allowed }));
-mock.module('$lib/entity-versions.svelte', () => ({ entityVersions: { bump: () => {} } }));
-mock.module('$lib/toast.svelte', () => ({ toast: { success: () => {}, error: (message: string) => errors.push(message) } }));
-mock.module('$lib/i18n', () => ({ locale: writable('en'), t: writable((key: string) => key) }));
-mock.module('$lib/api/school-client', () => ({ getBrowserSchoolClient: () => ({
-	queries: { getAssessmentMarksReview: async () => { const value = structuredClone(server); await readWait; if (failRead) throw new Error('Read failed'); return value; } },
-	commands: {
-		recordAssessmentResult: async (input: components['schemas']['RecordAssessmentResultCommand']) => {
+function directory() {
+	const clock = testClock();
+	return fakePort<AssessmentDirectory>({
+		identity: () => JSON.stringify(academic),
+		allowed: () => allowed,
+		nextId: clock.id,
+		message: key => key,
+		locale: () => 'en',
+		mutate: options => executeMutation(options, {
+			bump: () => {},
+			success: () => {},
+			error: message => errors.push(message),
+			translate: key => key,
+		}),
+		review: async () => {
+			const value = structuredClone(server);
+			await readWait;
+			if (failRead)
+				throw new Error('Read failed');
+			return value;
+		},
+		record: async (input: components['schemas']['RecordAssessmentResultCommand']) => {
 			requests.push(input); await wait;
 			if (failWrite) throw new Error('Write failed');
 			const previous = server.results.find(row => row.id === input.id);
@@ -31,16 +41,16 @@ mock.module('$lib/api/school-client', () => ({ getBrowserSchoolClient: () => ({
 			server.results = [...server.results.filter(row => row.id !== result.id), result]; server.assessment.marksRevision++;
 			return result;
 		},
-		requestAssessmentMarksCorrection: async (input: Record<string, unknown>) => { requests.push(input); await wait; if (failWrite) throw new Error('Write failed'); return {}; },
-		approveAssessmentMarksCorrection: async (input: Record<string, unknown>) => { requests.push(input); return {}; },
-	},
-}) }));
+		requestCorrection: async (input) => { requests.push(input); await wait; if (failWrite) throw new Error('Write failed'); return {}; },
+		approve: async (input) => { requests.push(input); return {}; },
+	});
+}
 const { EvaluationsPageState } = await import('../../src/routes/(app)/classes/[classId]/evaluations/evaluations-page.svelte');
 const { EvaluationGradingTabState } = await import('../../src/routes/(app)/classes/[classId]/evaluations/[[id]]/(tabs)/grading/evaluation-grading-tab.svelte');
 function owner() {
 	let url = new URL('https://school.test/classes/class/evaluations/assessment/grading');
-	const state = new EvaluationsPageState(() => url);
-	const grading = new EvaluationGradingTabState(); state.attachGrading(grading);
+	const state = new EvaluationsPageState(() => url, directory());
+	const grading = new EvaluationGradingTabState(state.marks); state.attachGrading(grading);
 	state.seed('class', { evaluations: [{ id: 'assessment', classId: 'class', classSubjectId: 'subject' } as Evaluation] });
 	grading.adopt('class', structuredClone(server));
 	return { state, grading, navigate: (path: string) => { url = new URL(path, url); } };
@@ -84,7 +94,7 @@ test('clearing on close/reopen invalidates old reads even in the same scope', as
 	expect(await loading).toBeNull(); expect(grading.review?.students).toEqual([]);
 });
 test('aborted tab query never assigns review before checking the signal', async () => {
-	const grading = new EvaluationGradingTabState(); let finish!: () => void; readWait = new Promise(resolve => { finish = resolve; });
+	const grading = new EvaluationGradingTabState(directory()); let finish!: () => void; readWait = new Promise(resolve => { finish = resolve; });
 	const controller = new AbortController();
 	const loading = grading.query('class')(new URL('https://school.test/classes/class/evaluations/assessment/grading'), { signal: controller.signal });
 	await Promise.resolve(); controller.abort(); finish();

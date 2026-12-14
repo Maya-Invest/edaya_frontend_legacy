@@ -5,10 +5,10 @@ import { entityVersions } from '$lib/entity-versions.svelte';
 export class RouteVersionSnapshot {
 	private snapshots = new Map<EntityVersionKey, number>();
 
-	constructor(private readonly families: readonly EntityVersionKey[]) {}
+	constructor(private readonly families: readonly EntityVersionKey[], private readonly version = (key: EntityVersionKey) => entityVersions[key]) {}
 
 	capture() {
-		return new Map(this.families.map(family => [family, entityVersions[family]]));
+		return new Map(this.families.map(family => [family, this.version(family)]));
 	}
 
 	markLoaded(snapshot = this.capture()) {
@@ -17,7 +17,7 @@ export class RouteVersionSnapshot {
 
 	isStale(): boolean {
 		return this.families.some(
-			family => (this.snapshots.get(family) ?? -1) !== entityVersions[family],
+			family => (this.snapshots.get(family) ?? -1) !== this.version(family),
 		);
 	}
 

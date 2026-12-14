@@ -1,10 +1,9 @@
-import type { AccountIdentifier, AuthFailure } from '$lib/auth/client';
-import { authClient } from '$lib/auth/client';
-import { authSession } from '$lib/auth/session.svelte';
-import { t } from '$lib/i18n';
-import { get } from 'svelte/store';
+import type { SecurityPort } from '$lib/application/security';
+import type { AccountIdentifier, AuthFailure } from '@edaya/web-auth';
 
 export class SecurityPage {
+	constructor(private readonly ports: SecurityPort) {}
+
 	identifiers = $state<AccountIdentifier[]>([]);
 	totpEnabled = $state(false);
 	loaded = $state(false);
@@ -17,9 +16,6 @@ export class SecurityPage {
 	linkRecoveryEligible = $state(false);
 	private generation = 0;
 	private disposed = false;
-	constructor(private readonly navigate: (href: string) => void = href => window.location.assign(href)) {
-	}
-
 	resetIdentity() {
 		this.generation++;
 		this.identifiers = [];
@@ -42,25 +38,25 @@ export class SecurityPage {
 	}
 
 	private isCurrent(generation: number, accountId: string | null) {
-		return !this.disposed && generation === this.generation && accountId === authSession.authUserId;
+		return !this.disposed && generation === this.generation && accountId === this.ports.session.authUserId;
 	}
 
 	private failure(error: AuthFailure) {
 		if (error.code === 'reauthentication_required' || error.status === 401)
 			this.needsAuthentication = true;
 		else
-			this.error = error.message || get(t)('account.settings.securityFailed');
+			this.error = error.message || this.ports.translate('account.settings.securityFailed');
 	}
 
 	async load(): Promise<boolean> {
 		if (this.busy || this.disposed)
 			return false;
 		const generation = ++this.generation;
-		const accountId = authSession.authUserId;
+		const accountId = this.ports.session.authUserId;
 		this.busy = true;
 		this.error = '';
 		try {
-			const [session, security] = await Promise.all([authClient.getSession(), authClient.security()]);
+			const [session, security] = await Promise.all([this.ports.account.getSession(), this.ports.account.security()]);
 			if (!this.isCurrent(generation, accountId))
 				return false;
 			if (session.error || security.error) {
@@ -68,7 +64,7 @@ export class SecurityPage {
 				return false;
 			}
 			if (!session.data || !security.data) {
-				this.error = get(t)('account.settings.securityFailed');
+				this.error = this.ports.translate('account.settings.securityFailed');
 				return false;
 			}
 			if (accountId && session.data.user.id !== accountId) {
@@ -77,7 +73,7 @@ export class SecurityPage {
 				this.action = null;
 				this.needsAuthentication = false;
 				this.accountChanged = true;
-				this.error = get(t)('account.settings.accountChanged');
+				this.error = this.ports.translate('account.settings.accountChanged');
 				return false;
 			}
 			this.identifiers = session.data.account.identifiers;
@@ -90,7 +86,7 @@ export class SecurityPage {
 		}
 		catch {
 			if (this.isCurrent(generation, accountId))
-				this.error = get(t)('account.settings.securityFailed');
+				this.error = this.ports.translate('account.settings.securityFailed');
 			return false;
 		}
 		finally {
@@ -124,17 +120,17 @@ export class SecurityPage {
 		this.linkEmail = '';
 		this.linkRecoveryEligible = false;
 		if (!await this.load() && !this.needsAuthentication)
-			this.error = get(t)('mutation.savedRefreshFailed');
+			this.error = this.ports.translate('mutation.savedRefreshFailed');
 	}
 
 	async selectPrimary(id: string) {
 		if (this.busy || !this.loaded)
 return;
 		const generation = this.generation;
-		const account = authSession.authUserId;
+		const account = this.ports.session.authUserId;
 		this.busy = true;
 		this.error = '';
-		const result = await authClient.selectMessagingPrimary(id);
+		const result = await this.ports.account.selectMessagingPrimary(id);
 		if (!this.isCurrent(generation, account))
 return;
 		this.busy = false;
@@ -151,23 +147,23 @@ this.failure(result.error);
 		if (this.busy || this.disposed || !this.canUnlink(id))
 			return false;
 		const generation = this.generation;
-		const accountId = authSession.authUserId;
+		const accountId = this.ports.session.authUserId;
 		this.busy = true;
 		this.error = '';
 		try {
-			const result = await authClient.unlinkIdentifier(id);
+			const result = await this.ports.account.unlinkIdentifier(id);
 			if (!this.isCurrent(generation, accountId))
 				return false;
 			if (result.error) {
 				this.failure(result.error);
 				return false;
 			}
-			this.navigate('/login');
+			this.ports.navigate('/login');
 			return true;
 		}
 		catch {
 			if (this.isCurrent(generation, accountId))
-				this.error = get(t)('mutation.failed');
+				this.error = this.ports.translate('mutation.failed');
 			return false;
 		}
 		finally {
@@ -181,14 +177,14 @@ this.failure(result.error);
 			return;
 		this.busy = true;
 		try {
-			const result = await authClient.signOut();
+			const result = await this.ports.account.signOut();
 			if (result.error)
 				this.error = result.error.message;
 			else
-				this.navigate('/login');
+				this.ports.navigate('/login');
 		}
 		catch {
-			this.error = get(t)('mutation.failed');
+			this.error = this.ports.translate('mutation.failed');
 		}
 		finally {
 			if (!this.disposed)

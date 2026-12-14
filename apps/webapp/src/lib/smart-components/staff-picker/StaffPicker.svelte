@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PersonPickerItem } from '$lib/smart-components/person-picker/person-picker-types';
 	import type { StaffMember } from '$lib/types/school';
+	import { composeStaffPicker } from '$lib/composition/people-picker';
 	import { t } from '$lib/i18n';
 	import PersonPicker from '$lib/smart-components/person-picker/PersonPicker.svelte';
 	import { formatStaffRoleLabel } from '$lib/staff/staff-profile-roles';
@@ -28,7 +29,7 @@
 		onValueChange?: (next: string) => void;
 	} = $props();
 
-	const pickerState = new StaffPickerState();
+	const pickerState = new StaffPickerState(composeStaffPicker());
 
 	$effect(() => {
 		if (active && !staffOverride) {

@@ -8,6 +8,7 @@
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import DashboardSummaryHeader from './components/DashboardSummaryHeader.svelte';
 	import DirectorDashboardView from './components/DirectorDashboardView.svelte';
+	import { composeDashboard } from './composition/dashboard';
 	import {
 		DashboardPageState,
 		setDashboardPageState,
@@ -15,7 +16,7 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const dashboardPage = new DashboardPageState();
+	const dashboardPage = new DashboardPageState(composeDashboard());
 	setDashboardPageState(dashboardPage);
 	registerVersionInvalidation(dashboardPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

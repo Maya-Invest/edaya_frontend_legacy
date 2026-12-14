@@ -1,4 +1,11 @@
 import type { StudentDetailHost } from '../lib/student-detail-host';
+import { studentAttendance } from '$lib/composition/attendance';
+import { createStudentDocuments } from '../composition/documents';
+import { enrollmentDependencies } from '../composition/enrollment';
+import { gradeHistory, historyScope } from '../composition/history';
+import { createStudentIncidents } from '../composition/incidents';
+import { profileDependencies } from '../composition/profile';
+import { studentReports } from '../composition/reports';
 import {
 	setStudentAttendanceTabState,
 	StudentAttendanceTabState,
@@ -31,7 +38,6 @@ import {
 	setStudentReportCardTabState,
 	StudentReportCardTabState,
 } from './(tabs)/report-card/student-report-card-tab.svelte';
-import { AnnualReportCardState } from './annual-report-card-state.svelte';
 
 export interface StudentDetailTabStates {
 	profile: StudentProfileTabState;
@@ -47,16 +53,17 @@ export interface StudentDetailTabStates {
 export function createAndRegisterStudentDetailStates(
 	getPage: () => StudentDetailHost,
 ): StudentDetailTabStates {
-	const annual = new AnnualReportCardState(getPage);
+	const documents = createStudentDocuments();
+	const reportCard = new StudentReportCardTabState(getPage, studentReports());
 	const states: StudentDetailTabStates = {
-		profile: new StudentProfileTabState(getPage),
-		grades: new StudentGradesTabState(),
-		attendance: new StudentAttendanceTabState(),
-		incidents: new StudentIncidentsTabState(getPage),
-		finances: new StudentFinanceTabState(getPage),
-		reportCard: new StudentReportCardTabState(getPage, annual),
-		enrollments: new StudentEnrollmentsTabState(getPage),
-		documents: new StudentDocumentsTabState(getPage, annual),
+		profile: new StudentProfileTabState(getPage, profileDependencies()),
+		grades: new StudentGradesTabState(historyScope, gradeHistory),
+		attendance: new StudentAttendanceTabState(historyScope, studentAttendance),
+		incidents: new StudentIncidentsTabState(documents.actions.issue, createStudentIncidents()),
+		finances: new StudentFinanceTabState(documents),
+		reportCard,
+		enrollments: new StudentEnrollmentsTabState(getPage, enrollmentDependencies()),
+		documents: new StudentDocumentsTabState(getPage, reportCard.annual, documents),
 	};
 
 	setStudentProfileTabState(states.profile);

@@ -44,7 +44,8 @@ async function main() {
   const errors: string[] = [];
   page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
   try {
-    await page.goto(server.url);
+    // A cold Vite fixture compiles on first navigation. Keep interaction deadlines separate.
+    await page.goto(server.url, { timeout: 60_000 });
     const music = page.locator('.ui-collection-row').filter({ hasText: 'Music' });
     const subjectName = await music.getByText('Music', { exact: true }).boundingBox();
     const scope = await music.getByText('Not enrolled', { exact: true }).boundingBox();

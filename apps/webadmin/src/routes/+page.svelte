@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { administration } from '$lib/composition/context';
 	import { visibleNavigation } from '$lib/config/navigation';
 	import { design } from '$lib/design';
 	import { t } from '$lib/ui.svelte';
 	import OperationalInsights from './OperationalInsights.svelte';
 	import { createOverviewState } from './state.svelte';
 
-	const state = createOverviewState();
+	const state = createOverviewState(administration());
 </script>
 
 <div data-theme="edaya-title"><h1 class={design.title}>{t('Overview', 'Vue d’ensemble')}</h1></div>

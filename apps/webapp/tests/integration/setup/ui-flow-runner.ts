@@ -21,7 +21,9 @@ import { runSchoolChapter } from './chapters/school';
 import { runTeachingChapter } from './chapters/teaching';
 import { runFamilyFeedbackChapter } from './chapters/family-feedback';
 import { runClassesFinanceChapter } from './chapters/classes-finance';
-import { runAccountsChapter } from './chapters/accounts';
+import { accountChapters } from './chapters/accounts';
+import { provisionTeacherAccount, provisionEducatorAccount } from '../support/secondary-accounts';
+import { createConversationFixture } from './conversation-fixture';
 import { bindBrowserScenarioContext, type BrowserScenarioContext } from '../support/browser-scenario';
 
 const WEBAPP_DIR = path.join(import.meta.dirname, '../../..');
@@ -107,7 +109,11 @@ export async function runUiJourney(
           { id: 'required-read-fixtures', dependsOn: ['teaching'], run: () => createRequiredReadFixtures(journey) },
           { id: 'family-feedback', dependsOn: ['school', 'required-read-fixtures'], run: () => runFamilyFeedbackChapter(journey) },
           { id: 'classes-finance', dependsOn: ['required-read-fixtures'], run: () => runClassesFinanceChapter(journey) },
-          { id: 'accounts', dependsOn: ['people'], run: () => runAccountsChapter(journey) },
+          ...accountChapters(journey.entities, {
+            teacher: () => provisionTeacherAccount(journey, journey.entities),
+            educator: () => provisionEducatorAccount(journey, journey.entities),
+            conversation: () => createConversationFixture(journey),
+          }),
         ];
         const outcomes = await runScenarios<BrowserScenarioContext>(chapters.map(chapter => ({ id: `journey.${chapter.id}`, feature: 'provisioned-journey',
           dependsOn: chapter.dependsOn.map(id => `journey.${id}`), fixtureRequirements: ['journey'],

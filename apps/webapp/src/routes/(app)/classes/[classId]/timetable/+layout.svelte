@@ -10,9 +10,11 @@
 	import { readModal } from '$lib/modal/modal-url';
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import TimetableList from './components/TimetableList.svelte';
 	import TimetablePageHydrator from './components/TimetablePageHydrator.svelte';
-	import { attendanceMembership } from './lib/timetable-queries';
+	import { planningActions } from './composition/lesson';
+	import { planningAccess, timetable } from './composition/timetable';
 	import { PlanningState, setPlanningState } from './planning-state.svelte';
 	import { PLANNING_MODAL_KEYS } from './planning-surface';
 	import { PlanningTimetableState, setPlanningTimetableState } from './planning-timetable-state.svelte';
@@ -23,14 +25,18 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const timetablePage = new TimetablePageState(() => $page.url, () => $page.params.classId ?? '');
+	const timetablePage = new TimetablePageState(() => $page.url, () => $page.params.classId ?? '', timetable);
+	onDestroy(() => timetablePage.dispose());
 	setTimetablePageState(timetablePage);
 	const planning = new PlanningState(
 		() => $page.url,
 		() => $page.params.classId ?? '',
+		planningAccess,
 	);
 	setPlanningState(planning);
-	setPlanningTimetableState(new PlanningTimetableState());
+	const actions = new PlanningTimetableState(planningActions(() => $page.params.classId ?? ''));
+	setPlanningTimetableState(actions);
+	onDestroy(() => actions.dispose());
 	setDrawerUrlModals(planning.modals);
 	registerVersionInvalidation(timetablePage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);
@@ -58,7 +64,7 @@
 		if (!eventsReady)
 			return;
 		const controller = new AbortController();
-		void attendanceMembership(classId, controller.signal).then(({ studentIds }) => {
+		void timetablePage.members(classId, controller.signal).then(({ studentIds }) => {
 			if (!controller.signal.aborted && scope === academicContext.scopeGeneration)
 				hydrate(studentIds);
 		}).catch(() => {

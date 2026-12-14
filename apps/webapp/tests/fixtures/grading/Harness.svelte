@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { assessmentDirectory } from '../../../src/routes/(app)/classes/[classId]/evaluations/composition/directory';
 	import type { Evaluation } from '../../../src/lib/types/school';
 	import ConfirmModal from '../../../src/lib/components/ui/ConfirmModal.svelte';
 	import { provideDirtyWork } from '../../../src/lib/interaction/dirty-work.svelte';
@@ -19,8 +20,8 @@
 	let refreshed = $state(false);
 	const dirtyWork = provideDirtyWork();
 	setLang(new URL(location.href).searchParams.get('lang') === 'fr' ? 'fr' : 'en');
-	const owner = new EvaluationsPageState(() => $page.url);
-	const grading = new EvaluationGradingTabState(); owner.attachGrading(grading); setEvaluationGradingTabState(grading); setEvaluationsPageState(owner);
+	const owner = new EvaluationsPageState(() => $page.url, assessmentDirectory());
+	const grading = new EvaluationGradingTabState(owner.marks); owner.attachGrading(grading); setEvaluationGradingTabState(grading); setEvaluationsPageState(owner);
 	const evaluation = { id: 'assessment', classId: 'class', classSubjectId: 'subject', title: 'Algebra · Class A', kind: 'quiz', subject: 'Mathematics', outOf: 20 } as Evaluation;
 	owner.seed('class', { evaluations: [evaluation] });
 	const tasks = createUrlSyncedModals({ getUrl: () => $page.url, allowed: ['grade-entry'], queryKeys: TASK_QUERY_KEYS, allowedTabs: ['entry', 'correction'] });

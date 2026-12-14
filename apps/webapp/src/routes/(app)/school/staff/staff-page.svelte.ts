@@ -5,42 +5,20 @@ import type { StaffPermissionProfile, StaffPermissionProfileBinding } from '$lib
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { StaffListFilters } from '$lib/list/list-url-filters';
 import type { StaffMember } from '$lib/types/school';
-import { academicContext } from '$lib/academic/context.svelte';
-import { DEFAULT_LIST_PAGE_SIZE, listAllEntityPages } from '$lib/api/entity-list-filters';
-import { runMutation } from '$lib/api/mutations/run-mutation';
-import { directoryQueries } from '$lib/api/performance';
-import { loadDefaultScopeLabels, permissionScopeKey } from '$lib/api/permission-scope-labels';
-import { getBrowserSchoolClient, routeReadClient } from '$lib/api/school-client';
-import { fetchStaffMemberById, fetchStaffMembersPage, mapStaffMembers } from '$lib/api/staff-data';
-import {
-	loadStaffPermissionPageData,
-
-} from '$lib/api/staff-permission-assignments-data';
-import { bindingsForStaff, customAssignmentsForStaff, loadPermissionProfileCatalogData, loadStaffPermissionFormData } from '$lib/api/staff-permission-profiles-data';
-import { authSession } from '$lib/auth/session.svelte';
+import type { StaffDirectory } from './application/directory';
+import { DEFAULT_LIST_PAGE_SIZE } from '$lib/api/entity-list-filters';
+import { permissionScopeKey } from '$lib/api/permission-scope-labels';
+import { bindingsForStaff, customAssignmentsForStaff } from '$lib/api/staff-permission-profiles-data';
 import { mergeById } from '$lib/detail-data/seed-policies';
-import { t } from '$lib/i18n';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readStaffListFilters, writeStaffListFilters } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { isPageQueryAbortError } from '$lib/queries/page-query-runtime';
 import { StaffPermissionFormDataState } from '$lib/school/staff-permission-form-data-state.svelte';
 import { getContext, setContext } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import { get } from 'svelte/store';
-import {
-	applyStaffPermissionProfileOnPage,
-	createStaffOnPage,
-	deleteStaffOnPage,
-	deleteStaffPermissionOnPage,
-	removeStaffPermissionProfileOnPage,
-	reorderStaffPermissionProfilesOnPage,
-	saveStaffPermissionOnPage,
-	updateStaffProfileOnPage,
-	updateStaffProfilePhotoOnPage,
-	updateStaffStatusOnPage,
-} from './lib/staff-detail-mutations';
+import { summarizeBindings } from './application/directory';
+import { createStaffService } from './application/staff';
 import {
 	filterStaffList,
 	staffListUsesFullRoster,
@@ -59,7 +37,7 @@ const STAFF_VERSION_FAMILIES = ['staff'] as const satisfies readonly EntityVersi
 const STAFF_PAGE_STATE_KEY = Symbol('staff-page-state');
 
 export class StaffPageState {
-	readonly creationPermissionData = new StaffPermissionFormDataState(schoolId => loadStaffPermissionFormData(getBrowserSchoolClient(), schoolId));
+	readonly creationPermissionData: StaffPermissionFormDataState;
 
 	staff = $state<StaffMember[]>([]);
 	fullRosterStaff = $state<StaffMember[]>([]);
@@ -97,34 +75,31 @@ export class StaffPageState {
 	private controller?: AbortController;
 	private detailController?: AbortController;
 	// The URL can select a member outside the current search or page.
-	private drawerMember = $state<{ scope: number; member: StaffMember }>();
+	private drawerMember = $state<{ scope: string; member: StaffMember }>();
 	private pageIds = $state<string[]>([]);
 	private committed = $state<StaffListFilters>();
 
 	private async directoryPage(offset: number, signal: AbortSignal) {
 		const filters = this.committed ?? readStaffListFilters(this.getUrl());
-		const result = await getBrowserSchoolClient().queries.getStaffDirectory({
+		return this.directory.page({
 			q: filters.q.trim() || undefined,
 			sort: (['roster', 'name', 'classes', 'role'] as const).find(column => column === filters.sort),
 			sortDir: filters.sortDir === 'desc' ? 'desc' : 'asc',
 			offset,
 			limit: SCHOOL_STAFF_PAGE_SIZE,
-		}, { signal });
-		signal.throwIfAborted();
-		const staff = mapStaffMembers(result.staff, result.classGroups, result.assignments, result.classSubjects, result.subjects, result.ownerSubjectId);
-		return { result, staff };
+		}, signal);
 	}
 
 	async exportMatches() {
 		const signal = this.controller?.signal;
 		if (!signal)
 			throw new Error('Directory is not ready');
-		const scope = academicContext.scopeGeneration;
+		const scope = this.directory.identity();
 		const rows = new SvelteMap<string, StaffMember>();
 		let total = 0;
 		do {
 			const { result, staff } = await this.directoryPage(rows.size, signal);
-			if (academicContext.scopeGeneration !== scope)
+			if (this.directory.identity() !== scope)
 				throw new DOMException('Scope changed', 'AbortError');
 			total = result.total;
 			const previous = rows.size;
@@ -137,7 +112,10 @@ export class StaffPageState {
 	}
 
 	private async readPage(offset: number, signal: AbortSignal) {
+		const identity = this.directory.identity();
 		const { result, staff } = await this.directoryPage(offset, signal);
+		if (identity !== this.directory.identity())
+			return;
 		signal.throwIfAborted();
 		if (!offset) {
 			this.seedPage(staff, result.total, result.assignments, result.classSubjects);
@@ -154,26 +132,43 @@ export class StaffPageState {
 	}
 
 	get loadedCount() {
-		return directoryQueries ? this.pageIds.length : this.staff.length;
+		return this.directory.directoryQueries ? this.pageIds.length : this.staff.length;
 	}
 
 	private readonly versions = new RouteVersionSnapshot(STAFF_VERSION_FAMILIES);
 
 	readonly filters: ListFiltersState<StaffListFilters>;
 
-	constructor(private readonly getUrl: () => URL) {
+	private disposed = false;
+	private readonly commands: ReturnType<typeof createStaffService>;
+	private permissionIdentity = $state<string>();
+
+	dispose() {
+		this.disposed = true;
+		this.listRequestVersion++;
+		this.permissionLoadVersion++;
+		this.controller?.abort();
+		this.detailController?.abort();
+		this.creationPermissionData.reset();
+		this.filters.dispose();
+	}
+
+	constructor(private readonly getUrl: () => URL, readonly directory: StaffDirectory) {
+		this.commands = createStaffService(directory.commands, this, () => this.disposed ? null : directory.identity());
+		this.creationPermissionData = new StaffPermissionFormDataState(directory.form, directory.identity);
 		this.filters = new ListFiltersState(
 			{
 				getUrl,
 				write: writeStaffListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: directory.navigate,
+				manualDisposal: true,
 			},
 			() => readStaffListFilters(getUrl()),
 		);
 	}
 
 	get classes() {
-		return academicContext.classes;
+		return this.directory.classes;
 	}
 
 	get selectedId() {
@@ -189,7 +184,7 @@ export class StaffPageState {
 	}
 
 	get usesFullRoster() {
-		return !directoryQueries && staffListUsesFullRoster(this.committed ?? this.filters.values);
+		return !this.directory.directoryQueries && staffListUsesFullRoster(this.committed ?? this.filters.values);
 	}
 
 	private rosterMember(id: string) {
@@ -200,13 +195,13 @@ export class StaffPageState {
 	findStaff(id: string): StaffMember | undefined {
 		const drawer = this.drawerMember;
 		return this.rosterMember(id)
-			?? (drawer?.scope === academicContext.scopeGeneration && drawer.member.id === id && this.selectedId === id
+			?? (drawer?.scope === this.directory.identity() && drawer.member.id === id && this.selectedId === id
 				? drawer.member
 				: undefined);
 	}
 
 	filterVisible(members: readonly StaffMember[]): StaffMember[] {
-		if (directoryQueries) {
+		if (this.directory.directoryQueries) {
 			const rows = new SvelteMap(members.map(row => [row.id, row]));
 			return this.pageIds.flatMap(id => rows.get(id) ?? []);
 		}
@@ -253,7 +248,7 @@ export class StaffPageState {
 	}
 
 	hasStaffPermissionData(key: string) {
-		return this.staffPermissionDataKey === key;
+		return this.staffPermissionDataKey === key && this.permissionIdentity === this.directory.identity();
 	}
 
 	seedPage(
@@ -300,6 +295,7 @@ export class StaffPageState {
 		this.staffPermissionProfiles = data.profiles;
 		this.staffPermissionProfileBindings = data.bindings;
 		this.bindingScopeLabels = data.bindingScopeLabels;
+		this.permissionIdentity = this.directory.identity();
 		this.staffPermissionDataKey = key;
 	}
 
@@ -325,7 +321,7 @@ export class StaffPageState {
 	}
 
 	appendStaff(member: StaffMember) {
-		if (directoryQueries && !this.pageIds.includes(member.id))
+		if (this.directory.directoryQueries && !this.pageIds.includes(member.id))
 			this.pageIds.push(member.id);
 		this.mergeStaff([member]);
 		this.totalStaff += 1;
@@ -343,29 +339,24 @@ export class StaffPageState {
 	}
 
 	staffScope() {
-		const schoolId = authSession.schoolId ?? academicContext.schools[0]?.id ?? '';
-		const academicYearId = academicContext.yearId
-			|| academicContext.year?.id
-			|| academicContext.years[0]?.id
-			|| '';
-		return { schoolId, academicYearId };
+		return this.directory.scope();
 	}
 
 	async ensureSelectedStaff(id: string): Promise<boolean> {
 		this.detailController?.abort();
-		const scope = academicContext.scopeGeneration;
+		const scope = this.directory.identity();
 		const controller = new AbortController();
 		this.detailController = controller;
 		try {
 			const member = this.rosterMember(id)
-				?? await fetchStaffMemberById(routeReadClient(controller.signal), id, this.staffScope().schoolId);
-			if (controller.signal.aborted || scope !== academicContext.scopeGeneration || this.selectedId !== id)
+				?? await this.directory.detail(id, this.staffScope().schoolId, controller.signal);
+			if (controller.signal.aborted || scope !== this.directory.identity() || this.selectedId !== id)
 				return false;
 			this.drawerMember = member ? { scope, member } : undefined;
 			return Boolean(member);
 		}
 		catch (error) {
-			if (!controller.signal.aborted && this.selectedId === id)
+			if (!controller.signal.aborted && scope === this.directory.identity() && this.selectedId === id)
 				this.drawerMember = undefined;
 			throw error;
 		}
@@ -381,29 +372,18 @@ export class StaffPageState {
 			return;
 		}
 		const version = ++this.permissionLoadVersion;
-		const client = getBrowserSchoolClient();
-		const translate = get(t);
-		const [assignmentData, catalogData, defaults] = await Promise.all([
-			loadStaffPermissionPageData(client, scope, translate),
-			loadPermissionProfileCatalogData(client, scope.schoolId),
-			listAllEntityPages(query => client.entities.staffPermissionScopeDefaults.list(query), { baseQuery: scope }),
-		]);
-		const defaultScopeLabels = await loadDefaultScopeLabels(client, scope.academicYearId, defaults.flatMap(row => row.scopes));
-		const currentScope = this.staffScope();
-		if (version !== this.permissionLoadVersion || scope.schoolId !== currentScope.schoolId || scope.academicYearId !== currentScope.academicYearId)
+		const identity = this.directory.identity();
+		const data = await this.directory.permissions(scope);
+		if (version !== this.permissionLoadVersion || identity !== this.directory.identity() || this.disposed)
 			return;
-		const bindingScopeLabels: Record<string, string> = {};
-		for (const binding of catalogData.bindings) {
-			bindingScopeLabels[binding.id] = [...new SvelteSet(assignmentData.assignments.filter(row => row.sourceProfileBindingId === binding.id).map(row => row.scopeLabel))].join('; ') || '—';
-		}
-		this.staffPermissionScopeDefaults = defaults;
-		this.defaultScopeLabels = defaultScopeLabels;
+		this.staffPermissionScopeDefaults = data.defaults;
+		this.defaultScopeLabels = data.defaultScopeLabels;
 		this.seedStaffPermissionData({
-			assignments: assignmentData.assignments,
-			catalog: assignmentData.catalog,
-			profiles: catalogData.profiles,
-			bindings: catalogData.bindings,
-			bindingScopeLabels,
+			assignments: data.assignments,
+			catalog: data.catalog,
+			profiles: data.profiles,
+			bindings: data.bindings,
+			bindingScopeLabels: summarizeBindings(data),
 		}, key);
 	}
 
@@ -432,14 +412,15 @@ export class StaffPageState {
 		this.listLoading = true;
 		this.fullRosterStaff = [];
 		try {
-			if (directoryQueries)
+			if (this.directory.directoryQueries)
 				return await this.readPage(0, signal);
-			const result = await fetchStaffMembersPage(
-				routeReadClient(signal),
+			const identity = this.directory.identity();
+			const result = await this.directory.legacyPage(
+				signal,
 				this.staffScope(),
 				{ offset: 0, limit: SCHOOL_STAFF_PAGE_SIZE },
 			);
-			if (signal?.aborted || version !== this.listRequestVersion) {
+			if (signal?.aborted || version !== this.listRequestVersion || identity !== this.directory.identity()) {
 				return;
 			}
 			this.seedPage(result.staff, result.totalStaff, [], result.classSubjects);
@@ -463,14 +444,15 @@ export class StaffPageState {
 		this.listLoadingMore = true;
 		const signal = this.controller?.signal;
 		try {
-			if (directoryQueries && signal)
+			if (this.directory.directoryQueries && signal)
 				return await this.readPage(this.loadedCount, signal);
-			const result = await fetchStaffMembersPage(
-				routeReadClient(signal),
+			const identity = this.directory.identity();
+			const result = await this.directory.legacyPage(
+				signal,
 				this.staffScope(),
 				{ offset: this.staff.length, limit: SCHOOL_STAFF_PAGE_SIZE },
 			);
-			if (signal?.aborted || version !== this.listRequestVersion) {
+			if (signal?.aborted || version !== this.listRequestVersion || identity !== this.directory.identity()) {
 				return;
 			}
 			this.mergeStaff(result.staff);
@@ -496,12 +478,13 @@ export class StaffPageState {
 			let classSubjects: ClassSubject[] = [];
 
 			while (true) {
-				const result = await fetchStaffMembersPage(
-					routeReadClient(signal),
+				const identity = this.directory.identity();
+				const result = await this.directory.legacyPage(
+					signal,
 					this.staffScope(),
 					{ offset, limit: SCHOOL_STAFF_PAGE_SIZE },
 				);
-				if (signal?.aborted || version !== this.listRequestVersion) {
+				if (signal?.aborted || version !== this.listRequestVersion || identity !== this.directory.identity()) {
 					return;
 				}
 				total = result.totalStaff;
@@ -562,58 +545,55 @@ export class StaffPageState {
 	}
 
 	previewProfileAssignment(input: components['schemas']['ApplyStaffPermissionProfileCommand']) {
-		return runMutation(() => getBrowserSchoolClient().commands.applyStaffPermissionProfile({ ...input, previewOnly: true }));
+		return this.commands.previewProfileAssignment(input);
 	}
 
 	previewDefaultScopes(input: components['schemas']['ConfigureStaffPermissionScopeDefaultsCommand']) {
-		return runMutation(() => getBrowserSchoolClient().commands.configureStaffPermissionScopeDefaults({ ...input, previewOnly: true }));
+		return this.commands.previewDefaultScopes(input);
 	}
 
-	async saveDefaultScopes(input: components['schemas']['ConfigureStaffPermissionScopeDefaultsCommand'], successMessage: string) {
-		const result = await runMutation(() => getBrowserSchoolClient().commands.configureStaffPermissionScopeDefaults(input), { successMessage, versionKeys: ['staff'] });
-		if (result)
-			await this.reloadPermissionData();
-		return result !== null;
+	saveDefaultScopes(input: components['schemas']['ConfigureStaffPermissionScopeDefaultsCommand'], successMessage: string) {
+		return this.commands.saveDefaultScopes(input, successMessage);
 	}
 
-	createStaff(...args: Parameters<typeof createStaffOnPage> extends [StaffPageState, ...infer R] ? R : never) {
-		return createStaffOnPage(this, ...args);
+	createStaff(...args: Parameters<typeof this.commands.createStaffOnPage>) {
+		return this.commands.createStaffOnPage(...args);
 	}
 
-	updateProfile(...args: Parameters<typeof updateStaffProfileOnPage> extends [StaffPageState, ...infer R] ? R : never) {
-		return updateStaffProfileOnPage(this, ...args);
+	updateProfile(...args: Parameters<typeof this.commands.updateStaffProfileOnPage>) {
+		return this.commands.updateStaffProfileOnPage(...args);
 	}
 
-	updateStatus(...args: Parameters<typeof updateStaffStatusOnPage> extends [StaffPageState, ...infer R] ? R : never) {
-		return updateStaffStatusOnPage(this, ...args);
+	updateStatus(...args: Parameters<typeof this.commands.updateStaffStatusOnPage>) {
+		return this.commands.updateStaffStatusOnPage(...args);
 	}
 
-	deleteStaff(...args: Parameters<typeof deleteStaffOnPage> extends [StaffPageState, ...infer R] ? R : never) {
-		return deleteStaffOnPage(this, ...args);
+	deleteStaff(...args: Parameters<typeof this.commands.deleteStaffOnPage>) {
+		return this.commands.deleteStaffOnPage(...args);
 	}
 
-	updateProfilePhoto(...args: Parameters<typeof updateStaffProfilePhotoOnPage> extends [StaffPageState, ...infer R] ? R : never) {
-		return updateStaffProfilePhotoOnPage(this, ...args);
+	updateProfilePhoto(...args: Parameters<typeof this.commands.updateStaffProfilePhotoOnPage>) {
+		return this.commands.updateStaffProfilePhotoOnPage(...args);
 	}
 
-	savePermission(...args: Parameters<typeof saveStaffPermissionOnPage> extends [StaffPageState, ...infer R] ? R : never) {
-		return saveStaffPermissionOnPage(this, ...args);
+	savePermission(...args: Parameters<typeof this.commands.saveStaffPermissionOnPage>) {
+		return this.commands.saveStaffPermissionOnPage(...args);
 	}
 
-	deletePermission(...args: Parameters<typeof deleteStaffPermissionOnPage> extends [StaffPageState, ...infer R] ? R : never) {
-		return deleteStaffPermissionOnPage(this, ...args);
+	deletePermission(...args: Parameters<typeof this.commands.deleteStaffPermissionOnPage>) {
+		return this.commands.deleteStaffPermissionOnPage(...args);
 	}
 
-	applyPermissionProfile(...args: Parameters<typeof applyStaffPermissionProfileOnPage> extends [StaffPageState, ...infer R] ? R : never) {
-		return applyStaffPermissionProfileOnPage(this, ...args);
+	applyPermissionProfile(...args: Parameters<typeof this.commands.applyStaffPermissionProfileOnPage>) {
+		return this.commands.applyStaffPermissionProfileOnPage(...args);
 	}
 
-	reorderPermissionProfiles(...args: Parameters<typeof reorderStaffPermissionProfilesOnPage> extends [StaffPageState, ...infer R] ? R : never) {
-		return reorderStaffPermissionProfilesOnPage(this, ...args);
+	reorderPermissionProfiles(...args: Parameters<typeof this.commands.reorderStaffPermissionProfilesOnPage>) {
+		return this.commands.reorderStaffPermissionProfilesOnPage(...args);
 	}
 
-	removePermissionProfile(...args: Parameters<typeof removeStaffPermissionProfileOnPage> extends [StaffPageState, ...infer R] ? R : never) {
-		return removeStaffPermissionProfileOnPage(this, ...args);
+	removePermissionProfile(...args: Parameters<typeof this.commands.removeStaffPermissionProfileOnPage>) {
+		return this.commands.removeStaffPermissionProfileOnPage(...args);
 	}
 }
 

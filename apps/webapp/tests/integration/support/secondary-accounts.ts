@@ -1,3 +1,4 @@
+import { redactDiagnostic } from './scenario-registry';
 import { recipientInvitationCode } from './invitation-mailbox';
 import { chooseOption, selectControl } from './custom-select';
 import {
@@ -17,7 +18,7 @@ import {
 	activateTeacherSecondaryAccount,
 	createSecondaryEmail,
 	createSecondaryPassword,
-	type SecondaryAccounts,
+	type SecondaryAccountCredentials,
 } from './api-provision';
 import {
 	gotoApp,
@@ -205,24 +206,22 @@ async function activateSecondaryAccount(
 	});
 }
 
-export async function provisionSecondaryAccounts(
+export async function provisionTeacherAccount(
 	journey: UiJourney,
 	entities: MatrixEntities,
-): Promise<SecondaryAccounts> {
+): Promise<SecondaryAccountCredentials> {
 	const { page, base } = journey.ctx;
 	const apiUrl = resolveApiUrl();
 	const appOrigin = base;
 
 	const teacherEmail = createSecondaryEmail('teacher');
 	const teacherPassword = createSecondaryPassword();
-	const educatorEmail = createSecondaryEmail('educator');
-	const educatorPassword = createSecondaryPassword();
 
 	let teacherId = '';
 	try {
 		const created = await createTeacherWithInvite(journey, teacherEmail);
 		if (!created.teacherId) {
-			throw new Error(`Teacher invite create failed for ${teacherEmail}: no teacher id`);
+			throw new Error('Teacher invite create failed: no teacher id');
 		}
 		teacherId = created.teacherId;
 		let teacherToken = created.token;
@@ -242,14 +241,14 @@ export async function provisionSecondaryAccounts(
 		);
 		if (!teacherActivation.ok) {
 			throw new Error(
-				`Teacher invitation did not activate for ${teacherEmail}: ${teacherActivation.detail ?? 'unknown'}`,
+				`Teacher invitation did not activate: ${teacherActivation.detail ?? 'unknown'}`,
 			);
 		}
 		if (!await assignTeacherToClass(journey, teacherId, entities.classId)) throw new Error('Required teacher class assignment missing');
 		logStep(journey, {
 			step: 'secondary-teacher',
 			ok: true,
-			detail: teacherEmail,
+			detail: 'Admission verified',
 			entityId: teacherId,
 		});
 	}
@@ -257,16 +256,30 @@ export async function provisionSecondaryAccounts(
 		logStep(journey, {
 			step: 'secondary-teacher',
 			ok: false,
-			detail: err instanceof Error ? err.message : String(err),
+			detail: redactDiagnostic(err instanceof Error ? err.message : String(err)),
 		});
 		throw err;
 	}
+
+	return { email: teacherEmail, password: teacherPassword, entityId: teacherId };
+}
+
+export async function provisionEducatorAccount(
+	journey: UiJourney,
+	entities: MatrixEntities,
+): Promise<SecondaryAccountCredentials> {
+	const { page, base } = journey.ctx;
+	const apiUrl = resolveApiUrl();
+	const appOrigin = base;
+
+	const educatorEmail = createSecondaryEmail('educator');
+	const educatorPassword = createSecondaryPassword();
 
 	let educatorStaffId = '';
 	try {
 		const createdStaffId = await inviteEducatorStaff(journey, apiUrl, educatorEmail);
 		if (!createdStaffId) {
-			throw new Error(`Educator staff invite failed for ${educatorEmail}: no staff id`);
+			throw new Error('Educator staff invite failed: no staff id');
 		}
 		educatorStaffId = createdStaffId;
 		entities.staffId = educatorStaffId;
@@ -286,13 +299,13 @@ export async function provisionSecondaryAccounts(
 		);
 		if (!educatorActivation.ok) {
 			throw new Error(
-				`Educator invitation did not activate for ${educatorEmail}: ${educatorActivation.detail ?? 'unknown'}`,
+				`Educator invitation did not activate: ${educatorActivation.detail ?? 'unknown'}`,
 			);
 		}
 		logStep(journey, {
 			step: 'secondary-educator',
 			ok: true,
-			detail: educatorEmail,
+			detail: 'Admission verified',
 			entityId: educatorStaffId,
 		});
 	}
@@ -300,13 +313,10 @@ export async function provisionSecondaryAccounts(
 		logStep(journey, {
 			step: 'secondary-educator',
 			ok: false,
-			detail: err instanceof Error ? err.message : String(err),
+			detail: redactDiagnostic(err instanceof Error ? err.message : String(err)),
 		});
 		throw err;
 	}
 
-	return {
-		teacher: { email: teacherEmail, password: teacherPassword, entityId: teacherId },
-		educator: { email: educatorEmail, password: educatorPassword, entityId: educatorStaffId },
-	};
+	return { email: educatorEmail, password: educatorPassword, entityId: educatorStaffId };
 }

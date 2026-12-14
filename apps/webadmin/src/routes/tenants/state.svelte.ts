@@ -1,6 +1,7 @@
+import type { Administration } from '$lib/composition/context';
 import type { components } from '@maya-invest/edaya-api-client/schema';
 import { page } from '$app/state';
-import { adminSession, errorMessage, platform } from '$lib/api/client';
+import { errorMessage } from '$lib/application/errors';
 import { can } from '$lib/auth/platform-session';
 import { createAdministrationList, createAdministrationMutation } from '$lib/state/administration.svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -8,7 +9,8 @@ import { fromStore } from 'svelte/store';
 
 type School = components['schemas']['ListSchoolsResponse']['items'][number];
 type Invitation = components['schemas']['ListCreationInvitationsResponse']['items'][number];
-export function createSchoolsState() {
+export function createSchoolsState(dependencies: Pick<Administration, 'adminSession' | 'directory' | 'id' | 'invitations'>) {
+	const { adminSession, invitations: invitationService, directory: api } = dependencies;
 	const organization = $derived(page.url.searchParams.get('organization'));
 	const access = $derived(page.url.searchParams.get('access'));
 	const admission = fromStore(adminSession);
@@ -18,18 +20,18 @@ export function createSchoolsState() {
 		? 'invitations'
 		: 'schools');
 	type Row = School & { organization?: components['schemas']['ListOrganizationsResponse']['items'][number] | null };
-	const schools = createAdministrationList<Row>('PLATFORM_SCHOOL_READ', (input) => {
+	const schools = createAdministrationList<Row>(dependencies, 'PLATFORM_SCHOOL_READ', (input) => {
 		const filter = {
 			...input,
 			...(organization !== null ? { organizationId: organization || null } : {}),
 			...(access === 'active' || access === 'suspended' ? { active: access === 'active' } : {}),
 		};
 		if (import.meta.env.VITE_TENANT_LABELS_QUERY === 'true' && can(admission.current.me, 'PLATFORM_ORGANIZATION_READ'))
-			return platform.platformUsers.listSchoolsWithOrganizations(filter);
-		return platform.platformUsers.listSchools(filter);
+			return api.listSchoolsWithOrganizations(filter);
+		return api.listSchools(filter);
 	}, () => tab === 'schools');
-	const invitations = createAdministrationList('PLATFORM_INVITATION_READ', input => platform.platformUsers.listCreationInvitations(input), () => tab === 'invitations');
-	const mutation = createAdministrationMutation(() => {
+	const invitations = createAdministrationList(dependencies, 'PLATFORM_INVITATION_READ', input => invitationService.list(input), () => tab === 'invitations');
+	const mutation = createAdministrationMutation(dependencies, () => {
 		schools.refresh();
 		invitations.refresh();
 	});
@@ -77,7 +79,7 @@ offset = 0;
 		organizationsError = '';
 		organizationsLoading = allowed;
 		if (allowed) {
-			void platform.platformUsers.listOrganizations({ limit: pageSize + 1, offset, ...(search ? { search } : {}) }).then(({ items }) => {
+			void api.listOrganizations({ limit: pageSize + 1, offset, ...(search ? { search } : {}) }).then(({ items }) => {
 				if (current) {
 					next = items.length > pageSize;
 					organizations = items.slice(0, pageSize);
@@ -104,7 +106,7 @@ current = false;
 			const references = [...schools.rows.map(row => row.policy.organizationId), organization, editing === 'school' && draft.organizationId];
 			const ids = Array.from(new SvelteSet(references.filter((id): id is string => !!id && !organizations.some(row => row.id === id) && !pageLabels.some(row => row.id === id))));
 			if (ids.length) {
-				void platform.platformUsers.listOrganizations({ ids, limit: ids.length, offset: 0 }).then(({ items }) => {
+				void api.listOrganizations({ ids, limit: ids.length, offset: 0 }).then(({ items }) => {
 					if (current)
 						labels = items;
 				}).catch((error) => {
@@ -173,12 +175,17 @@ return tab;
 			editing = '';
 	}, async save() {
 		let result: unknown;
-		if (editing === 'school')
-			result = await mutation.run('school.update', draft, input => platform.platformUsers.updateSchool(input));
-		else if (editing === 'invite')
-			result = await mutation.run('invitation.issue', { email, locale }, input => platform.platformUsers.issueCreationInvitation(input));
-		else if (target && (editing === 'resend' || editing === 'revoke'))
-			result = await mutation.run(`invitation.${editing}`, { id: target.id, revision: target.revision, action: editing }, input => platform.platformUsers.actCreationInvitation(input));
+		if (editing === 'school') {
+			result = await mutation.run('school.update', draft, input => api.updateSchool(input));
+}
+		else if (editing === 'invite') {
+			const intent = invitationService.issue(email, locale);
+			result = await mutation.run(intent.action, intent.body, intent.send);
+		}
+		else if (target && (editing === 'resend' || editing === 'revoke')) {
+			const intent = invitationService.change(target, editing);
+			result = await mutation.run(intent.action, intent.body, intent.send);
+		}
 		if (result)
 			editing = '';
 	} };

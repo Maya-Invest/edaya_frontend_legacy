@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { lessonAttendance } from '../../../src/routes/(app)/classes/[classId]/timetable/[id]/(tabs)/attendance/composition/lesson';
 	import type { PlanningEvent } from '../../../src/lib/types/school';
 	import type { TimetablePageState } from '../../../src/routes/(app)/classes/[classId]/timetable/timetable-page.svelte';
 	import ConfirmModal from '../../../src/lib/components/ui/ConfirmModal.svelte';
@@ -12,7 +13,7 @@
 	academicContext.classes[0].attendanceMode = new URL(location.href).searchParams.has('daily') ? 'daily' : 'session';
 	const kind = new URL(location.href).searchParams.get('kind') === 'activity' ? 'activity' : 'lesson';
 	const session = { id: 'session', classId: 'a', kind, title: 'Mathematics · Class A', startsAt: '2026-10-25T14:00:00Z', start: '10:00', end: '11:00' } as PlanningEvent;
-	const owner = new SessionAttendanceTabState(() => ({ classId: 'a', selectedSession: (_: string, id: string) => id === session.id ? session : undefined }) as unknown as TimetablePageState);
+	const owner = new SessionAttendanceTabState(() => ({ classId: 'a', selectedSession: (_: string, id: string) => id === session.id ? session : undefined }) as unknown as TimetablePageState, lessonAttendance);
 	setSessionAttendanceTabState(owner);
 	const dirtyWork = provideDirtyWork();
 	const tasks = createUrlSyncedModals({ getUrl: () => $page.url, allowed: ['attendance-roll-call'], owned: ['attendance-roll-call'], allowedTabs: ['session'], queryKeys: TASK_QUERY_KEYS });

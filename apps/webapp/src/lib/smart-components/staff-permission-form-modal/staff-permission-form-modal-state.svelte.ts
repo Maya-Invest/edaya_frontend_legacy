@@ -1,17 +1,16 @@
 import type { components } from '$lib/api/schema';
 import type { PermissionCatalogEntry } from '$lib/api/staff-permission-assignments-data';
-import { runMutation } from '$lib/api/mutations/run-mutation';
-import { createStaffPermissionAssignmentPayload, saveStaffPermissionAssignmentMutation } from '$lib/api/mutations/staff-permission-assignments.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { loadPermissionCatalog } from '$lib/api/staff-permission-assignments-data';
+import type { StaffPermissionFormModalPort } from '$lib/application/staff-permission-form-modal';
 
 export class StaffPermissionFormModalState {
+	constructor(private readonly ports: StaffPermissionFormModalPort) {}
+
   previewAssignment(input: components['schemas']['StaffPermissionAssignmentConfigCommand']) {
-    return runMutation(() => getBrowserSchoolClient().commands.assignStaffPermission({ ...input, previewOnly: true }));
+    return this.ports.runMutation(() => this.ports.assignStaffPermission({ ...input, previewOnly: true }));
   }
 
-	createStaffPermissionAssignmentPayload = (...args: Parameters<typeof createStaffPermissionAssignmentPayload>) => createStaffPermissionAssignmentPayload(...args);
-	saveStaffPermissionAssignmentMutation = (...args: Parameters<typeof saveStaffPermissionAssignmentMutation>) => saveStaffPermissionAssignmentMutation(...args);
+	createStaffPermissionAssignmentPayload = (...args: Parameters<StaffPermissionFormModalPort['createStaffPermissionAssignmentPayload']>) => this.ports.createStaffPermissionAssignmentPayload(...args);
+	saveStaffPermissionAssignmentMutation = (...args: Parameters<StaffPermissionFormModalPort['saveStaffPermissionAssignmentMutation']>) => this.ports.saveStaffPermissionAssignmentMutation(...args);
 
 	catalog = $state<PermissionCatalogEntry[]>([]);
 	loading = $state(false);
@@ -27,8 +26,7 @@ export class StaffPermissionFormModalState {
 		const version = ++this.loadVersion;
 		this.loading = true;
 		try {
-			const client = getBrowserSchoolClient();
-			const entries = await loadPermissionCatalog(client);
+			const entries = await this.ports.loadPermissionCatalog();
 			if (version !== this.loadVersion) {
 				return;
 			}

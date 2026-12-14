@@ -1,12 +1,13 @@
-import type { AuthFailure, NotificationLanguage } from '$lib/auth/client';
-import { authClient } from '$lib/auth/client';
-import { authSession } from '$lib/auth/session.svelte';
+import type { NotificationLanguagePort } from '$lib/application/notification-language';
+import type { AuthFailure, NotificationLanguage } from '@edaya/web-auth';
 
 /**
  * Account-wide notification language, stored in Identity. It applies in every school and role;
  * `null` follows each sending school's default. Works without a selected school.
  */
 export class NotificationLanguageState {
+	constructor(private readonly ports: NotificationLanguagePort) {}
+
 	saved = $state<NotificationLanguage>(null);
 	draft = $state<NotificationLanguage>(null);
 	loaded = $state(false);
@@ -26,7 +27,7 @@ export class NotificationLanguageState {
 	}
 
 	private isCurrent(generation: number, accountId: string | null) {
-		return !this.disposed && generation === this.generation && accountId === authSession.authUserId;
+		return !this.disposed && generation === this.generation && accountId === this.ports.session.authUserId;
 	}
 
 	private failure(error: AuthFailure, fallback: string) {
@@ -40,10 +41,10 @@ export class NotificationLanguageState {
 		if (this.disposed)
 			return false;
 		const generation = ++this.generation;
-		const accountId = authSession.authUserId;
+		const accountId = this.ports.session.authUserId;
 		this.error = '';
 		this.needsAuthentication = false;
-		const { data, error } = await authClient.notificationLanguage();
+		const { data, error } = await this.ports.account.notificationLanguage();
 		if (!this.isCurrent(generation, accountId))
 			return false;
 		if (error || !data) {
@@ -60,12 +61,12 @@ export class NotificationLanguageState {
 		if (this.busy || !this.dirty || this.disposed)
 			return false;
 		const generation = ++this.generation;
-		const accountId = authSession.authUserId;
+		const accountId = this.ports.session.authUserId;
 		const locale = this.draft;
 		this.busy = true;
 		this.error = '';
 		try {
-			const { data, error } = await authClient.selectNotificationLanguage(locale);
+			const { data, error } = await this.ports.account.selectNotificationLanguage(locale);
 			if (!this.isCurrent(generation, accountId))
 				return false;
 			if (error || !data) {

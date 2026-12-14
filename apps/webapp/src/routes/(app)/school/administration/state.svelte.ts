@@ -1,9 +1,8 @@
 import type { components } from '$lib/api/schema';
 import type { StaffSchoolMembership } from '$lib/auth/types';
 import type { PageQueryRequest } from '$lib/queries/page-status';
+import type { createSchoolAdministration } from './application/service';
 import { page } from '$app/state';
-import { runRouteMutation } from '$lib/api/mutations/route-mutation';
-import { getBrowserSchoolClient, createMembershipSchoolClient } from '$lib/api/school-client';
 import { staffMembershipsFromProfiles } from '$lib/auth/school-membership';
 import { authSession } from '$lib/auth/session.svelte';
 import { appGoto } from '$lib/navigation/app-navigation';
@@ -17,7 +16,7 @@ type Transfer = components['schemas']['ListOwnershipTransfersResponse']['items']
 type Case = components['schemas']['SchoolSupportCasesResponse']['items'][number];
 type Grant = components['schemas']['SchoolSupportGrantsResponse']['items'][number];
 export class SchoolAdministrationState {
-	constructor(readonly minimal = false) { }
+	constructor(private readonly service: ReturnType<typeof createSchoolAdministration>, readonly minimal = false) { }
 	preferences = $state<Preferences>();
   channels = $state<Choice>({ enabled: [], preferred: null });
   toggleChannel(channel: Choice['enabled'][number], enabled: boolean) {
@@ -46,7 +45,6 @@ this.channels.preferred = null;
 	get tab() { return this.minimal ? 'support' : page.url.searchParams.get('tab') ?? 'preferences'; }
 	get offset() { return Math.max(0, Number(page.url.searchParams.get('offset')) || 0); }
 	get detail() { return this.cases.find(row => row.id === page.url.searchParams.get('case')); }
-	private client() { return this.membership ? createMembershipSchoolClient(this.membership) : getBrowserSchoolClient(); }
 	query = (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
 		waitForShell: !this.minimal,
 		empty: () => ({}),
@@ -60,7 +58,7 @@ this.channels.preferred = null;
 			this.editing = '';
 			let membership: StaffSchoolMembership | undefined;
 			if (this.minimal) {
-				const profiles = await getBrowserSchoolClient().authorization.profiles();
+				const profiles = await this.service.profiles();
 				signal.throwIfAborted();
 				this.memberships = staffMembershipsFromProfiles(profiles.profiles);
 				membership = this.memberships.find(row => row.schoolId === url.searchParams.get('schoolId')) ?? this.memberships[0];
@@ -68,29 +66,16 @@ this.channels.preferred = null;
 				if (!membership)
 					return {};
 			}
-			const client = (membership ? createMembershipSchoolClient(membership) : getBrowserSchoolClient()).authorization;
-			const context = await client.schoolSupportContext({});
-			signal.throwIfAborted();
-			this.isOwner = context.isOwner;
-			this.active = context.active;
 			const tab = this.minimal ? 'support' : url.searchParams.get('tab') ?? 'preferences';
-			const input = { limit: 25, offset: Math.max(0, Number(url.searchParams.get('offset')) || 0) };
-			if (tab === 'preferences') {
-				const result = await client.schoolPreferences({});
-				signal.throwIfAborted();
-				this.preferences = result;
-			}
-			else if (tab === 'ownership' && context.isOwner) {
-				const result = await client.listOwnershipTransfers({});
-				signal.throwIfAborted();
-				this.transfers = result.items;
-			}
-			else if (tab === 'support') {
-				const [cases, grants] = await Promise.all([client.schoolSupportCases(input), client.schoolSupportGrants(input)]);
-				signal.throwIfAborted();
-				this.cases = cases.items;
-				this.grants = grants.items;
-			}
+			const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+			const result = await this.service.load(membership, tab, offset, signal);
+			signal.throwIfAborted();
+			this.isOwner = result.context.isOwner;
+			this.active = result.context.active;
+			this.preferences = result.preferences;
+			this.transfers = result.transfers ?? [];
+			this.cases = result.cases ?? [];
+			this.grants = result.grants ?? [];
 			return {};
 		},
 	}, request);
@@ -106,7 +91,7 @@ this.channels.preferred = null;
 		void appGoto(url.pathname + url.search, { noScroll: true, keepFocus: true });
 	}
 
-	refresh = () => this.navigate({ refresh: crypto.randomUUID() });
+	refresh = () => this.navigate({ refresh: this.service.id() });
 	edit(action: typeof this.editing, target?: Transfer | Case | Grant) {
 		this.error = '';
 		this.intent = { fingerprint: '', requestId: '' };
@@ -128,7 +113,6 @@ this.channels.preferred = null;
 		if (this.busy)
 			return;
 		const kind = this.editing;
-		const client = this.client().authorization;
 		const input = kind === 'notifications' && this.preferences && this.isOwner
       ? { revision: this.preferences.revision, preferences: { ...this.preferences.preferences, notifications: this.channels } }
       : kind === 'preferences' && this.preferences
@@ -146,13 +130,13 @@ this.channels.preferred = null;
 			return;
 		const fingerprint = JSON.stringify([kind, input]);
 		if (this.intent.fingerprint !== fingerprint)
-			this.intent = { fingerprint, requestId: crypto.randomUUID() };
+			this.intent = { fingerprint, requestId: this.service.id() };
 		const body = { ...input, requestId: this.intent.requestId };
 		const schoolId = this.membership?.schoolId ?? authSession.schoolId;
 		this.busy = true;
 		this.error = '';
 		try {
-			const result = await runRouteMutation({ request: async () => {
+			const result = await this.service.save(this.membership, async (client) => {
 					// Discriminated form branches preserve each generated contract at the command boundary.
 					if (kind === 'preferences' || kind === 'notifications')
 						return client.updateSchoolPreferences(body as components['schemas']['UpdateSchoolPreferencesRequest']);
@@ -165,7 +149,7 @@ this.channels.preferred = null;
 					if (kind === 'reply')
 						return client.replySchoolSupportCase(body as components['schemas']['ReplySchoolSupportCaseRequest']);
 					return client.decideSchoolSupportGrant(body as components['schemas']['DecideSchoolSupportGrantRequest']);
-				}, versionKeys: ['school'] });
+				});
 			if (result !== null && schoolId === (this.membership?.schoolId ?? authSession.schoolId)) {
 				this.editing = '';
 				this.refresh();

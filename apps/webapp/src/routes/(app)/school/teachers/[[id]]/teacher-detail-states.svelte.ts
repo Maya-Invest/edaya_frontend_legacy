@@ -39,7 +39,7 @@ export function createAndRegisterTeacherDetailStates(
 	const states: TeacherDetailTabStates = {
 		assignments: new TeacherAssignmentsTabState(getPage),
 		availability: new TeacherAvailabilityTabState(getPage),
-		timetable: new TeacherTimetableTabState(getPage),
+		timetable: new TeacherTimetableTabState(getPage, getPage().directory.timetable),
 		evaluations: new TeacherEvaluationsTabState(getPage),
 		familyFeedback: new TeacherFamilyFeedbackTabState(getPage),
 		documents: new TeacherDocumentsTabState(getPage),

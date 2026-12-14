@@ -19,7 +19,7 @@ describe('createSubjectForGradeLevel', () => {
 	it('saves the subject and mirrors in one command', async () => {
 		const { client, requests } = createRecordingSchoolClient([{ id: 'subj-1' }]);
 
-		const { classSubjectIds } = await createSubjectForGradeLevel(client, {
+		const { classSubjectIds } = await createSubjectForGradeLevel({ configureSubject: input => client.commands.configureSubject(input) }, {
 			schoolId: 'school-1',
 			academicYearId: 'ay-1',
 			gradeLevelId: 'gl-6',

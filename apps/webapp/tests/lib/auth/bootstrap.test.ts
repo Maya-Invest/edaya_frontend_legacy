@@ -1,3 +1,5 @@
+import { createSessionBootstrap, type SessionBootstrapPort } from '$lib/application/session-bootstrap';
+import { fakePort } from '@edaya/web-testing';
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 
 const authSession = {
@@ -17,22 +19,14 @@ const authSession = {
 	}),
 };
 
-mock.module('$lib/auth/session.svelte', () => ({
-	authSession,
-}));
-
 let getSessionImpl: () => Promise<{ data: { session: unknown; user: unknown } }> = async () => ({
 	data: { session: null, user: null },
 });
 
-mock.module('$lib/auth/client', () => ({
-	restoreAccount: () => getSessionImpl(),
-	authClient: {
-		getSession: () => getSessionImpl(),
-	},
+const { bootstrapAuthOnly, resetBootstrapSession } = createSessionBootstrap(fakePort<SessionBootstrapPort>({
+	authSession: fakePort<SessionBootstrapPort['authSession']>(authSession),
+	getSession: () => getSessionImpl() as ReturnType<SessionBootstrapPort['getSession']>,
 }));
-
-const { bootstrapAuthOnly, resetBootstrapSession } = await import('$lib/auth/bootstrap');
 
 describe('bootstrapAuthOnly', () => {
 	beforeEach(() => {

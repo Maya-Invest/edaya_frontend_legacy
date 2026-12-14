@@ -3,18 +3,19 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { expect, test } from 'bun:test'
 import { BROWSER_SUITE_DIRECTORIES } from '../browser-suites'
-import { requiredStages } from '../qualification'
+import { performanceRoutes, validationStages } from '../qualification'
 import { digest, hashes, root, run, writeJson } from '../runtime'
 
 test('prepared input handoff restores the resolved lock and rejects another attempt or altered client', async () => {
   const directory = mkdtempSync(resolve(tmpdir(), 'web-prepared-'))
-  const execute = (args: string[], env = {}) => run(args, { cwd: directory, quiet: true, env: { ...process.env, GITHUB_RUN_ID: '77', GITHUB_RUN_ATTEMPT: '1', CI_SOURCE_SHA: '', CI_BACKEND_SHA: '', ...env } })
+  const execute = (args: string[], env = {}) => run(args, { cwd: directory, quiet: true, env: { ...process.env, GITHUB_RUN_ID: '77', GITHUB_RUN_ATTEMPT: '1', CI_SOURCE_SHA: '', CI_BACKEND_SHA: '', CI_RUST_SHA: 'a'.repeat(40), ...env } })
   const command = (name: string, env = {}) => execute([process.execPath, '--no-env-file', 'tooling/repo/ops/main.ts', 'ci', name, 'staging'], env)
   try {
     cpSync(resolve(root, 'tooling/repo/ops'), resolve(directory, 'tooling/repo/ops'), { recursive: true })
     writeJson(resolve(directory, '.generated/api-client/package.json'), { name: 'fixture-client', version: '1.0.0' })
     const client = {
       formatVersion: 1,
+      schemaFingerprint: digest('schema'),
       backendCommit: 'b'.repeat(40),
       generator: digest(readFileSync(resolve(directory, 'tooling/repo/ops/client.ts'))),
       artifacts: hashes(resolve(directory, '.generated/api-client')),
@@ -42,9 +43,26 @@ test('prepared input handoff restores the resolved lock and rejects another atte
       writeJson(resolve(directory, `apps/${app}/build/index.html`), app)
     const artifacts = Object.fromEntries(['bun.lock', 'apps/webapp/build/index.html', 'apps/webadmin/build/index.html'].map(path => [path, digest(readFileSync(resolve(directory, path)))]))
     writeJson(resolve(directory, '.release/manifest.json'), { formatVersion: 1, sourceCommit: context.sourceCommit, environment: 'staging', status: 'built', client, artifacts, tests: [] })
-    for (const stage of requiredStages)
+    // Browser contents have their own contract suite. Exercise the process
+    // boundary here, including rejection of a missing comparison.
+    const verifier = resolve(directory, 'tooling/integration-tests/coverage/evidence.ts')
+    await Bun.write(verifier, `if (!Bun.argv.includes('--with-visual') || !await Bun.file('.ci-evidence/visual/summary.json').exists()) process.exit(1)`)
+    for (const stage of validationStages)
       writeJson(resolve(directory, `.ci-evidence/stages/stage-${stage}-77-1/${stage}.json`), { ...context, stage, status: 'passed', durationMs: 1 })
+    await expect(command('validate')).rejects.toThrow()
+    writeJson(resolve(directory, '.ci-evidence/visual/summary.json'), { status: 'passed' })
+    await command('validate')
+    expect(JSON.parse(readFileSync(resolve(directory, '.ci-evidence/validation.json'), 'utf8')).releaseQualified).toBe(false)
+    expect(JSON.parse(readFileSync(resolve(directory, '.release/manifest.json'), 'utf8')).status).toBe('built')
+    expect(() => readFileSync(resolve(directory, '.ci-evidence/qualification.json'))).toThrow()
+    await expect(command('finalize')).rejects.toThrow()
+    writeJson(resolve(directory, '.ci-evidence/stages/stage-integration-77-1/integration.json'), { ...context, stage: 'integration', status: 'passed', durationMs: 1 })
+    for (const app of ['webapp', 'webadmin'])
+      cpSync(resolve(directory, '.generated/api-client'), resolve(directory, 'apps', app, 'node_modules/@maya-invest/edaya-api-client'), { recursive: true })
+    const samples = resolve(directory, '.ci-evidence/rust-performance.json')
+    writeJson(samples, performanceRoutes.flatMap(route => ['cold', 'warm'].map(state => ({ state, route, profile: 'local', ms: 5 }))))
     writeJson(resolve(directory, '.ci-evidence/results.json'), {
+      runtime: { commit: 'a'.repeat(40), schemaFingerprint: client.schemaFingerprint, workerSha256: digest('worker'), performanceSha256: digest(readFileSync(samples)) },
       ...context,
       commit: context.sourceCommit,
       githubRunId: context.runId,
@@ -52,6 +70,7 @@ test('prepared input handoff restores the resolved lock and rejects another atte
       passed: true,
       suites: Object.fromEntries(Object.keys(BROWSER_SUITE_DIRECTORIES).map(name => [name, { present: true, completed: true, current: true, passed: true, counts: { passed: 1, total: 1, failed: 0 } }])),
     })
+    await expect(command('finalize', { CI_RUST_SHA: 'c'.repeat(40) })).rejects.toThrow()
     await command('finalize')
     expect(JSON.parse(readFileSync(resolve(directory, '.release/manifest.json'), 'utf8')).status).toBe('qualified')
     // A failed second finalization cannot leave the earlier success deployable.

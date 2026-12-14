@@ -2,11 +2,12 @@
 	import type { components } from '$lib/api/schema';
 	import { academicContext } from '$lib/academic/context.svelte';
 	import { formatPermissionLabel } from '$lib/api/staff-permission-assignments-data';
+	import { composePermissionResolutionPreview } from '$lib/composition/permission-resolution-preview';
 	import { t } from '$lib/i18n';
 	import { PermissionResolutionPreviewState } from '$lib/school/permission-resolution-preview-state.svelte';
 
 	const { report }: { report: components['schemas']['PermissionResolutionReport'] } = $props();
-	const preview = new PermissionResolutionPreviewState();
+	const preview = new PermissionResolutionPreviewState(composePermissionResolutionPreview());
 	$effect(() => {
 		void preview.load(report);
 		return () => preview.cancel();

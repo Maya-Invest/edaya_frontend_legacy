@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from '$lib/components/ui/button/button.svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
+	import { composeProfilePhotoPolicy } from '$lib/composition/profile-photo-policy';
 	import { t } from '$lib/i18n';
 	import { createProfilePhotoPolicy } from './profile-photo-policy.svelte';
 	import ProfilePhotoCropPreview from './ProfilePhotoCropPreview.svelte';
@@ -16,7 +17,7 @@
 	} = $props();
 
 	let busy = $state(false);
-	const policy = createProfilePhotoPolicy(() => open);
+	const policy = createProfilePhotoPolicy(composeProfilePhotoPolicy(), () => open);
 
 	function handleOpenChange(next: boolean) {
 		if (busy && !next) {

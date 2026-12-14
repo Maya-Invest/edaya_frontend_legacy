@@ -5,7 +5,7 @@ import { expect, test } from 'bun:test'
 import { BROWSER_SUITE_DIRECTORIES } from '../browser-suites'
 import { resolveCommand } from '../command-tree'
 import { commands } from '../commands'
-import { beginIntegrationAttempt, selectedIntegrationSuite } from '../integration'
+import { beginIntegrationAttempt, frontendBrowserTarget, selectedIntegrationSuite } from '../integration'
 
 test('suite selection is explicit, bounded and available through both command entry points', () => {
   expect(selectedIntegrationSuite([])).toBeUndefined()
@@ -33,4 +33,18 @@ test('selected execution clears successful qualification and stage evidence befo
     expect(JSON.parse(readFileSync(resolve(root, '.ci-evidence/results.json'), 'utf8'))).toMatchObject({ passed: false, runId: 'new-attempt' })
   }
   finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('mock project names stay isolated and every real browser diagnostic selects the Rust Worker', () => {
+  expect(frontendBrowserTarget('integration', [])).toEqual({ runtime: 'mock', suite: undefined })
+  for (const suite of ['webapp', 'webadmin', 'cross-app'])
+    expect(frontendBrowserTarget('integration', ['--suite', suite])).toEqual({ runtime: 'mock', suite })
+  expect(frontendBrowserTarget('smoke', [])).toEqual({ runtime: 'rust', suite: 'webadmin' })
+  for (const suite of Object.keys(BROWSER_SUITE_DIRECTORIES)) {
+    const id = suite === 'webadmin' ? 'legacy-webadmin' : suite
+    expect(frontendBrowserTarget('integration', ['--suite', id])).toEqual({ runtime: 'rust', suite })
+  }
+  for (const args of [['--suite'], ['--suite', 'unknown'], ['--x', 'webapp'], ['--suite', 'webapp', '--suite', 'legacy-webadmin']])
+    expect(() => frontendBrowserTarget('integration', args)).toThrow()
+  expect(() => frontendBrowserTarget('smoke', ['--suite', 'webadmin'])).toThrow()
 })

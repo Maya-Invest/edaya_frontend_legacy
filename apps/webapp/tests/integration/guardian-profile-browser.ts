@@ -46,7 +46,8 @@ async function main() {
   try {
     for (const fr of [false, true]) {
       await page.setViewportSize(fr ? { width: 390, height: 844 } : { width: 1280, height: 900 });
-      await page.goto(`${server.url}?${fr ? 'fr&' : ''}fail`);
+      // A cold Vite fixture compiles on first navigation. Keep interaction deadlines separate.
+      await page.goto(`${server.url}?${fr ? 'fr&' : ''}fail`, { timeout: fr ? 15_000 : 60_000 });
       await page.getByRole('button', { name: 'Edit guardian' }).click();
       const phone = page.getByLabel(fr ? 'Téléphone principal' : 'Main phone', { exact: true });
       const alternative = page.getByLabel(fr ? 'Téléphone secondaire' : 'Alternative phone', { exact: true });

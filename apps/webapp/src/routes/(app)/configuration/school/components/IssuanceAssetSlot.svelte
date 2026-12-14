@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { SchoolIssuanceAssetPurpose } from '$lib/api/mutations/issuance-asset.mutations';
+	import type { SchoolIssuanceAssetPurpose } from '../application/settings';
 	import { loadPrivateImage } from '$lib/api/private-image';
 	import { privateAttachmentContentPath } from '$lib/api/school-data';
 	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';

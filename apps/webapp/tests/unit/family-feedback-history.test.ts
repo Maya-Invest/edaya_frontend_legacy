@@ -1,23 +1,25 @@
 import { ApiError } from '@maya-invest/edaya-api-client';
-import { plugin } from 'bun';
+import type { HistoryPage, HistoryPort } from '../../src/routes/(app)/school/family-feedback/application/campaigns';
+import { deferred, fakePort } from '@edaya/web-testing';
 import { expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
 
-plugin({ name: 'campaign-history-runes', setup(build) {
-	build.onLoad({ filter: /scoped-cursor-list\.svelte\.ts$/ }, async ({ path }) => ({
-		contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await Bun.file(path).text()), { filename: path, generate: 'client' }).js.code,
-		loader: 'js',
-	}));
-} });
-type Page = { items: { id: string }[]; total: number; nextCursor: string | null };
-const getStaffFeedbackHistory = mock(async (_input: { q?: string; cursor?: string }, _options: { signal?: AbortSignal }): Promise<Page> =>
-	({ items: [{ id: 'first' }], total: 2, nextCursor: 'page-two' }));
-mock.module('$lib/queries/client', () => ({ queryClient: () => ({ queries: { getStaffFeedbackHistory } }) }));
+function row(id: string): HistoryPage['items'][number] {
+	return {
+		id, title: id, templateTitle: 'Template', allowComment: true, status: 'closed', academicYearId: 'year',
+		academicPeriodId: null, classCount: 1, targetCount: 1, eligibleSlotCount: 2, completedSlotCount: 1,
+		opensAt: null, closesAt: null, publishedAt: null,
+	};
+}
+function setup() {
+	const getStaffFeedbackHistory = mock<HistoryPort['list']>(async () => ({ items: [row('first')], total: 2, nextCursor: 'page-two' }));
+	return { getStaffFeedbackHistory, port: fakePort<HistoryPort>({ list: getStaffFeedbackHistory }) };
+}
 const { FamilyFeedbackHistory } = await import('../../src/routes/(app)/school/family-feedback/lib/family-feedback-history.svelte');
 
 test('campaign history retries the same cursor and clears the list after a revoked grant', async () => {
 	const clear = mock(() => {});
-	const history = new FamilyFeedbackHistory(() => ({ q: '', status: 'all', lang: 'en', scope: 'staff', academicYearId: 'year' }), clear);
+	const { port, getStaffFeedbackHistory } = setup();
+	const history = new FamilyFeedbackHistory(port, () => ({ q: '', status: 'all', lang: 'en', scope: 'staff', academicYearId: 'year' }), clear);
 	await history.refresh();
 	getStaffFeedbackHistory.mockRejectedValueOnce(new ApiError(503, {}));
 	await history.more();
@@ -33,18 +35,19 @@ test('campaign history retries the same cursor and clears the list after a revok
 
 test('a delayed campaign continuation cannot append rows to a different search', async () => {
 	let q = '';
-	const history = new FamilyFeedbackHistory(() => ({ q, status: 'all', lang: 'en', scope: 'staff', academicYearId: 'year' }), () => {});
+	const { port, getStaffFeedbackHistory } = setup();
+	const history = new FamilyFeedbackHistory(port, () => ({ q, status: 'all', lang: 'en', scope: 'staff', academicYearId: 'year' }), () => {});
 	await history.refresh();
-	const held = Promise.withResolvers<Page>();
+	const held = deferred<HistoryPage>();
 	getStaffFeedbackHistory.mockImplementationOnce(async () => held.promise);
 	const continuation = history.more();
-	const signal = getStaffFeedbackHistory.mock.lastCall![1].signal;
+	const signal = getStaffFeedbackHistory.mock.lastCall![1];
 	q = 'Topic 060';
-	getStaffFeedbackHistory.mockResolvedValueOnce({ items: [{ id: 'campaign-60' }], total: 1, nextCursor: null });
+	getStaffFeedbackHistory.mockResolvedValueOnce({ items: [row('campaign-60')], total: 1, nextCursor: null });
 	await history.refresh();
 	expect(getStaffFeedbackHistory.mock.lastCall![0]).toMatchObject({ academicYearId: 'year', lang: 'en', q });
 	expect(signal?.aborted).toBe(true);
-	held.resolve({ items: [{ id: 'stale' }], total: 2, nextCursor: null });
+	held.resolve({ items: [row('stale')], total: 2, nextCursor: null });
 	await continuation;
 	expect(history.current?.items.map(row => row.id)).toEqual(['campaign-60']);
 });

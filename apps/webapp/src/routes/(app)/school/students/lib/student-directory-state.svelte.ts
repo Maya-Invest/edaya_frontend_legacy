@@ -1,17 +1,13 @@
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { Student } from '$lib/types/school';
+import type { StudentDirectory } from '../application/directory';
+import type { StudentDraft } from '../application/registration';
 import type { DirectoryQuery } from './directory-page';
 import type { StudentPhotoSubmission } from './student-detail-host';
-import { academicContext } from '$lib/academic/context.svelte';
-import { ApiError } from '$lib/api/http';
-import { fetchStudentById } from '$lib/api/people-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
 import { mergeById } from '$lib/detail-data/seed-policies';
 import { ListSelectionState } from '$lib/list/list-selection-state.svelte';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
-import { readDirectoryPage } from './directory-page';
-import { loadPendingStudentPhotoReviews, pendingStudentPhotoFor } from './student-detail-host';
+import { pendingStudentPhotoFor } from './student-detail-host';
 
 const STUDENTS_VERSION_FAMILIES = ['students', 'enrollments', 'guardians', 'attendance', 'evaluations', 'school'] as const satisfies readonly EntityVersionKey[];
 
@@ -37,14 +33,37 @@ export abstract class StudentDirectoryState {
 	private detailReadVersion = 0;
 	private detailController?: AbortController;
 
-	constructor(protected readonly getUrl: () => URL, private readonly pageSize: number) {}
+	constructor(protected readonly getUrl: () => URL, private readonly pageSize: number, protected readonly directory: StudentDirectory) {}
+
+	private disposed = false;
+	private creating?: string;
+
+	async createStudent(input: StudentDraft) {
+		const schoolId = this.directory.schoolId();
+		const scope = this.scopeKey();
+		if (!schoolId || this.disposed || this.creating === scope)
+			return null;
+		this.creating = scope;
+		const current = () => !this.disposed && this.scopeKey() === scope;
+		try {
+			const id = await this.directory.create(input, schoolId, current);
+			if (!id || !current())
+				return null;
+			await this.ensureSelectedStudent(id);
+			return current() ? id : null;
+		}
+		finally {
+			if (this.creating === scope)
+				this.creating = undefined;
+		}
+	}
 
 	get classes() {
-		return academicContext.classes;
+		return this.directory.context.classes;
 	}
 
 	get hierarchy() {
-		return academicContext.hierarchy;
+		return this.directory.context.hierarchy;
 	}
 
 	abstract get selectedId(): string | undefined;
@@ -61,7 +80,7 @@ export abstract class StudentDirectoryState {
 	}
 
 	scopeKey() {
-		return JSON.stringify([authSession.authUserId, authSession.userId, authSession.schoolId, academicContext.yearId, academicContext.scopeGeneration, authSession.grants, this.detailClassScope()]);
+		return JSON.stringify([...this.directory.scope(), this.detailClassScope()]);
 	}
 
 	directoryKey(url: URL) {
@@ -82,7 +101,7 @@ export abstract class StudentDirectoryState {
 		if (!force && this.detailScope === scope && this.detailStudent?.id === id)
 			return true;
 		this.detailController = new AbortController();
-		const student = await fetchStudentById(getBrowserSchoolClient(), id, this.detailClassScope(), this.detailController.signal);
+		const student = await this.directory.student(id, this.detailClassScope(), this.detailController.signal);
 		if (version !== this.detailReadVersion || scope !== this.scopeKey())
 			return false;
 		this.detailScope = scope;
@@ -105,13 +124,14 @@ export abstract class StudentDirectoryState {
 		const version = ++this.photoReadVersion;
 		const scope = this.scopeKey();
 		const studentId = this.selectedId;
-		const rows = studentId ? await loadPendingStudentPhotoReviews(studentId) : [];
+		const rows = studentId ? await this.directory.photos(studentId) : [];
 		if (version === this.photoReadVersion && scope === this.scopeKey() && studentId === this.selectedId) {
 			this.pendingPhotoSubmissions = rows;
 		}
 	}
 
 	dispose() {
+		this.disposed = true;
 		this.listRequestVersion++;
 		this.photoReadVersion++;
 		this.detailReadVersion++;
@@ -127,15 +147,17 @@ export abstract class StudentDirectoryState {
 		const key = this.directoryKey(this.getUrl());
 		try {
 			const query = this.requestFor(this.getUrl());
-			return query ? await readDirectoryPage(getBrowserSchoolClient(), query, offset, limit, signal) : { students: [], total: 0 };
+			return query ? await this.directory.page(query, offset, limit, signal) : { students: [], total: 0 };
 		}
 		catch (error) {
-			if (!signal.aborted && key === this.directoryKey(this.getUrl()) && error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+			if (!signal.aborted && key === this.directoryKey(this.getUrl()) && this.directory.denied(error)) {
 				this.students = [];
 				this.totalStudents = 0;
 				this.nextOffset = 0;
 				this.loadedKey = '';
 				this.detailReadVersion++;
+				this.photoReadVersion++;
+				this.detailController?.abort();
 				this.detailStudent = undefined;
 				this.pendingPhotoSubmissions = [];
 				this.selection.clearSelection();
@@ -159,6 +181,12 @@ export abstract class StudentDirectoryState {
 		const scope = this.scopeKey();
 		const scopeChanged = !this.loadedScope || this.loadedScope !== scope;
 		if (scopeChanged) {
+			this.selection.clearSelection();
+			this.nextOffset = 0;
+			if (this.detailScope !== scope) {
+				this.detailStudent = undefined;
+				this.detailScope = '';
+			}
 			this.students = [];
 			this.totalStudents = 0;
 		}
@@ -167,7 +195,7 @@ export abstract class StudentDirectoryState {
 		this.listLoading = true;
 		this.listLoadingMore = false;
 		try {
-			if (!authSession.schoolId) {
+			if (!this.directory.schoolId()) {
 				this.students = [];
 				this.totalStudents = 0;
 				return;

@@ -1,15 +1,37 @@
 import type { components } from '$lib/api/schema';
 import type { PageQueryRequest } from '$lib/queries/page-status';
-import { academicContext } from '$lib/academic/context.svelte';
-import { runRouteMutation } from '$lib/api/mutations/route-mutation';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
+import type { createCorrections, Decision } from './application/service';
 import { resolvePageLoad } from '$lib/queries/page-status';
-import { toast } from '$lib/toast.svelte';
 import { SvelteSet } from 'svelte/reactivity';
 
 export type CorrectionItem = components['schemas']['TeacherCorrectionsResponse']['items'][number];
 export type CorrectionDetail = components['schemas']['TeacherCorrectionDetailResponse'];
+export interface CorrectionDependencies {
+  scope: { scopeGeneration: number; periodId?: string | null };
+  error: (message: string) => void;
+  service: ReturnType<typeof createCorrections>;
+  retry: (request: () => Promise<unknown>) => Promise<unknown>;
+  mutate: (options: { request: () => Promise<boolean>; apply: () => void; rollback: () => void; successMessage: string }) => Promise<boolean | null>;
+}
+
 export class CorrectionsPageState {
+  constructor(private readonly dependencies: CorrectionDependencies) {}
+
+  private disposed = false;
+  private readGeneration = 0;
+  dispose() {
+    this.disposed = true;
+    this.readGeneration++;
+    this.listGeneration++;
+    this.listInput = null;
+    this.listKey = null;
+    this.items = [];
+    this.detail = null;
+    this.total = 0;
+    this.loadingMore = false;
+    this.listLoading = false;
+  }
+
   items = $state<CorrectionItem[]>([]);
   detail = $state<CorrectionDetail | null>(null);
   filters = $state<components['schemas']['TeacherCorrectionsResponse']['filters']>({ classes: [], teachers: [], students: [] });
@@ -30,11 +52,11 @@ export class CorrectionsPageState {
     if (this.listLoading || this.loadingMore || !this.hasMore || !this.listInput)
       return;
     const generation = this.listGeneration;
-    const scope = academicContext.scopeGeneration;
+    const scope = this.dependencies.scope.scopeGeneration;
     this.loadingMore = true;
     try {
-      const response = await getBrowserSchoolClient().queries.listTeacherCorrections({ ...this.listInput, offset: this.offset, limit: this.limit });
-      if (generation !== this.listGeneration || scope !== academicContext.scopeGeneration)
+      const response = await this.dependencies.service.list({ ...this.listInput, offset: this.offset, limit: this.limit });
+      if (generation !== this.listGeneration || scope !== this.dependencies.scope.scopeGeneration)
         return;
       const seen = new SvelteSet(this.items.map(item => item.id));
       this.items = [...this.items, ...response.items.filter(item => !seen.has(item.id))];
@@ -44,9 +66,9 @@ export class CorrectionsPageState {
         this.offset = response.total;
     }
     catch {
-      if (generation === this.listGeneration && scope === academicContext.scopeGeneration) {
+      if (generation === this.listGeneration && scope === this.dependencies.scope.scopeGeneration) {
         this.loadMoreError = true;
-        toast.error('Impossible de charger les corrections.');
+        this.dependencies.error('Impossible de charger les corrections.');
       }
     }
     finally {
@@ -57,47 +79,29 @@ export class CorrectionsPageState {
 
   readonly limit = 25;
   async retryDocument(issuanceId: string): Promise<boolean> {
-    return await runRouteMutation({ request: () => getBrowserSchoolClient().commands.retryDocumentIssuance({ requestId: crypto.randomUUID(), issuanceId }), versionKeys: ['documents', 'reportCards'] }) !== null;
+    return await this.dependencies.retry(() => this.dependencies.service.retry(issuanceId)) !== null;
   }
 
-  async decide(decision: 'approve' | 'reject' | 'publish' | 'withdraw', reason: string, confirmed: boolean, translate: (key: string) => string): Promise<boolean> {
+  async decide(decision: Decision, reason: string, confirmed: boolean, translate: (key: string) => string): Promise<boolean> {
     const detail = this.detail;
     if (!detail)
       return false;
     const previous = this.items;
     const total = this.total;
-    const result = await runRouteMutation({
-      request: async () => {
-        const commands = getBrowserSchoolClient().commands;
-        const input = { requestId: crypto.randomUUID(), correctionId: detail.correction.id, expectedVersion: detail.correction.version };
-        if (decision === 'publish') {
-          await commands.publishReportCommentCorrection({ ...input, confirmConsequences: confirmed });
-        }
-        else if (detail.correction.workflow === 'grades') {
-          if (decision === 'withdraw')
-            await commands.withdrawAssessmentMarksCorrection(input);
-          else if (decision === 'approve')
-            await commands.approveAssessmentMarksCorrection(input);
-          else await commands.rejectAssessmentMarksCorrection({ ...input, reason: reason.trim() });
-        }
-        else {
-          if (decision === 'withdraw')
-            await commands.withdrawTeacherCorrection({ ...input, confirmConsequences: confirmed });
-          else if (decision === 'approve')
-            await commands.approveTeacherCorrection({ ...input, confirmConsequences: confirmed });
-          else await commands.rejectTeacherCorrection({ ...input, reason: reason.trim(), confirmConsequences: false });
-        }
-        return true;
-      },
+    const generation = this.listGeneration;
+    const scope = this.dependencies.scope.scopeGeneration;
+    const result = await this.dependencies.mutate({
+      request: () => this.dependencies.service.decide(detail.correction, decision, reason, confirmed),
       apply: () => {
         this.items = this.items.filter(item => item.id !== detail.correction.id);
         this.total = Math.max(0, total - 1);
       },
       rollback: () => {
+        if (generation !== this.listGeneration || scope !== this.dependencies.scope.scopeGeneration)
+          return;
         this.items = previous;
         this.total = total;
       },
-      versionKeys: ['evaluations', 'attendance', 'reportCards', 'planning', 'subjects', 'incidents', 'documents', 'inbox'],
       successMessage: translate(`marks.${decision === 'withdraw' ? 'withdrawn' : decision === 'publish' ? 'published' : decision === 'approve' && detail.correction.workflow === 'report_comments' ? 'approved_pending_publication' : decision === 'approve' ? 'approved' : 'rejected'}`),
     });
     return result !== null;
@@ -106,7 +110,10 @@ export class CorrectionsPageState {
   query = (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
     empty: () => ({}),
     load: async (signal) => {
-      const client = getBrowserSchoolClient();
+      if (this.disposed)
+        return {};
+      const read = ++this.readGeneration;
+      const scope = this.dependencies.scope.scopeGeneration;
       const workflow = url.searchParams.get('workflow') || undefined;
       const correctionId = url.searchParams.get('correction');
       const input = {
@@ -118,9 +125,9 @@ export class CorrectionsPageState {
         search: url.searchParams.get('search') || undefined,
         from: url.searchParams.get('from') ? `${url.searchParams.get('from')}T00:00:00.000Z` : undefined,
         to: url.searchParams.get('to') ? `${url.searchParams.get('to')}T23:59:59.999Z` : undefined,
-        periodId: workflow === 'grades' || workflow === 'report_comments' ? academicContext.periodId || undefined : undefined,
+        periodId: workflow === 'grades' || workflow === 'report_comments' ? this.dependencies.scope.periodId || undefined : undefined,
       };
-      const key = JSON.stringify([academicContext.scopeGeneration, input, url.searchParams.get('refresh')]);
+      const key = JSON.stringify([this.dependencies.scope.scopeGeneration, input, url.searchParams.get('refresh')]);
       const reload = key !== this.listKey;
       if (reload) {
         this.listGeneration += 1;
@@ -136,10 +143,12 @@ export class CorrectionsPageState {
       const generation = this.listGeneration;
       try {
         const [response, detail] = await Promise.all([
-          reload ? client.queries.listTeacherCorrections({ ...input, offset: 0, limit: this.limit }) : Promise.resolve(null),
-          correctionId ? client.queries.getTeacherCorrection({ correctionId }) : Promise.resolve(null),
+          reload ? this.dependencies.service.list({ ...input, offset: 0, limit: this.limit }) : Promise.resolve(null),
+          correctionId ? this.dependencies.service.get({ correctionId }) : Promise.resolve(null),
         ]);
         signal.throwIfAborted();
+        if (read !== this.readGeneration || scope !== this.dependencies.scope.scopeGeneration)
+          return {};
         if (response) {
           this.listKey = key;
           this.listInput = input;

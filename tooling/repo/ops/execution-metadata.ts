@@ -6,15 +6,15 @@ import { resolve } from 'node:path'
 const web = resolve(import.meta.dirname, '../../../apps/webapp')
 export function sourceFingerprint(): string {
   const hash = createHash('sha256')
-  for (const directory of ['src', 'static', 'scripts', 'tests', '../webadmin/src', '../webadmin/static', '../../packages/web-auth/src', '../../tooling/repo']) {
+  for (const directory of ['src', 'static', 'scripts', 'tests', '../webadmin/src', '../webadmin/static', '../../packages/web-auth/src', '../../packages/web-api/src', '../../tooling/repo']) {
     const root = resolve(web, directory)
-    for (const file of readdirSync(root, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile() && (directory.endsWith('static') || /\.(?:ts|mjs|py|sh|svelte|css|json|svg)$/.test(entry.name))).sort((a, b) => `${a.parentPath}/${a.name}`.localeCompare(`${b.parentPath}/${b.name}`))) {
+    for (const file of readdirSync(root, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile() && !entry.parentPath.includes('/node_modules/') && (directory.endsWith('static') || /\.(?:ts|mjs|py|sh|svelte|css|json|svg)$/.test(entry.name))).sort((a, b) => `${a.parentPath}/${a.name}`.localeCompare(`${b.parentPath}/${b.name}`))) {
       hash.update(`${directory}/${file.parentPath.replace(root, '')}/${file.name}`)
       hash.update(readFileSync(resolve(file.parentPath, file.name)))
     }
   }
   const repository = resolve(web, '../..')
-  for (const file of ['package.json', 'packages/web-auth/package.json', 'apps/webapp/package.json', 'apps/webadmin/package.json', 'apps/webapp/svelte.config.js', 'apps/webapp/vite.config.ts', 'apps/webadmin/svelte.config.js', 'apps/webadmin/vite.config.ts', 'bun.lock', 'design-system/tokens.json', '.generated/client.json']) {
+  for (const file of ['package.json', 'packages/web-auth/package.json', 'packages/web-api/package.json', 'apps/webapp/package.json', 'apps/webadmin/package.json', 'apps/webapp/svelte.config.js', 'apps/webapp/vite.config.ts', 'apps/webadmin/svelte.config.js', 'apps/webadmin/vite.config.ts', 'bun.lock', 'design-system/tokens.json', '.generated/client.json']) {
     const path = resolve(repository, file)
     if (existsSync(path)) {
       hash.update(file)

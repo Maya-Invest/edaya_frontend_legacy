@@ -12,6 +12,7 @@
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import { onDestroy } from 'svelte';
 	import ReportCardsList from './components/ReportCardsList.svelte';
+	import { classReports } from './composition/reports';
 	import {
 		ReportCardsPageState,
 		setReportCardsPageState,
@@ -19,9 +20,9 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const reportCardsPage = new ReportCardsPageState(() => $page.url);
+	const reportCardsPage = new ReportCardsPageState(() => $page.url, classReports());
 	setReportCardsPageState(reportCardsPage);
-	onDestroy(() => reportCardsPage.list.clear());
+	onDestroy(() => reportCardsPage.dispose());
 	registerVersionInvalidation(reportCardsPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);
 

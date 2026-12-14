@@ -1,9 +1,12 @@
 import type { components } from '$lib/api/schema';
+import type { PasswordlessPort } from '$lib/application/passwordless';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
+import { creationToResume } from '$lib/application/invitation';
 import { resetBootstrapSession } from '$lib/auth/bootstrap';
 import { completeAuthSignIn } from '$lib/auth/complete-sign-in';
-import { invitationClaims as api, switchInvitationAccount } from '$lib/auth/invitation-claims';
+import { switchInvitationAccount } from '$lib/auth/invitation-claims';
+import { workspace } from '$lib/composition/workspace';
 import { mobileAppStoreUrls } from '$lib/env/app-env';
 import { lang } from '$lib/i18n';
 import { prepareCreationOnboarding } from '$lib/onboarding/creation-admission';
@@ -14,9 +17,9 @@ import { SvelteURLSearchParams } from 'svelte/reactivity';
 import { fromStore } from 'svelte/store';
 import { onboardingContext } from '../../../onboarding/context.svelte';
 
-export function createInvitationState() {
+export function createInvitationState(passwordless: PasswordlessPort) {
     const localeState = fromStore(lang);
-    const terms = new PasswordlessPanelState();
+    const terms = new PasswordlessPanelState(passwordless);
     let review = $state<components['schemas']['InvitationClaimReview'] | null>(null);
     let accepted = $state<components['schemas']['InvitationClaimResult'] | null>(null);
     let signInContact = $state('');
@@ -29,7 +32,8 @@ export function createInvitationState() {
     let busy = $state(false);
     let error = $state('');
     let copied = $state(false);
-    let requestId = '';
+    const { invitations } = workspace();
+    let claim: Awaited<ReturnType<typeof invitations.verify>>;
     let heading: HTMLHeadingElement;
     const token = $derived(page.params.token === 'link' ? new SvelteURLSearchParams(page.url.hash.slice(1)).get('token') ?? '' : page.params.token?.trim() ?? '');
     const mobileRole = $derived(review?.kind === 'teacher' || review?.kind === 'guardian' ? review.kind : null);
@@ -78,12 +82,12 @@ export function createInvitationState() {
         loading = true;
         error = '';
         try {
-            review = await api.verifyInvitationClaim({ token });
+            claim = await invitations.verify(token);
+            review = claim.review;
             terms.reset();
             contactConfirmed = false;
             secret = '';
             authenticatorCode = '';
-            requestId = crypto.randomUUID();
             signIn = false;
             await focusStep();
         }
@@ -117,12 +121,11 @@ export function createInvitationState() {
                 return;
             }
             const document = terms.terms?.document;
-            const response = await api.completeInvitationClaim({
-                claim: review.claim,
-                requestId,
-                ...(review.action === 'register' && terms.terms?.enforced && terms.termsAccepted && document ? { termsAcceptance: { accepted: true, version: document.version, locale: document.locale } } : {}),
-                ...(secret ? { authenticatorCode } : {}),
-            });
+            const response = await claim.complete(
+                review.action,
+                terms.terms?.enforced && terms.termsAccepted ? document ?? undefined : undefined,
+                secret ? authenticatorCode : undefined,
+            );
             if (response.state === 'enrollment_required') {
                 secret = response.secret ?? '';
             }
@@ -160,8 +163,9 @@ export function createInvitationState() {
         try {
             if (!accepted)
                 return;
-            if (accepted.kind === 'school-creation' && accepted.creationInvitationId && !accepted.schoolId) {
-                await prepareCreationOnboarding(accepted.creationInvitationId);
+            const creationId = creationToResume(accepted);
+            if (creationId) {
+                await prepareCreationOnboarding(creationId);
                 onboardingContext.reset();
             }
             resetBootstrapSession();

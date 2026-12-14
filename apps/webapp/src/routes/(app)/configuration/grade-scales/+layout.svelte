@@ -8,7 +8,9 @@
 	import { readGradeScaleListFilters } from '$lib/list/list-url-filters';
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import GradeScalesList from './components/GradeScalesList.svelte';
+	import { composeScales } from './composition/scales';
 	import {
 		GradeScalesPageState,
 		setGradeScalesPageState,
@@ -16,7 +18,8 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const gradeScalesPage = new GradeScalesPageState(() => $page.url);
+	const gradeScalesPage = new GradeScalesPageState(() => $page.url, composeScales());
+	onDestroy(() => gradeScalesPage.dispose());
 	setGradeScalesPageState(gradeScalesPage);
 	registerVersionInvalidation(gradeScalesPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

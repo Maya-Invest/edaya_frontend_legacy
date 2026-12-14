@@ -1,12 +1,6 @@
-import type { AllocationMode, PaymentMethod, StudentFinanceSummary } from '$lib/api/finance-types';
+import type { AllocationMode, PaymentMethod } from '$lib/api/finance-types';
+import type { PaymentService } from '$lib/application/payment';
 import type { StudentBilling } from '$lib/types/school';
-import { financeQuery } from '$lib/api/finance-client';
-import { readAllBilling, financeScope, financeReadKey } from '$lib/api/finance-workspace';
-import { recordPaymentMutation } from '$lib/api/mutations/billing.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
-import { hasPermission } from '$lib/permissions';
-import { SvelteDate } from 'svelte/reactivity';
 import { previewFifoAllocation } from './allocation-preview';
 import { majorToMinor, minorToMajor, parseMajorInput } from './money';
 
@@ -31,14 +25,26 @@ export class FinancePaymentDraft {
 	private revision = 0;
 	private scope = '';
 	private preselected: StudentBilling | undefined;
-	get currency() { return authSession.school?.financeCurrency ?? ''; }
+	private disposed = false;
+
+	constructor(private readonly service: PaymentService) {}
+
+	get currency() { return this.service.currency(); }
+
+	dispose() {
+		this.disposed = true;
+		this.reset();
+	}
+
 	reset(charge?: StudentBilling) {
 		this.revision++;
+		this.loading = false;
+		this.busy = false;
 		this.studentId = charge?.studentId ?? '';
 		this.selectedClassId = charge?.classId;
 		this.preselected = charge;
 		this.amount = charge ? String(minorToMajor(charge.remaining, this.currency)) : '';
-		this.date = new SvelteDate().toISOString().slice(0, 10);
+		this.date = this.service.today();
 		this.method = 'cash';
 		this.reference = '';
 		this.notes = '';
@@ -49,13 +55,17 @@ export class FinancePaymentDraft {
 		this.available = 0;
 		this.loadedStudent = '';
 		this.error = false;
-		this.scope = financeReadKey('payment-draft');
+		this.scope = this.service.readKey();
 	}
 
 	async loadStudent() {
+		if (this.disposed)
+			return;
 		const id = this.studentId;
 		const revision = ++this.revision;
-		const scope = financeReadKey('payment-draft');
+		this.busy = false;
+		const scope = this.service.readKey();
+		const current = () => revision === this.revision && id === this.studentId && scope === this.service.readKey();
 		this.loading = true;
 		this.error = false;
 		this.targets = {};
@@ -68,15 +78,12 @@ export class FinancePaymentDraft {
 			return;
 		}
 		try {
-			const [charges, summary] = await Promise.all([
-				readAllBilling({ studentId: id, due: 'outstanding' }),
-				financeQuery<StudentFinanceSummary>(getBrowserSchoolClient(), 'getStudentFinanceSummary', 'get-student-finance-summary', { studentId: id, academicYearId: financeScope().academicYearId }),
-			]);
-			if (revision !== this.revision || scope !== financeReadKey('payment-draft'))
+			const { charges, accountId, available } = await this.service.load(id);
+			if (!current())
 				return;
 			this.charges = charges;
-			this.accountId = summary.accountId;
-			this.available = summary.available.amount;
+			this.accountId = accountId;
+			this.available = available;
 			this.loadedStudent = id;
 			this.scope = scope;
 			const selected = charges.find(row => row.id === this.preselected?.id);
@@ -84,7 +91,7 @@ export class FinancePaymentDraft {
 				this.targets = { [selected.id]: String(minorToMajor(selected.remaining, this.currency)) };
 		}
 		catch {
-			if (revision === this.revision)
+			if (current())
 				this.error = true;
 		}
 		finally {
@@ -110,9 +117,9 @@ export class FinancePaymentDraft {
 	get resultingCredit() { return this.available + this.received - this.allocations.reduce((sum, row) => sum + row.amount, 0); }
 	get permissionContext() { return { studentId: this.studentId, classId: this.charges[0]?.classId ?? this.selectedClassId ?? this.preselected?.classId }; }
 	get canSubmit() {
-		if (this.busy || this.loading || this.error || this.loadedStudent !== this.studentId || !this.studentId || this.received <= 0 || !this.date || this.scope !== financeReadKey('payment-draft') || !hasPermission('PAYMENT_RECORD', this.permissionContext))
+		if (this.disposed || this.busy || this.loading || this.error || this.loadedStudent !== this.studentId || !this.studentId || this.received <= 0 || !this.date || this.scope !== this.service.readKey())
 			return false;
-		if (this.mode !== 'account_only' && !hasPermission('PAYMENT_ALLOCATE', this.permissionContext))
+		if (!this.service.permitted(this.mode, this.permissionContext))
 			return false;
 		if (this.mode === 'targeted' && this.allocations.length === 0)
 			return false;
@@ -132,11 +139,26 @@ export class FinancePaymentDraft {
 	async submit(successMessage: string) {
 		if (!this.canSubmit)
 			return false;
-		const input = { studentId: this.studentId, accountId: this.accountId, academicYearId: financeScope().academicYearId, amount: this.received, paymentDate: new SvelteDate(`${this.date}T12:00:00`).toISOString(), method: this.method, reference: this.reference, notes: this.notes, allocation: this.mode === 'targeted' ? { mode: this.mode, targets: this.allocations.map(({ chargeId, amount }) => ({ chargeId, amount })) } : { mode: this.mode }, successMessage };
+		const revision = this.revision;
+		const identity = this.service.identity();
+		const studentId = this.studentId;
 		this.busy = true;
 		try {
-			return await recordPaymentMutation(input);
+			const ok = await this.service.record({
+				studentId,
+				accountId: this.accountId,
+				amount: this.received,
+				method: this.method,
+				reference: this.reference,
+				notes: this.notes,
+				successMessage,
+			}, this.date, this.mode, this.allocations);
+			// A successful payment invalidates finance reads, but leaves the actor and school unchanged.
+			return ok && revision === this.revision && studentId === this.studentId && identity === this.service.identity();
 		}
-		finally { this.busy = false; }
+		finally {
+			if (revision === this.revision)
+				this.busy = false;
+		}
 	}
 }

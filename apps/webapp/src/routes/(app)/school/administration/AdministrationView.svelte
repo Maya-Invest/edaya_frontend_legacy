@@ -9,10 +9,11 @@
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
 	import { lang, t } from '$lib/i18n';
 	import { untrack } from 'svelte';
+	import { schoolAdministration } from './composition';
 	import { channels, SchoolAdministrationState } from './state.svelte';
 
 	const { minimal = false } = $props<{ minimal?: boolean }>();
-	const state = new SchoolAdministrationState(untrack(() => minimal));
+	const state = new SchoolAdministrationState(schoolAdministration(), untrack(() => minimal));
 	function tr(en: string, fr: string) {
 		return $lang === 'fr' ? fr : en;
 	}

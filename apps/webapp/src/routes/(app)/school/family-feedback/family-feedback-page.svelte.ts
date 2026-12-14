@@ -6,37 +6,12 @@ import type {
 	FamilyFeedbackTarget,
 	StaffFeedbackOptions,
 } from '$lib/api/family-feedback-types';
-import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { FamilyFeedbackListFilters } from '$lib/list/list-url-filters';
-import { academicContext } from '$lib/academic/context.svelte';
-import {
-	getFamilyFeedbackAggregateReview,
-	getFamilyFeedbackCampaign,
-	listFamilyFeedbackComments,
-	loadFeedbackOptions,
-} from '$lib/api/family-feedback-data';
-import { authSession } from '$lib/auth/session.svelte';
-import { FAMILY_FEEDBACK_MODERATE_PERMISSION } from '$lib/family-feedback/permissions';
+import type { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
+import type { CampaignService } from './application/campaigns';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readFamilyFeedbackListFilters, writeFamilyFeedbackListFilters } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
-import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
-import { hasPermission } from '$lib/permissions';
-import { queryClient } from '$lib/queries/client';
-import { ApiError } from '@maya-invest/edaya-api-client';
 import { getContext, setContext } from 'svelte';
-import {
-	archiveFamilyFeedbackCampaignOnPage,
-	cancelFamilyFeedbackCampaignOnPage,
-	closeFamilyFeedbackCampaignOnPage,
-	createFamilyFeedbackCampaignOnPage,
-	openFamilyFeedbackCampaignOnPage,
-	previewAudienceOnPage,
-	publishFamilyFeedbackCampaignOnPage,
-	saveFamilyFeedbackThemeDraftOnPage,
-	scheduleFamilyFeedbackCampaignOnPage,
-	updateFamilyFeedbackCampaignOnPage,
-} from './lib/family-feedback-detail-mutations';
 import { FamilyFeedbackHistory } from './lib/family-feedback-history.svelte';
 import {
 	ensureFamilyFeedbackDrawerSelection,
@@ -44,26 +19,17 @@ import {
 } from './lib/family-feedback-queries';
 import { familyFeedbackDetailIdFromUrl } from './lib/family-feedback-selectors';
 
-const FAMILY_FEEDBACK_VERSION_FAMILIES = ['familyFeedback', 'teachers', 'staff', 'subjects'] as const satisfies readonly EntityVersionKey[];
-
 const FAMILY_FEEDBACK_PAGE_STATE_KEY = Symbol('family-feedback-page-state');
 
 export class FamilyFeedbackPageState {
-	previewAudience = (...args: Parameters<typeof previewAudienceOnPage>) => previewAudienceOnPage(...args);
+	previewAudience = (...args: Parameters<CampaignService['preview']>) => this.service.preview(...args);
+	private optionsRequest = 0;
+	private commentsRequest = 0;
+	private aggregateRequest = 0;
 	private detail = $state<FamilyFeedbackCampaignDetail>();
 	private loadedScope = $state<string>();
 
-	readonly history = new FamilyFeedbackHistory(() => ({
-		...readFamilyFeedbackListFilters(this.getUrl()),
-		academicYearId: academicContext.yearId || academicContext.years[0]?.id,
-		lang: academicContext.uiLang,
-		scope: this.optionScope,
-	}), () => {
-		this.clearDetail();
-		this.clearOptions();
-		if (!this.history.denied)
-			this.detailReload++;
-	});
+	readonly history: FamilyFeedbackHistory;
 
 	options = $state<StaffFeedbackOptions>();
 	optionsStatus = $state<'loading' | 'ready' | 'error' | 'denied'>('loading');
@@ -77,14 +43,29 @@ export class FamilyFeedbackPageState {
 
 	readonly filters: ListFiltersState<FamilyFeedbackListFilters>;
 
-	private readonly versions = new RouteVersionSnapshot(FAMILY_FEEDBACK_VERSION_FAMILIES);
+	private readonly versions: Pick<RouteVersionSnapshot, 'capture' | 'hasLoaded' | 'markLoaded' | 'isStale'>;
 
-	constructor(private readonly getUrl: () => URL) {
+	constructor(
+		private readonly getUrl: () => URL,
+		private readonly service: CampaignService & { versions: FamilyFeedbackPageState['versions'] },
+	) {
+		this.versions = service.versions;
+		this.history = new FamilyFeedbackHistory(service, () => ({
+			...readFamilyFeedbackListFilters(this.getUrl()),
+			...service.context(),
+			scope: this.optionScope,
+		}), () => {
+			this.clearDetail();
+			this.clearOptions();
+			if (!this.history.denied)
+				this.detailReload++;
+		});
 		this.filters = new ListFiltersState(
 			{
 				getUrl,
 				write: writeFamilyFeedbackListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: service.navigate,
+				manualDisposal: true,
 			},
 			() => readFamilyFeedbackListFilters(getUrl()),
 		);
@@ -111,27 +92,25 @@ export class FamilyFeedbackPageState {
 	}
 
 	readCampaign(id: string, signal?: AbortSignal) {
-		return getFamilyFeedbackCampaign(queryClient(), id, signal);
+		return this.service.read(id, signal);
 	}
 
 	get optionScope() {
-		return JSON.stringify([authSession.authUserId, authSession.userId, authSession.schoolId, academicContext.yearId, academicContext.scopeGeneration]);
+		return this.service.scope();
 	}
 
 	clearOptions() {
+		this.optionsRequest++;
 		this.options = undefined;
 		this.optionsStatus = 'loading';
 	}
 
 	readOptions(signal: AbortSignal, q?: string): Promise<StaffFeedbackOptions> {
-		const academicYearId = academicContext.yearId || academicContext.years[0]?.id;
-		return academicYearId
-			? loadFeedbackOptions(queryClient(), { academicYearId, q }, signal)
-			: Promise.resolve({ templates: [], classGroups: [] });
+		return this.service.options(signal, q);
 	}
 
 	handleOptionsDenial(error: unknown) {
-		if (!(error instanceof ApiError) || (error.status !== 401 && error.status !== 403)) {
+		if (!this.service.denied(error)) {
 			return false;
 		}
 		this.clearOptions();
@@ -142,16 +121,17 @@ export class FamilyFeedbackPageState {
 	async loadOptions(signal: AbortSignal) {
 		const scope = this.optionScope;
 		this.clearOptions();
+		const request = this.optionsRequest;
 		try {
 			const page = await this.readOptions(signal);
-			if (signal.aborted || scope !== this.optionScope) {
+			if (signal.aborted || request !== this.optionsRequest || scope !== this.optionScope) {
 				return;
 			}
 			this.options = page;
 			this.optionsStatus = 'ready';
 		}
 		catch (error) {
-			if (!signal.aborted && scope === this.optionScope && !this.handleOptionsDenial(error))
+			if (!signal.aborted && request === this.optionsRequest && scope === this.optionScope && !this.handleOptionsDenial(error))
 				this.optionsStatus = 'error';
 		}
 	}
@@ -166,6 +146,8 @@ export class FamilyFeedbackPageState {
 
 	clearDetail() {
 		this.detailGeneration++;
+		this.commentsRequest++;
+		this.aggregateRequest++;
 		this.detail = undefined;
 		this.reviewCampaignId = undefined;
 		this.commentsTargetId = undefined;
@@ -214,24 +196,29 @@ export class FamilyFeedbackPageState {
 		const scope = this.optionScope;
 		this.reviewCampaignId = campaignId;
 		this.commentsTargetId = targetId;
-		if (!hasPermission(FAMILY_FEEDBACK_MODERATE_PERMISSION)) {
+		const request = ++this.commentsRequest;
+		const current = () => !signal?.aborted && request === this.commentsRequest && scope === this.optionScope
+			&& this.reviewCampaignId === campaignId && this.commentsTargetId === targetId;
+		const authorized = () => {
+			if (this.service.canModerate())
+				return true;
 			this.comments = [];
 			this.commentsStatus = 'ready';
+			return false;
+		};
+		if (!authorized())
 			return;
-		}
 		this.commentsStatus = 'loading';
 		try {
-			const comments = await listFamilyFeedbackComments(queryClient(), { campaignId, targetId }, signal);
-			if (signal?.aborted || this.reviewCampaignId !== campaignId || this.commentsTargetId !== targetId || scope !== this.optionScope) {
+			const comments = await this.service.comments(campaignId, targetId, signal);
+			if (!current() || !authorized())
 				return;
-			}
 			this.comments = comments;
 			this.commentsStatus = 'ready';
 		}
 		catch {
-			if (signal?.aborted || this.reviewCampaignId !== campaignId || this.commentsTargetId !== targetId || scope !== this.optionScope) {
+			if (!current() || !authorized())
 				return;
-			}
 			this.comments = [];
 			this.commentsStatus = 'error';
 		}
@@ -240,6 +227,8 @@ export class FamilyFeedbackPageState {
 	async loadAggregates(campaignId: string, signal?: AbortSignal) {
 		const scope = this.optionScope;
 		this.reviewCampaignId = campaignId;
+		const request = ++this.aggregateRequest;
+		const current = () => !signal?.aborted && request === this.aggregateRequest && this.reviewCampaignId === campaignId && scope === this.optionScope;
 		const campaign = this.findCampaign(campaignId);
 		if (!campaign || (campaign.status !== 'closed' && campaign.status !== 'published' && campaign.status !== 'archived')) {
 			this.aggregate = undefined;
@@ -248,15 +237,15 @@ export class FamilyFeedbackPageState {
 		}
 		this.aggregateStatus = 'loading';
 		try {
-			const aggregate = await getFamilyFeedbackAggregateReview(queryClient(), { campaignId }, signal);
-			if (signal?.aborted || this.reviewCampaignId !== campaignId || scope !== this.optionScope) {
+			const aggregate = await this.service.results(campaignId, signal);
+			if (!current()) {
 				return;
 			}
 			this.aggregate = aggregate;
 			this.aggregateStatus = 'ready';
 		}
 		catch {
-			if (signal?.aborted || this.reviewCampaignId !== campaignId || scope !== this.optionScope) {
+			if (!current()) {
 				return;
 			}
 			this.aggregate = undefined;
@@ -286,51 +275,61 @@ export class FamilyFeedbackPageState {
 		this.filters.hydrate(readFamilyFeedbackListFilters(this.getUrl()));
 	}
 
-	queryListPage() {
-		return querySchoolFamilyFeedbackPage(this);
+	queryListPage(shellReady: () => boolean) {
+		return querySchoolFamilyFeedbackPage(this, shellReady);
 	}
 
 	async ensureDrawerSelection(campaignId: string, signal?: AbortSignal) {
-		const { bootstrapAppShell } = await import('$lib/auth/bootstrap-app');
-		await bootstrapAppShell();
+		const current = this.service.current();
+		await this.service.bootstrap();
+		if (!current())
+			return false;
 		signal?.throwIfAborted();
 		return ensureFamilyFeedbackDrawerSelection(this, campaignId, signal);
 	}
 
-	createCampaign(...args: Parameters<typeof createFamilyFeedbackCampaignOnPage> extends [FamilyFeedbackPageState, ...infer R] ? R : never) {
-		return createFamilyFeedbackCampaignOnPage(this, ...args);
+	dispose() {
+		this.service.dispose();
+		this.history.clear();
+		this.filters.dispose();
+		this.clearDetail();
+		this.clearOptions();
 	}
 
-	updateCampaign(...args: Parameters<typeof updateFamilyFeedbackCampaignOnPage> extends [FamilyFeedbackPageState, ...infer R] ? R : never) {
-		return updateFamilyFeedbackCampaignOnPage(this, ...args);
+	createCampaign(input: Parameters<CampaignService['create']>[1]) {
+		return this.service.create(this, input);
 	}
 
-	saveThemeDraft(...args: Parameters<typeof saveFamilyFeedbackThemeDraftOnPage> extends [FamilyFeedbackPageState, ...infer R] ? R : never) {
-		return saveFamilyFeedbackThemeDraftOnPage(this, ...args);
+	updateCampaign(input: Parameters<CampaignService['update']>[1]) {
+		return this.service.update(this, input);
 	}
 
-	scheduleCampaign(...args: Parameters<typeof scheduleFamilyFeedbackCampaignOnPage> extends [FamilyFeedbackPageState, ...infer R] ? R : never) {
-		return scheduleFamilyFeedbackCampaignOnPage(this, ...args);
+	saveThemeDraft(input: Parameters<CampaignService['saveTheme']>[1]) {
+		return this.service.saveTheme(this, input);
 	}
 
-	openCampaign(...args: Parameters<typeof openFamilyFeedbackCampaignOnPage> extends [FamilyFeedbackPageState, ...infer R] ? R : never) {
-		return openFamilyFeedbackCampaignOnPage(this, ...args);
+	scheduleCampaign(id: string, successMessage?: string) {
+		return this.service.transition(this, 'schedule', id, successMessage);
 	}
 
-	closeCampaign(...args: Parameters<typeof closeFamilyFeedbackCampaignOnPage> extends [FamilyFeedbackPageState, ...infer R] ? R : never) {
-		return closeFamilyFeedbackCampaignOnPage(this, ...args);
+	openCampaign(id: string, successMessage?: string) {
+		return this.service.transition(this, 'open', id, successMessage);
 	}
 
-	cancelCampaign(...args: Parameters<typeof cancelFamilyFeedbackCampaignOnPage> extends [FamilyFeedbackPageState, ...infer R] ? R : never) {
-		return cancelFamilyFeedbackCampaignOnPage(this, ...args);
+	closeCampaign(id: string, successMessage?: string) {
+		return this.service.transition(this, 'close', id, successMessage);
 	}
 
-	publishCampaign(...args: Parameters<typeof publishFamilyFeedbackCampaignOnPage> extends [FamilyFeedbackPageState, ...infer R] ? R : never) {
-		return publishFamilyFeedbackCampaignOnPage(this, ...args);
+	cancelCampaign(id: string, successMessage?: string) {
+		return this.service.transition(this, 'cancel', id, successMessage);
 	}
 
-	archiveCampaign(...args: Parameters<typeof archiveFamilyFeedbackCampaignOnPage> extends [FamilyFeedbackPageState, ...infer R] ? R : never) {
-		return archiveFamilyFeedbackCampaignOnPage(this, ...args);
+	publishCampaign(id: string, successMessage?: string) {
+		return this.service.transition(this, 'publish', id, successMessage);
+	}
+
+	archiveCampaign(id: string, successMessage?: string) {
+		return this.service.transition(this, 'archive', id, successMessage);
 	}
 }
 

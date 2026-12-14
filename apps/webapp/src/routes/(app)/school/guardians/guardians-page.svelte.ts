@@ -1,24 +1,14 @@
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { GuardianListFilters } from '$lib/list/list-url-filters';
 import type { Guardian, Student } from '$lib/types/school';
-import { academicContext } from '$lib/academic/context.svelte';
+import type { GuardianDirectory } from './application/directory';
 import { DEFAULT_LIST_PAGE_SIZE } from '$lib/api/entity-list-filters';
-import { fetchGuardianById, loadGuardiansPeopleData, loadGuardiansPeopleDataPage, mapPeopleData } from '$lib/api/people-data';
-import { directoryQueries } from '$lib/api/performance';
-import { getBrowserSchoolClient, routeReadClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readGuardianListFilters, writeGuardianListFilters } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import {
-	createGuardianOnPage,
-	deleteGuardianOnPage,
-	updateGuardianContactOnPage,
-	updateGuardianProfilePhotoOnPage,
-} from './lib/guardian-detail-mutations';
+import { createGuardianService } from './application/guardians';
 import {
 	filterGuardianList,
 	guardianListUsesFullRoster,
@@ -53,31 +43,28 @@ export class GuardiansPageState {
 
 	private async directoryPage(offset: number, signal: AbortSignal) {
 		const filters = this.committed ?? readGuardianListFilters(this.getUrl());
-		const result = await getBrowserSchoolClient().queries.getGuardianDirectory({
+		return this.directory.page({
 			q: filters.q.trim() || undefined,
 			sort: (['roster', 'name', 'relation', 'phone', 'students'] as const).find(column => column === filters.sort),
 			sortDir: filters.sortDir === 'desc' ? 'desc' : 'asc',
 			offset,
 			limit: SCHOOL_GUARDIANS_PAGE_SIZE,
-		}, { signal });
-		signal.throwIfAborted();
-		const { guardians, students } = mapPeopleData(result);
-		return { result, guardians, students };
+		}, signal);
 	}
 
 	async exportMatches() {
 		const signal = this.controller?.signal;
 		if (!signal)
 			throw new Error('Directory is not ready');
-		const scope = academicContext.scopeGeneration;
+		const scope = this.directory.scope();
 		const rows = new SvelteMap<string, Guardian>();
 		let total = 0;
 		do {
-			const { result, guardians, students } = await this.directoryPage(rows.size, signal);
-			if (academicContext.scopeGeneration !== scope)
+			const { total: count, guardians, students } = await this.directoryPage(rows.size, signal);
+			if (this.directory.scope() !== scope)
 				throw new DOMException('Scope changed', 'AbortError');
 			this.mergeStudents(students);
-			total = result.total;
+			total = count;
 			const previous = rows.size;
 			for (const row of guardians)
 				rows.set(row.id, row);
@@ -88,10 +75,13 @@ export class GuardiansPageState {
 	}
 
 	private async readPage(offset: number, signal: AbortSignal) {
-		const { result, guardians, students } = await this.directoryPage(offset, signal);
+		const scope = this.directory.scope();
+		const { total, guardians, students } = await this.directoryPage(offset, signal);
+		if (scope !== this.directory.scope())
+			return;
 		signal.throwIfAborted();
 		if (!offset) {
-			this.seedPage(guardians, students, result.total);
+			this.seedPage(guardians, students, total);
 		}
 		else {
 			this.mergeGuardians(guardians);
@@ -99,24 +89,37 @@ export class GuardiansPageState {
 		}
 		const ids = guardians.map(row => row.id);
 		this.pageIds = offset ? [...new SvelteSet([...this.pageIds, ...ids])] : ids;
-		this.totalGuardians = this.pageIds.length <= offset ? offset : result.total;
+		this.totalGuardians = this.pageIds.length <= offset ? offset : total;
 		this.versions.markLoaded();
 	}
 
 	get loadedCount() {
-		return directoryQueries ? this.pageIds.length : this.guardians.length;
+		return this.directory.directoryQueries ? this.pageIds.length : this.guardians.length;
 	}
 
 	private readonly versions = new RouteVersionSnapshot(GUARDIANS_VERSION_FAMILIES);
 
 	readonly filters: ListFiltersState<GuardianListFilters>;
 
-	constructor(private readonly getUrl: () => URL) {
+	private disposed = false;
+	private readonly commands: ReturnType<typeof createGuardianService>;
+
+	dispose() {
+		this.filters.dispose();
+		this.disposed = true;
+		this.listRequestVersion++;
+		this.controller?.abort();
+		this.detailController?.abort();
+	}
+
+	constructor(private readonly getUrl: () => URL, private readonly directory: GuardianDirectory) {
+		this.commands = createGuardianService(directory.commands, this, () => this.disposed ? null : directory.scope());
 		this.filters = new ListFiltersState(
 			{
 				getUrl,
 				write: writeGuardianListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: directory.navigate,
+				manualDisposal: true,
 			},
 			() => readGuardianListFilters(getUrl()),
 		);
@@ -147,11 +150,11 @@ export class GuardiansPageState {
 	}
 
 	get usesFullRoster() {
-		return !directoryQueries && guardianListUsesFullRoster(this.committed ?? this.filters.values);
+		return !this.directory.directoryQueries && guardianListUsesFullRoster(this.committed ?? this.filters.values);
 	}
 
 	filterVisible(guardians: readonly Guardian[]): Guardian[] {
-		if (directoryQueries) {
+		if (this.directory.directoryQueries) {
 			const rows = new SvelteMap(guardians.map(row => [row.id, row]));
 			return this.pageIds.flatMap(id => rows.get(id) ?? []);
 		}
@@ -203,7 +206,7 @@ export class GuardiansPageState {
 	}
 
 	appendGuardian(guardian: Guardian) {
-		if (directoryQueries && !this.pageIds.includes(guardian.id))
+		if (this.directory.directoryQueries && !this.pageIds.includes(guardian.id))
 			this.pageIds.push(guardian.id);
 		this.mergeGuardians([guardian]);
 		this.totalGuardians += 1;
@@ -220,11 +223,11 @@ export class GuardiansPageState {
 		if (this.findGuardian(id)) {
 			return true;
 		}
-		const scope = academicContext.scopeGeneration;
+		const scope = this.directory.scope();
 		const controller = new AbortController();
 		this.detailController = controller;
-		const guardian = await fetchGuardianById(routeReadClient(controller.signal), id);
-		if (controller.signal.aborted || scope !== academicContext.scopeGeneration || this.selectedId !== id)
+		const guardian = await this.directory.detail(id, controller.signal);
+		if (controller.signal.aborted || scope !== this.directory.scope() || this.selectedId !== id)
 			return false;
 		if (!guardian) {
 			return false;
@@ -254,18 +257,19 @@ export class GuardiansPageState {
 		this.listLoading = true;
 		this.fullRosterGuardians = [];
 		try {
-			if (directoryQueries)
+			if (this.directory.directoryQueries)
 				return await this.readPage(0, signal);
-			const schoolId = authSession.schoolId ?? '';
+			const scope = this.directory.scope();
+			const schoolId = this.directory.schoolId();
 			if (!schoolId) {
 				return;
 			}
-			const result = await loadGuardiansPeopleDataPage(routeReadClient(signal), {
+			const result = await this.directory.legacyPage(signal, {
 				schoolId,
 				offset: 0,
 				limit: SCHOOL_GUARDIANS_PAGE_SIZE,
 			});
-			if (signal?.aborted || version !== this.listRequestVersion) {
+			if (signal?.aborted || version !== this.listRequestVersion || scope !== this.directory.scope()) {
 				return;
 			}
 			this.seedPage(result.guardians, result.students, result.totalGuardians);
@@ -289,18 +293,19 @@ export class GuardiansPageState {
 		this.listLoadingMore = true;
 		const signal = this.controller?.signal;
 		try {
-			if (directoryQueries && signal)
+			if (this.directory.directoryQueries && signal)
 				return await this.readPage(this.loadedCount, signal);
-			const schoolId = authSession.schoolId ?? '';
+			const scope = this.directory.scope();
+			const schoolId = this.directory.schoolId();
 			if (!schoolId) {
 				return;
 			}
-			const result = await loadGuardiansPeopleDataPage(routeReadClient(signal), {
+			const result = await this.directory.legacyPage(signal, {
 				schoolId,
 				offset: this.guardians.length,
 				limit: SCHOOL_GUARDIANS_PAGE_SIZE,
 			});
-			if (signal?.aborted || version !== this.listRequestVersion) {
+			if (signal?.aborted || version !== this.listRequestVersion || scope !== this.directory.scope()) {
 				return;
 			}
 			this.mergeGuardians(result.guardians);
@@ -320,12 +325,13 @@ export class GuardiansPageState {
 		this.listLoading = true;
 		this.loadingFullRoster = true;
 		try {
-			const schoolId = authSession.schoolId ?? '';
+			const scope = this.directory.scope();
+			const schoolId = this.directory.schoolId();
 			if (!schoolId) {
 				return;
 			}
-			const result = await loadGuardiansPeopleData(routeReadClient(signal), schoolId);
-			if (signal?.aborted || version !== this.listRequestVersion) {
+			const result = await this.directory.roster(schoolId, signal);
+			if (signal?.aborted || version !== this.listRequestVersion || scope !== this.directory.scope()) {
 				return;
 			}
 			this.fullRosterGuardians = result.guardians;
@@ -360,20 +366,20 @@ export class GuardiansPageState {
 		return ensureGuardianDrawerSelection(this, guardianId);
 	}
 
-	createGuardian(...args: Parameters<typeof createGuardianOnPage> extends [GuardiansPageState, ...infer R] ? R : never) {
-		return createGuardianOnPage(this, ...args);
+	createGuardian(...args: Parameters<typeof this.commands.create>) {
+		return this.commands.create(...args);
 	}
 
-	updateContact(...args: Parameters<typeof updateGuardianContactOnPage> extends [GuardiansPageState, ...infer R] ? R : never) {
-		return updateGuardianContactOnPage(this, ...args);
+	updateContact(...args: Parameters<typeof this.commands.update>) {
+		return this.commands.update(...args);
 	}
 
-	deleteGuardian(...args: Parameters<typeof deleteGuardianOnPage> extends [GuardiansPageState, ...infer R] ? R : never) {
-		return deleteGuardianOnPage(this, ...args);
+	deleteGuardian(...args: Parameters<typeof this.commands.remove>) {
+		return this.commands.remove(...args);
 	}
 
-	updateProfilePhoto(...args: Parameters<typeof updateGuardianProfilePhotoOnPage> extends [GuardiansPageState, ...infer R] ? R : never) {
-		return updateGuardianProfilePhotoOnPage(this, ...args);
+	updateProfilePhoto(...args: Parameters<typeof this.commands.photo>) {
+		return this.commands.photo(...args);
 	}
 }
 

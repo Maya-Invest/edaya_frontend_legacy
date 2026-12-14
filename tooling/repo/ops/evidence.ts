@@ -1,3 +1,4 @@
+import type { RustEvidence } from './qualification'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { BROWSER_SUITE_DIRECTORIES, FOCUSED_BROWSER_SUITES } from './browser-suites'
@@ -80,12 +81,12 @@ export function beginIntegrationEvidence(runId: string, repository = root): void
   })
 }
 
-export async function integrationEvidence(runId: string, processPassed: boolean): Promise<boolean> {
+export async function integrationEvidence(runId: string, processPassed: boolean, runtime: RustEvidence | undefined): Promise<boolean> {
   collectReports()
   const fingerprint = sourceFingerprint()
   const suites = Object.fromEntries(Object.entries(BROWSER_SUITE_DIRECTORIES).map(([name, directory]) =>
     [name, readSuiteEvidence(resolve(root, 'apps/webapp', directory), name, fingerprint, runId)]))
-  const passed = processPassed && Object.values(suites).every(suite => suite.passed)
-  writeJson(resolve(root, '.ci-evidence/results.json'), { schemaVersion: 1, role: 'web', runId, passed, githubRunId: process.env.GITHUB_RUN_ID ?? 'local', attempt: process.env.GITHUB_RUN_ATTEMPT ?? process.env.EDAYA_QUALIFICATION_ATTEMPT ?? 'local', environment: process.env.CI_TARGET ?? 'staging', commit: await run(['git', 'rev-parse', 'HEAD'], { quiet: true }), backendCommit: checkClient().backendCommit, clientChecksum: digest(readFileSync(resolve(root, '.generated/client.json'))), lockSha256: digest(readFileSync(resolve(root, 'bun.lock'))), suites })
+  const passed = processPassed && !!runtime && Object.values(suites).every(suite => suite.passed)
+  writeJson(resolve(root, '.ci-evidence/results.json'), { schemaVersion: 1, role: 'web', runId, passed, runtime, githubRunId: process.env.GITHUB_RUN_ID ?? 'local', attempt: process.env.GITHUB_RUN_ATTEMPT ?? process.env.EDAYA_QUALIFICATION_ATTEMPT ?? 'local', environment: process.env.CI_TARGET ?? 'staging', commit: await run(['git', 'rev-parse', 'HEAD'], { quiet: true }), backendCommit: checkClient().backendCommit, clientChecksum: digest(readFileSync(resolve(root, '.generated/client.json'))), lockSha256: digest(readFileSync(resolve(root, 'bun.lock'))), suites })
   return passed
 }

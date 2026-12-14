@@ -1,10 +1,13 @@
 import type { PlatformPermission } from '$lib/auth/platform-session';
+import type { Administration } from '$lib/composition/context';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
-import { adminSession, errorMessage } from '$lib/api/client';
+import { errorMessage } from '$lib/application/errors';
+import { createMutation } from '$lib/application/mutation';
 import { can } from '$lib/auth/platform-session';
 import { navigationReady } from '@edaya/web-auth/performance';
+import { onDestroy } from 'svelte';
 import { SvelteURL, SvelteURLSearchParams } from 'svelte/reactivity';
 import { fromStore, get } from 'svelte/store';
 
@@ -16,10 +19,11 @@ export function listQuery() {
 
 export function createAdministrationList<T extends {
 	id: string;
-}>(permission: PlatformPermission, load: (input: { offset: number; limit: number; search?: string }, params: URLSearchParams) => Promise<{
+}>(dependencies: Pick<Administration, 'adminSession'>, permission: PlatformPermission, load: (input: { offset: number; limit: number; search?: string }, params: URLSearchParams) => Promise<{
 	items: T[];
 	total?: number;
 }>, active: () => boolean = () => true) {
+	const { adminSession } = dependencies;
 	const admission = fromStore(adminSession);
 	let rows = $state<T[]>([]);
 	let total = $state<number>();
@@ -85,48 +89,16 @@ export function createAdministrationList<T extends {
 		refresh: () => { generation++; },
 	};
 }
-export function createAdministrationMutation(refresh: () => void) {
-	let saving = $state(false);
-	let error = $state('');
-	let succeeded = $state(false);
-	let intent = { fingerprint: '', requestId: '' };
+export function createAdministrationMutation(dependencies: Pick<Administration, 'adminSession' | 'id'>, refresh: () => void) {
+	const { adminSession, id } = dependencies;
+	const state = $state({ saving: false, error: '', succeeded: false });
+	const mutation = createMutation(state, { actor: () => get(adminSession).me, describe: errorMessage, refresh, id });
+	onDestroy(mutation.dispose);
 	return {
-		get saving() { return saving; },
-		get error() { return error; },
-		get succeeded() { return succeeded; },
-		reset() {
-			error = '';
-			succeeded = false;
-			intent = { fingerprint: '', requestId: '' };
-		},
-		async run<T, R>(action: string, body: T, command: (input: T & {
-			requestId: string;
-		}) => Promise<R>): Promise<R | undefined> {
-			if (saving)
-				return;
-			const authority = get(adminSession).me;
-			const fingerprint = JSON.stringify([authority?.actorId, action, body]);
-			if (intent.fingerprint !== fingerprint)
-				intent = { fingerprint, requestId: crypto.randomUUID() };
-			saving = true;
-			error = '';
-			succeeded = false;
-			try {
-				const result = await command({ ...body, requestId: intent.requestId });
-				if (get(adminSession).me !== authority)
-					return undefined;
-				succeeded = true;
-				refresh();
-				return result;
-			}
-			catch (reason) {
-				if (get(adminSession).me === authority)
-					error = errorMessage(reason);
-				return undefined;
-			}
-			finally {
-				saving = false;
-			}
-		},
+		get saving() { return state.saving; },
+		get error() { return state.error; },
+		get succeeded() { return state.succeeded; },
+		run: mutation.run,
+		reset: mutation.reset,
 	};
 }

@@ -5,6 +5,7 @@
 	import { authSession } from '$lib/auth/session.svelte';
 	import Checkbox from '$lib/components/ui/checkbox/checkbox.svelte';
 	import SelectField from '$lib/components/ui/SelectField.svelte';
+	import { composeScopeBuilderData } from '$lib/composition/scope-builder-data';
 	import { lang, t } from '$lib/i18n';
 	import { catalogSubjectName } from '$lib/i18n/catalog-label';
 	import { LoaderCircle } from '$lib/icons';
@@ -18,7 +19,7 @@
 		subjectClassRequired?: boolean;
 	} = $props();
 
-	const data = new ScopeBuilderDataState();
+	const data = new ScopeBuilderDataState(composeScopeBuilderData());
 	const needsOptions = $derived(active && grain === 'subject' && scopes.some(scope => scope.kind === grain));
 	let retry = $state(0);
 	const allSelected = $derived(scopes.some(scope => scope.kind === 'all' && scope.grain === grain));

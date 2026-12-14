@@ -1,8 +1,10 @@
-import { adminSession, errorMessage, platform } from '$lib/api/client';
+import type { Administration } from '$lib/composition/context';
+import { errorMessage } from '$lib/application/errors';
 import { can } from '$lib/auth/platform-session';
 import { fromStore } from 'svelte/store';
 
-export function createOverviewState() {
+export function createOverviewState(dependencies: Pick<Administration, 'adminSession' | 'overview'>) {
+	const { adminSession, overview: api } = dependencies;
 	const admission = fromStore(adminSession);
 	const allowed = () => can(admission.current.me, 'PLATFORM_ANALYTICS_READ');
 	const attentionAllowed = () => can(admission.current.me, 'PLATFORM_OPERATIONS_READ')
@@ -10,9 +12,9 @@ export function createOverviewState() {
 		|| can(admission.current.me, 'PLATFORM_SCHOOL_READ');
 	const combined = () => import.meta.env.VITE_PLATFORM_OVERVIEW_QUERY === 'true' && allowed() && attentionAllowed();
 	// The two resources have the same owner and refresh action. Trend selection is independent.
-	const overview = resource(combined, () => platform.platformUsers.getPlatformOverview({}));
-	const metrics = resource(() => allowed() && !combined(), () => platform.platformUsers.getMetrics({}));
-	const attention = resource(() => attentionAllowed() && !combined(), () => platform.platformUsers.getAttention({}));
+	const overview = resource(combined, () => api.getPlatformOverview({}));
+	const metrics = resource(() => allowed() && !combined(), () => api.getMetrics({}));
+	const attention = resource(() => attentionAllowed() && !combined(), () => api.getAttention({}));
 	const values = $derived(combined() ? overview.data?.metrics : metrics.data);
 	const failure = $derived(combined() ? overview.error : metrics.error);
 	const current = {
@@ -72,12 +74,13 @@ function resource<T>(enabled: () => boolean, request: () => Promise<T>) {
 	};
 }
 
-export function operationalInsights() {
+export function operationalInsights(dependencies: Pick<Administration, 'adminSession' | 'overview'>) {
+	const { adminSession, overview: api } = dependencies;
 	const session = fromStore(adminSession);
 	let days = $state<7 | 30>(7);
 	const trend = resource(
 		() => can(session.current.me, 'PLATFORM_NOTIFICATION_LOG_READ'),
-		() => platform.platformUsers.getDeliveryTrend({ days }),
+		() => api.getDeliveryTrend({ days }),
 	);
 	return {
 		trend,

@@ -5,9 +5,11 @@
 	import FormModal from '$lib/components/ui/FormModal.svelte';
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
 	import SelectField from '$lib/components/ui/SelectField.svelte';
+	import { attendanceReview } from '$lib/composition/attendance';
 	import { t } from '$lib/i18n';
 	import { createUrlSyncedModals } from '$lib/modal/modal-state.svelte';
 	import { hasPermission } from '$lib/permissions';
+	import { onDestroy } from 'svelte';
 	import { AttendanceReviewState } from './attendance-review-state.svelte';
 
 	const { recordId, classId, onSaved }: {
@@ -15,7 +17,8 @@
 		classId: string;
 		onSaved?: () => void | Promise<void>;
 	} = $props();
-	const review = new AttendanceReviewState();
+	const review = new AttendanceReviewState(attendanceReview);
+	onDestroy(() => review.clear());
 	const modals = createUrlSyncedModals({ allowed: ['attendance-review'], getUrl: () => $page.url });
 	const open = $derived(modals.active === 'attendance-review' && modals.target === recordId);
 	const canValidate = $derived(hasPermission('ATTENDANCE_VALIDATE', { classId }));

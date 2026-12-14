@@ -1,8 +1,9 @@
+import type { Administration } from '$lib/composition/context';
 import type { components } from '@maya-invest/edaya-api-client/schema';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
-import { adminSession, errorMessage, platform } from '$lib/api/client';
+import { errorMessage } from '$lib/application/errors';
 import { can } from '$lib/auth/platform-session';
 import { listQuery } from '$lib/state/administration.svelte';
 import { SvelteURL, SvelteURLSearchParams } from 'svelte/reactivity';
@@ -10,7 +11,8 @@ import { fromStore } from 'svelte/store';
 
 import { deliveryFilters } from './filters';
 
-export function createOperationsState() {
+export function createOperationsState(dependencies: Pick<Administration, 'adminSession' | 'operations'>) {
+  const { adminSession, operations: api } = dependencies;
   const admission = fromStore(adminSession);
   let result = $state<components['schemas']['NotificationDeliveryListResponse'] | null>(null);
   let detail = $state<components['schemas']['NotificationDeliveryInspectionResponse'] | null>(null);
@@ -35,8 +37,7 @@ export function createOperationsState() {
       return;
     }
     loading = true;
-    void platform.platformUsers
-      .listNotificationDeliveries({
+    void api.listNotificationDeliveries({
         ...(school ? { schoolId: school } : {}),
         ...deliveryFilters(new SvelteURLSearchParams(query)),
         offset: skip,
@@ -70,8 +71,7 @@ export function createOperationsState() {
     detail = null;
     detailError = '';
     if (id && can(actor, 'PLATFORM_NOTIFICATION_LOG_READ')) {
-      void platform.platformUsers
-        .inspectNotificationDelivery({
+      void api.inspectNotificationDelivery({
           deliveryId: id,
           ...(school ? { schoolId: school } : {}),
         })

@@ -16,7 +16,7 @@ test('integration reserves hosted runner capacity before setup and retains diagn
   const steps = job.steps as Record<string, any>[]
   const prepare = steps.findIndex(step => step.run === 'bash tooling/repo/ci/integration-disk.sh prepare')
   const setup = steps.findIndex(step => step.uses === './.github/actions/setup')
-  const browser = steps.findIndex(step => step.run === 'bun run repo test integration')
+  const browser = steps.findIndex(step => step.run === 'bun run repo test qualification')
   const report = steps.findIndex(step => step.run === 'bash tooling/repo/ci/integration-disk.sh report')
   const upload = steps.findIndex(step => step.with?.path === '.ci-evidence/')
   expect(job['runs-on']).toBe('ubuntu-24.04')
@@ -91,11 +91,10 @@ test('branch checks prepare immutable inputs then run only parallel quality and 
 test('validation and release expose the complete graph and immutable identities', () => {
   for (const name of ['pr_validation.yml', 'deploy.yml']) {
     const jobs = workflow(name).jobs
-    for (const stage of ['quality', 'unit', 'build']) {
+    for (const stage of ['quality', 'unit', 'build', 'integration']) {
       expect(jobs[stage].needs).toBe(preparation)
       expect(jobs[stage].if).toBeUndefined()
     }
-    expect(jobs.integration.needs).toEqual([preparation, 'quality', 'unit'])
     expect(jobs.qualification.needs).toEqual(mandatory)
     expect(jobs.qualification.if).toBe('always()')
     expect(jobs.qualification.uses).toBe('./.github/workflows/_finalize.yml')
@@ -124,7 +123,7 @@ test('PR and manual validation preserve source selection, defaults and independe
     for (const job of Object.values(validation.jobs) as any[])
       expect(render(job.with.target, github)).toBe(target!)
     expect(render(validation.jobs[preparation].with.source_ref, github)).toBe('merge-sha')
-    expect(render(validation.jobs.integration.with.baseline_sha, github)).toBe('base-sha')
+    expect(validation.jobs.integration.with.release_mode).toBeUndefined()
     expect(render(validation.concurrency.group, github)).toBe('pr-42')
   }
   for (const target of ['staging', 'production']) {
@@ -134,7 +133,7 @@ test('PR and manual validation preserve source selection, defaults and independe
       for (const job of Object.values(validation.jobs) as any[])
         expect(render(job.with.target, github, inputs)).toBe(target)
       expect(render(validation.jobs[preparation].with.source_ref, github, inputs)).toBe(source_ref || 'workflow-sha')
-      expect(render(validation.jobs.integration.with.baseline_sha, github, inputs)).toBe('')
+      expect(validation.jobs.integration.with.release_mode).toBeUndefined()
       expect(render(validation.concurrency.group, github, inputs)).toBe(`validation-refs/heads/feature-${target}`)
     }
   }
@@ -212,7 +211,25 @@ test('artifact setup freezes dependencies while finalization only joins results'
   const commands = finalize.map((step: any) => step.run ?? '').join('\n')
   expect(commands).toContain('ci finalize')
   expect(commands).not.toMatch(/ci qualify|ci build|generate client|test integration/)
-  const artifact = finalize.find((step: any) => step.uses?.startsWith('actions/upload-artifact@'))
+  const uploads = finalize.filter((step: any) => step.uses?.startsWith('actions/upload-artifact@'))
+  expect(uploads).toHaveLength(2)
+  const validation = uploads.find((step: any) => step.with.name.startsWith('validation-'))
+  expect(validation.if).toBe('inputs.release_mode != \'true\'')
+  expect(validation.with.path).toBe('.ci-evidence/validation.json')
+  const artifact = uploads.find((step: any) => step.with.name.startsWith('qualified-'))
+  expect(artifact.if).toBe('inputs.release_mode == \'true\'')
+  expect(workflow('deploy.yml').jobs.qualification.with.release_mode).toBe(true)
+  expect(workflow('pr_validation.yml').jobs.qualification.with.release_mode).toBeUndefined()
+  expect(workflow('_finalize.yml').on.workflow_call.inputs.release_mode.default).toBe(false)
+  expect(workflow('_finalize.yml').jobs.qualification.steps.at(-1).with.release_mode).toBe('${{ inputs.release_mode }}')
+  const browser = finalize.findIndex((step: any) => step.with?.name === 'frontend-journeys-${{ github.run_id }}-${{ github.run_attempt }}')
+  const verify = finalize.findIndex((step: any) => step.with?.name === 'frontend-visual-${{ github.run_id }}-${{ github.run_attempt }}')
+  expect(finalize.find((step: any) => step.run?.includes('ci validate')).if).toBe('inputs.release_mode != \'true\'')
+  expect(finalize.find((step: any) => step.run?.includes('ci finalize')).if).toBe('inputs.release_mode == \'true\'')
+  expect(finalize.find((step: any) => step.with?.name?.startsWith('browser-results-')).if).toBe('inputs.release_mode == \'true\'')
+  expect(browser).toBeGreaterThan(-1)
+  expect(verify).toBeGreaterThan(browser)
+  expect(verify).toBeLessThan(finalize.findIndex((step: any) => step.run?.includes('ci finalize')))
   expect(artifact.with.name).toBe('qualified-${{ github.run_id }}-${{ github.run_attempt }}')
   expect(artifact.with.path).toContain('apps/webapp/build/')
   expect(artifact.with.path).toContain('apps/webadmin/build/')
@@ -252,7 +269,7 @@ test('all stages share immutable inputs and only preparation and integration rec
   for (const entry of entries) {
     const jobs = workflow(entry).jobs
     for (const [name, job] of Object.entries(jobs) as [string, any][]) {
-      if (name === 'preparation' || name === 'integration')
+      if (name === 'preparation' || (entry === 'deploy.yml' && name === 'integration'))
         expect(job.secrets).toEqual({ BACKEND_CHECKOUT_TOKEN: '${{ secrets.BACKEND_CHECKOUT_TOKEN }}' })
       else
         expect(JSON.stringify(job.secrets ?? {})).not.toMatch(/BACKEND_CHECKOUT_TOKEN|inherit/)
@@ -271,13 +288,65 @@ test('all stages share immutable inputs and only preparation and integration rec
 
 test('deployment requires successful qualification without an extra switch, restores exact artifacts and preserves environment protection', () => {
   const deploy = workflow('deploy.yml').jobs.deploy
-  expect(deploy.needs).toBe('qualification')
+  expect(deploy.needs).toEqual(['preparation', 'qualification'])
   expect(deploy.if).toBeUndefined()
   expect(deploy.secrets).toEqual({ CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' })
   const deployment = workflow('_deploy.yml').jobs.deploy
+  for (const key of ['source_sha', 'backend_sha', 'rust_sha']) {
+    expect(deploy.with[key]).toBe(`\${{ needs.preparation.outputs.${key} }}`)
+    expect(deployment.env[`CI_${key.toUpperCase()}`]).toBe(`\${{ inputs.${key} }}`)
+  }
   expect(deployment.environment).toBe('${{ inputs.target }}')
   const commands = deployment.steps.map((step: any) => step.run ?? '').join('\n')
   expect(commands).toContain('restore.ts')
   expect(commands).not.toMatch(/generate client|ci build|ci qualify|test integration/)
   expect(JSON.stringify(deployment)).not.toContain('edaya_backend')
+})
+
+test('the mock job uses the prepared client without backend checkout or release evidence', () => {
+  const job = workflow('_integration_test.yml').jobs.frontend
+  expect(job.steps.some((step: any) => step.run === 'bun run repo test integration')).toBe(true)
+  expect(JSON.stringify(job)).not.toMatch(/BACKEND_CHECKOUT_TOKEN|edaya_backend|stages\/integration|test qualification/)
+})
+
+test('PR checks run both frontend suites and require no runtime or credential after preparation', () => {
+  const validation = workflow('pr_validation.yml').jobs.integration
+  expect(validation.secrets).toBeUndefined()
+  expect(validation.with.release_mode).toBeUndefined()
+  const definition = workflow('_integration_test.yml')
+  expect(definition.on.workflow_call.inputs.release_mode.default).toBe(false)
+  expect(definition.on.workflow_call.secrets.BACKEND_CHECKOUT_TOKEN.required).toBe(false)
+  for (const name of ['frontend', 'visual']) {
+    const job = definition.jobs[name]
+    expect(job.if).toBeUndefined()
+    expect(job.steps.map((step: any) => step.run)).toContain(name === 'visual' ? 'bun run repo test visual' : 'bun run repo test integration')
+    expect(JSON.stringify(job)).not.toMatch(/BACKEND_CHECKOUT_TOKEN|edaya_backend|EDAYA_CAPTURE_REFERENCE|EDAYA_BROWSER_BUILD/)
+  }
+})
+
+test('only releases pin a Rust Worker and require its browser and performance evidence', () => {
+  const deploy = workflow('deploy.yml').jobs
+  const prep = workflow('_prepare.yml')
+  const resolve = prep.jobs.preparation.steps.find((step: any) => step.id === 'rust-input')
+  expect(resolve.if).toBe('inputs.release_mode')
+  expect(resolve.run).toContain('Maya-Invest/edaya_backend_rust/commits/')
+  expect(prep.on.workflow_call.outputs.rust_sha.value).toBe('${{ jobs.preparation.outputs.rust_sha }}')
+  for (const job of [deploy.integration, deploy.qualification]) {
+    expect(job.with.release_mode).toBe(true)
+    expect(job.with.rust_sha).toBe('${{ needs.preparation.outputs.rust_sha }}')
+  }
+  const job = workflow('_integration_test.yml').jobs.integration
+  expect(job.if).toBe('inputs.release_mode')
+  expect(job.env.CI_RUST_SHA).toBe('${{ inputs.rust_sha }}')
+  const installer = job.steps.findIndex((step: any) => step['working-directory'] === '.ci/edaya_backend_rust/tooling/cloudflare')
+  expect(job.steps[installer - 1].with['bun-version']).toBe('1.4.4')
+  expect(job.steps[installer].run).toContain('bun install --frozen-lockfile')
+  expect(job.steps[installer + 1].uses).toBe('./.github/actions/setup')
+  expect(action('setup').runs.steps.find((step: any) => step.uses?.startsWith('oven-sh/setup-bun@')).with['bun-version']).toBe('1.3.14')
+  const checkout = job.steps.find((step: any) => step.with?.repository)
+  expect(checkout.with.repository).toBe('Maya-Invest/edaya_backend_rust')
+  expect(checkout.with.ref).toBe(job.env.CI_RUST_SHA)
+  expect(workflow('_finalize.yml').jobs.qualification.env.CI_RUST_SHA).toBe(job.env.CI_RUST_SHA)
+  expect(job.steps.find((step: any) => step.with?.name?.startsWith('browser-results-')).with.path).toContain('rust-performance.json')
+  expect(JSON.stringify(job)).not.toContain('performance.integration.test.ts')
 })

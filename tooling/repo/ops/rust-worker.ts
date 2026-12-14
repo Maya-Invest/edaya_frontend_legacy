@@ -1,10 +1,13 @@
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { BROWSER_SUITE_DIRECTORIES, FOCUSED_BROWSER_SUITES } from './browser-suites'
 import { checkClient } from './client'
-import { digest, root, run, waitForUrl } from './runtime'
+import { checkIntegrationDiskSpace } from './disk'
+import { integrationEvidence } from './evidence'
+import { beginIntegrationAttempt } from './integration'
+import { assertCommittedSource, digest, root, run, sha, verifyBackend, waitForUrl } from './runtime'
 import { Services } from './services'
 
 const backend = resolve(process.env.EDAYA_RUST_ROOT ?? resolve(root, '../edaya_backend_rust'))
@@ -31,9 +34,100 @@ async function withWorker(label: string, port: number, demo: boolean, env: NodeJ
   }
 }
 
-export async function rustIntegration(selected?: string, benchmark = false) {
+async function buildWorker(allowReuse: boolean) {
   if (digest(readFileSync(resolve(backend, 'contracts/openapi.json'))) !== checkClient(false).schemaFingerprint)
     throw new Error('Prepared client contract differs from Rust Worker')
+  if (!allowReuse || process.env.EDAYA_RUST_REUSE_BUILD !== '1')
+    await run(['cargo', 'xtask', 'build', 'fixtures'], { cwd: backend, timeout: 3600000 })
+}
+
+async function diagnostic(label: string) {
+  const runId = crypto.randomUUID()
+  beginIntegrationAttempt(runId, label)
+  await buildWorker(true)
+  return runId
+}
+
+export async function performanceTests() {
+  await diagnostic('rust-performance')
+  await measurePerformance()
+}
+
+async function measurePerformance(release = false) {
+  const output = resolve(root, '.ci-evidence/rust-performance.json')
+  rmSync(output, { force: true })
+  const port = 14173
+  const api = `http://127.0.0.1:${port + 1}`
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    EDAYA_FRONTEND_ROOT: root,
+    EDAYA_PERF_PORT: String(port),
+    WRANGLER_SEND_METRICS: 'false',
+    API_URL: api,
+    EDAYA_BUILD_OUTPUT: 'preview',
+    EDAYA_PERF_BUILD: resolve(root, 'apps/webapp/.svelte-kit/preview'),
+    EDAYA_PERF_PROFILES: 'local',
+    EDAYA_PERF_RUNS: release ? '1' : process.env.EDAYA_PERF_RUNS ?? '1',
+    EDAYA_PERF_ALTERNATE_SQL: '0',
+    EDAYA_PERF_BUDGETS: '1',
+    EDAYA_PERF_WORKSPACES: 'append',
+    VITE_WORKSPACE_QUERIES: 'shell,student,guardian,staff,attendance,contacts,notes',
+    PUBLIC_API_URL: api,
+    PUBLIC_APP_ENV: 'production',
+    PUBLIC_TEST_OTP_ACCESS: 'false',
+    EDAYA_PERF_OUT: output,
+  }
+  delete env.BACKEND_ROOT
+  await run(['bun', 'run', 'build'], { cwd: app, env, inheritEnv: false })
+  await withWorker('web-performance', port + 1, true, env, async (vars) => {
+    await run(['bun', 'scripts/performance.ts', '--rust'], { cwd: app, env: vars, inheritEnv: false, timeout: 30 * 60000 })
+  })
+}
+
+export async function rustIntegration(selected?: string, benchmark = false) {
+  const runId = await diagnostic(selected ?? (benchmark ? 'rust-benchmark' : 'rust'))
+  await runSuites(runId, selected, benchmark)
+}
+
+// Only this path can supply a qualifying real-browser stage. Diagnostics may
+// reuse a local Worker, while qualification builds the pinned source once.
+export async function qualifyRust() {
+  const runId = crypto.randomUUID()
+  beginIntegrationAttempt(runId)
+  await assertCommittedSource(['bun.lock'])
+  const commit = sha(process.env.CI_RUST_SHA ?? (process.env.CI ? '' : await run(['git', 'rev-parse', 'HEAD'], { cwd: backend, quiet: true })))
+  await verifyBackend(backend, commit)
+  checkIntegrationDiskSpace('Before Rust build')
+  await buildWorker(false)
+  const worker = resolve(backend, '.local/worker/index_bg.wasm')
+  const workerSha256 = digest(readFileSync(worker))
+  let success = false
+  let passed = false
+  try {
+    await runSuites(runId)
+    await measurePerformance(true)
+    await verifyBackend(backend, commit)
+    if (digest(readFileSync(worker)) !== workerSha256)
+      throw new Error('Rust Worker changed during qualification')
+    checkIntegrationDiskSpace('After Rust performance checks')
+    success = true
+  }
+  finally {
+    const runtime = success
+      ? {
+          commit,
+          workerSha256,
+          schemaFingerprint: checkClient().schemaFingerprint,
+          performanceSha256: digest(readFileSync(resolve(root, '.ci-evidence/rust-performance.json'))),
+        }
+      : undefined
+    passed = await integrationEvidence(runId, success, runtime)
+  }
+  if (!passed)
+    throw new Error('Missing complete successful Rust browser qualification evidence')
+}
+
+async function runSuites(runId: string, selected?: string, benchmark = false) {
   const wanted = new Set(selected ? [selected] : Object.keys(BROWSER_SUITE_DIRECTORIES))
   const port = Number(process.env.EDAYA_CLIENT_PORT ?? (benchmark ? 14985 : 14986))
   const api = `http://127.0.0.1:${port}`
@@ -51,7 +145,7 @@ export async function rustIntegration(selected?: string, benchmark = false) {
     SEED_REFERENCE_DATE: '2026-09-17',
     EDAYA_FIXTURE_PLATFORM_EMAIL: 'fixture-admin@edaya.test',
     EDAYA_FIXTURE_SETTLE_TOKEN: crypto.randomUUID(),
-    EDAYA_INTEGRATION_RUN_ID: crypto.randomUUID(),
+    EDAYA_INTEGRATION_RUN_ID: runId,
     EDAYA_ADMIN_FIXTURE_API: 'http://127.0.0.1:14987',
     WEBAPP_URL: site,
     WEBAPP_READINESS_PATH: '/login',
@@ -63,8 +157,6 @@ export async function rustIntegration(selected?: string, benchmark = false) {
   }
   for (const key of ['SEED_AUTH_SESSIONS_FILE', 'BACKEND_ROOT', 'SEED_SCHOOL_ID'])
     delete env[key]
-  if (process.env.EDAYA_RUST_REUSE_BUILD !== '1')
-    await run(['cargo', 'xtask', 'build', 'fixtures'], { cwd: backend, timeout: 3600000 })
   const failures: string[] = []
   const bin = (name: string) => resolve(app, 'node_modules/.bin', name)
   const invoke = (cmd: string[], vars = env) => run(cmd, { cwd: app, env: vars, inheritEnv: false, timeout: 3600000 })
@@ -74,6 +166,7 @@ export async function rustIntegration(selected?: string, benchmark = false) {
     await run([resolve(cwd, 'node_modules/.bin/svelte-kit'), 'sync'], { cwd, env })
   }
   async function suite(name: string, vars = env) {
+    checkIntegrationDiskSpace(name)
     console.log('Running', name)
     try {
       await invoke(name === 'demo' ? ['bun', 'test', 'tests/integration/demo-dry-run/demo-dry-run.test.ts'] : ['bun', 'run', `test:integration:${name}`], vars)

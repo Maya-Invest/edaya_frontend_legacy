@@ -4,6 +4,9 @@ import adapter from '@sveltejs/adapter-static';
 
 const testOtpAccess = (process.env.PUBLIC_TEST_OTP_ACCESS ?? loadEnv(process.env.NODE_ENV ?? 'development', fileURLToPath(new URL('.', import.meta.url)), 'PUBLIC_TEST_OTP_ACCESS').PUBLIC_TEST_OTP_ACCESS) === 'true';
 
+// Keep temporary previews separate from the default deployable directory.
+const output = process.env.EDAYA_BUILD_OUTPUT === 'preview' ? '.svelte-kit/preview' : 'build';
+
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
 	compilerOptions: {
@@ -21,8 +24,8 @@ const config = {
 			relative: false,
 		},
 		adapter: adapter({
-			pages: 'build',
-			assets: 'build',
+			pages: output,
+			assets: output,
 			fallback: '200.html',
 			strict: false,
 		}),

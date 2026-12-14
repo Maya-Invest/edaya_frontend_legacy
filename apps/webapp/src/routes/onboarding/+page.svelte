@@ -6,13 +6,14 @@
 	import { get } from 'svelte/store';
 	import OnboardingShell from './components/OnboardingShell.svelte';
 	import OnboardingStepContent from './components/OnboardingStepContent.svelte';
+	import { onboardingActions } from './composition';
 	import { onboardingContext } from './context.svelte';
 	import {
 		OnboardingWizardState,
 		setOnboardingWizardState,
 	} from './onboarding-wizard-state.svelte';
 
-	const wizard = new OnboardingWizardState(() => $page.url);
+	const wizard = new OnboardingWizardState(() => $page.url, onboardingActions);
 	setOnboardingWizardState(wizard);
 	onDestroy(() => wizard.dispose());
 	$effect(() => {

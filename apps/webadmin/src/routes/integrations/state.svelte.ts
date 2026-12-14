@@ -1,14 +1,16 @@
+import type { Administration } from '$lib/composition/context';
 import type { components } from '@maya-invest/edaya-api-client/schema';
-import { platform, errorMessage } from '$lib/api/client';
+import { errorMessage } from '$lib/application/errors';
 import { can } from '$lib/auth/platform-session';
 import { createAdministrationList, createAdministrationMutation } from '$lib/state/administration.svelte';
 import { SvelteDate } from 'svelte/reactivity';
 
 type Integration = components['schemas']['ListIntegrationsResponse']['items'][number];
 type Action = Integration['actionScopes'][number];
-export function createIntegrationsState() {
-	const list = createAdministrationList('S2S_CLIENT_READ', (input, params) => platform.platformUsers.listIntegrations({ ...input, ...(params.get('schoolId') ? { schoolId: params.get('schoolId')! } : {}) }));
-	const mutation = createAdministrationMutation(list.refresh);
+export function createIntegrationsState(dependencies: Pick<Administration, 'adminSession' | 'id' | 'integrations'>) {
+	const { integrations: api } = dependencies;
+	const list = createAdministrationList(dependencies, 'S2S_CLIENT_READ', (input, params) => api.listIntegrations({ ...input, ...(params.get('schoolId') ? { schoolId: params.get('schoolId')! } : {}) }));
+	const mutation = createAdministrationMutation(dependencies, list.refresh);
 	let catalog = $state<components['schemas']['PermissionCatalogEntry'][]>([]);
 	let catalogError = $state('');
 	let editing = $state<'' | 'create' | 'update' | 'rotate' | 'revoke'>('');
@@ -21,7 +23,7 @@ export function createIntegrationsState() {
 		catalog = [];
 		catalogError = '';
 		if (can(me, 'S2S_CLIENT_MANAGE')) {
-			void platform.authorization.permissionCatalog().then((result) => {
+			void api.permissionCatalog().then((result) => {
 				if (current)
 					catalog = result.items;
 			}).catch((error) => {
@@ -73,13 +75,13 @@ export function createIntegrationsState() {
 				apiKey: string;
 			}) | undefined;
 			if (editing === 'create')
-				result = await mutation.run('integration.create', { ...common, schoolId: draft.schoolId, clientId: draft.clientId }, input => platform.platformUsers.createIntegration(input));
+				result = await mutation.run('integration.create', { ...common, schoolId: draft.schoolId, clientId: draft.clientId }, input => api.createIntegration(input));
 			else if (target && editing === 'update')
-				result = await mutation.run('integration.update', { ...common, id: target.id, revision: target.revision, reason: draft.reason }, input => platform.platformUsers.updateIntegration(input));
+				result = await mutation.run('integration.update', { ...common, id: target.id, revision: target.revision, reason: draft.reason }, input => api.updateIntegration(input));
 			else if (target && editing === 'rotate')
-				result = await mutation.run('integration.rotate', { id: target.id, revision: target.revision, reason: draft.reason }, input => platform.platformUsers.rotateIntegration(input));
+				result = await mutation.run('integration.rotate', { id: target.id, revision: target.revision, reason: draft.reason }, input => api.rotateIntegration(input));
 			else if (target && editing === 'revoke')
-				result = await mutation.run('integration.revoke', { id: target.id, revision: target.revision, reason: draft.reason }, input => platform.platformUsers.revokeIntegration(input));
+				result = await mutation.run('integration.revoke', { id: target.id, revision: target.revision, reason: draft.reason }, input => api.revokeIntegration(input));
 			if (result) {
 				secret = 'apiKey' in result ? result.apiKey : '';
 				editing = '';

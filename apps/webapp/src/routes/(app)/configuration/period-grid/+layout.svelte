@@ -8,6 +8,7 @@
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import PeriodGridView from './components/PeriodGridView.svelte';
+	import { composePeriodGrid } from './composition/period-grid';
 	import {
 		PeriodGridPageState,
 		setPeriodGridPageState,
@@ -15,7 +16,7 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const periodGridPage = new PeriodGridPageState(() => $page.url);
+	const periodGridPage = new PeriodGridPageState(composePeriodGrid(), () => $page.url);
 	setPeriodGridPageState(periodGridPage);
 	registerVersionInvalidation(periodGridPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

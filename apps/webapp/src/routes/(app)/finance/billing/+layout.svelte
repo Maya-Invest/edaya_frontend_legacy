@@ -1,16 +1,19 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/stores';
-	import { billingFilters, financeReadKey } from '$lib/api/finance-workspace';
 	import DataState from '$lib/components/ui/DataState.svelte';
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
+	import { payments } from '$lib/composition/payment';
 	import { detailHref } from '$lib/detail-hrefs';
 	import { listRouteCacheKey } from '$lib/detail-route-patterns';
+	import { billingFilters } from '$lib/finance/filters';
 	import { t } from '$lib/i18n';
 	import { detailNavigationSearch } from '$lib/navigation/detail-navigation';
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { currentRouteSurfaceHref, openDetailDrawer } from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
+	import { billing } from '../composition/finance';
 	import {
 		BillingPageState,
 		setBillingPageState,
@@ -19,7 +22,9 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const billingPage = new BillingPageState(() => $page.url);
+	const billingPage = new BillingPageState(() => $page.url, payments, billing);
+	const financeReadKey = billingPage.financeReadKey;
+	onDestroy(() => billingPage.dispose());
 	setBillingPageState(billingPage);
 	registerVersionInvalidation(billingPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

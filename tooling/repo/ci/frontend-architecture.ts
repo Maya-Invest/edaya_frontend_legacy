@@ -19,13 +19,15 @@ for (const workspace of manifest.workspaces) {
 for (const file of new Glob('**/*.{ts,tsx,js,mjs,cjs,svelte,json,yml,yaml}').scanSync({ cwd: root, dot: true })) {
   if (/(?:^|\/)(?:node_modules|vendor|\.git|\.svelte-kit|\.wrangler|\.cache|\.turbo|build|coverage|\.integration|\.demo-dry-run|\.onboarding)(?:\/|$)/.test(file))
     continue
-  if (!/^(?:apps\/[^/]+\/(?:src|tests|scripts)\/|tooling\/|scripts\/|\.github\/)/.test(file) && file !== 'package.json')
+  if (!/^(?:apps\/[^/]+\/(?:src|tests|scripts)\/|packages\/[^/]+\/src\/|tooling\/|scripts\/|\.github\/)/.test(file) && file !== 'package.json')
     continue
   const source = readFileSync(path.join(root, file), 'utf8')
   const imports = /\.(?:[cm]?[jt]sx?|svelte)$/.test(file) ? checkFrontendImports(file, source) : []
   const issues = [...imports, ...(file === 'package.json' || /^\.github\/.*\.ya?ml$/.test(file) ? checkWorkspaceReferences(file, source, workspaceNames) : [])]
-  for (const issue of issues) console.error(`${issue.file}: ${issue.message}`)
-  failures += issues.length
+  for (const issue of issues) {
+    console.error(`${issue.file}: ${issue.message}`)
+    failures++
+  }
 }
 if (failures)
   process.exitCode = 1

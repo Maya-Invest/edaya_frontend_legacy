@@ -1,8 +1,9 @@
+import type { operations } from '$lib/api/schema';
 import type { getBrowserSchoolClient } from '$lib/api/school-client';
 import type { StudentListFilters } from '$lib/list/list-url-filters';
 import type { Student } from '$lib/types/school';
 
-export type DirectoryQuery = NonNullable<Parameters<ReturnType<typeof getBrowserSchoolClient>['queries']['getStudentDirectory']>[0]>;
+export type DirectoryQuery = NonNullable<operations['queries.getStudentDirectory']['parameters']['query']>;
 
 export function schoolDirectoryQuery(filters: StudentListFilters, periodId?: string | null): DirectoryQuery {
 	const classGroupId = filters.class === 'all' ? undefined : filters.class;

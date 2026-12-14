@@ -5,7 +5,7 @@ import exclusions from './exclusions.json';
 import type { BrowserScenarioContext } from '../support/browser-scenario';
 import type { ScenarioDefinition, ScenarioStep } from '../support/scenario-registry';
 import { openViewSurface, assertViewSurface, type ViewSurface } from '../support/view-workflow';
-import type { MatrixEntities } from '../../../scripts/qa-matrix-support';
+import type { ScreenshotEntities } from './fixtures';
 import { loginSignupSteps } from '../onboarding/scenes/login-signup-ui';
 import { happyPathSteps } from '../onboarding/scenes/happy-path';
 import type { OnboardingCredentials } from '../onboarding/types';
@@ -17,9 +17,9 @@ import { IMPORT_TYPE_TABS, TIMETABLE_SETUP_TABS } from '../../../src/routes/(app
 export const VISUAL_SURFACES = surfaces as ViewSurface[];
 export const VISUAL_EXCLUSIONS = exclusions;
 
-function entities(context: BrowserScenarioContext): MatrixEntities {
+function entities(context: BrowserScenarioContext): ScreenshotEntities {
   assert(context.fixtures.entities, 'Demo fixture preflight has not completed');
-  return context.fixtures.entities as MatrixEntities;
+  return context.fixtures.entities as ScreenshotEntities;
 }
 
 function authSteps(context: BrowserScenarioContext) {
@@ -82,9 +82,13 @@ function pageScenario(surface: ViewSurface): ScenarioDefinition<BrowserScenarioC
         const url = new URL(surface.path, context.base);
         url.searchParams.set('modalTarget', yearId);
         await openViewSurface(context.page, context.base, { ...surface, path: url.pathname + url.search }, entities(context));
+      } else if (surface.id === 'view.finance.billing.record.modal.unallocate') {
+        const records = entities(context);
+        await openViewSurface(context.page, context.base, surface, { ...records, billingId: records.allocatedBillingId });
       } else if (surface.id === 'view.classes.class.evaluations.modal.create') {
         await openViewSurface(context.page, context.base, { ...surface, path: surface.path.split('?')[0]!, kind: 'page' }, entities(context));
-        await context.page.getByRole('button', { name: /ajouter une évaluation|new evaluation|add (an )?evaluation/i }).click();
+        await context.page.getByRole('button', { name: /^(More actions|Plus d’actions)$/ }).click();
+        await context.page.getByRole('menuitem', { name: /^(Add evaluation|Ajouter une évaluation)$/ }).click();
       } else await openViewSurface(context.page, context.base, surface, entities(context));
     },
     checkpoint: { id: surface.kind === 'modal' ? 'dialog' : 'loaded', title: surface.title, surface: surface.path,
@@ -116,7 +120,7 @@ const representative: ScenarioDefinition<BrowserScenarioContext>[] = [
     } } }] },
   { id: 'view.school.students.error', feature: 'school', steps: [
     { id: 'simulate-read-failure', run: async context => {
-      await context.page.route('**/core/entities/students/list', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"Screenshot read failure"}' }));
+      await context.page.route(/\/core\/(?:directory\/students|entities\/students\/list)(?:\?|$)/, route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"Screenshot read failure"}' }));
     } },
     { id: 'open-error', run: async context => {
       await context.page.goto(`${context.base}/school/students`, { waitUntil: 'domcontentloaded' });

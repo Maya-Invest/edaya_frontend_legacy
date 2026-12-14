@@ -1,13 +1,13 @@
 import type { AttendanceDay } from '../../src/lib/types/school';
 import type { SessionAttendanceRow } from '../../src/lib/types/session-detail';
 import { ApiError } from '@maya-invest/edaya-api-client';
-import { plugin } from 'bun';
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
+import type { AttendanceDirectory } from '../../src/routes/(app)/classes/[classId]/attendance/application/directory';
+import type { ClassNode } from '$lib/types/school';
+import { executeMutation } from '$lib/api/mutations/execute-mutation';
+import { deferred, fakePort, testClock } from '@edaya/web-testing';
+import { beforeEach, describe, expect, test } from 'bun:test';
 
-plugin({ name: 'attendance-runes', setup(build) {
-	build.onLoad({ filter: /attendance-page\.svelte\.ts$/ }, async ({ path }) => ({ contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await Bun.file(path).text()), { filename: path, generate: 'client' }).js.code, loader: 'js' }));
-} });
+const { AttendanceDayDetailState } = await import('../../src/routes/(app)/classes/[classId]/attendance/[[id]]/attendance-day-detail.svelte');
 const versions: string[] = [];
 const errors: string[] = [];
 const requests: Array<{ classGroupId: string; date: string; attendanceByStudent: Record<string, string> }> = [];
@@ -26,41 +26,52 @@ let waitForWrite: Promise<void> | undefined;
 const date = '2026-01-01';
 const marks = { s1: 'absent' as const, s2: 'late' as const };
 const day = { id: `daily:a:${date}`, classId: 'a', date, label: 'attendanceDay.dailyRollCall', totalStudents: 2, recordedCount: 2 };
-mock.module('$lib/academic/context.svelte', () => ({ academicContext: academic }));
-mock.module('$lib/auth/session.svelte', () => ({ authSession: { userId: 'staff' } }));
-mock.module('$lib/permissions', () => ({ hasPermission: () => allowed }));
-mock.module('$lib/modal/modal-state.svelte', () => ({ createUrlSyncedModals: () => ({}) }));
-mock.module('$lib/api/mutations/documents.mutations', () => ({ requestDocumentIssuanceMutation: async () => {} }));
-mock.module('$lib/api/attendance-data', () => ({
-	loadAttendanceRoster: async () => { if (readError) throw readError; if (failRead) throw new Error('Unavailable'); return waitForRoster ?? roster; },
-	findAttendanceDayForDate: async () => { if (failRead) throw new Error('Unavailable'); return waitForDuplicate ?? duplicate; },
-}));
-mock.module('../../src/routes/(app)/classes/[classId]/attendance/lib/attendance-queries', () => ({
-	queryAttendanceListPage: () => {},
-	loadAttendanceSlice: async () => { if (failRefresh) throw new Error('Unavailable'); return { classId: 'a', attendanceDays: persisted }; },
-}));
-mock.module('$lib/api/school-client', () => ({ getBrowserSchoolClient: () => ({}) }));
-// The page submits a new daily call through the shared attendance helper.
-mock.module('$lib/api/attendance-call', () => ({
-	lessonAttendanceSheetId: (lessonSessionId: string) => `lesson:${lessonSessionId}`,
-	lessonSessionIdOfSheet: (sheetId: string) => sheetId.startsWith('lesson:') ? sheetId.slice(7) : undefined,
-	dailyAttendanceSheetId: (classGroupId: string, date: string) => `daily:${classGroupId}:${date}`,
-	justificationAnchor: (sheetId: string) => sheetId.startsWith('lesson:') ? { lessonSessionId: sheetId.slice(7) } : { attendanceId: sheetId },
-	recordAttendanceMarks: async (_client: unknown, occurrence: { classGroupId: string; date: string }, marks: Record<string, string>, options: { newCallOnly?: boolean }) => {
-		expect(options).toEqual({ newCallOnly: true });
-		requests.push({ classGroupId: occurrence.classGroupId, date: occurrence.date, attendanceByStudent: marks });
-		if (waitForWrite) await waitForWrite;
-		if (failWrite) throw new Error('Write failed');
-		persisted = [day];
-	},
-}));
-mock.module('$lib/entity-versions.svelte', () => ({ entityVersions: { bump: (key: string) => versions.push(key) } }));
-mock.module('$lib/navigation/route-version-snapshot', () => ({ RouteVersionSnapshot: class { markLoaded() {} isStale() { return false; } } }));
-mock.module('$lib/i18n', () => ({ t: { subscribe: (fn: (value: (key: string) => string) => void) => { fn(key => key); return () => {}; } } }));
-mock.module('$lib/toast.svelte', () => ({ toast: { success: () => {}, error: (message: string) => errors.push(message) } }));
+function directory(overrides: Partial<AttendanceDirectory> = {}) {
+	const clock = testClock();
+	return fakePort<AttendanceDirectory>({
+		identity: () => academic.schoolScopeId + '|' + academic.yearId,
+		classFor: id => academic.classes.find(group => group.id === id) as ClassNode | undefined,
+		canRecord: () => allowed,
+		timeZone: () => academic.schools[0]!.timeZone,
+		today: () => new Date(clock.now()).toISOString().slice(0, 10),
+		createModals: () => fakePort({}),
+		versions: () => ({ markLoaded() {}, isStale: () => false }),
+		translate: key => key,
+		error: message => errors.push(message),
+		roster: async () => {
+			if (readError) throw readError;
+			if (failRead) throw new Error('Unavailable');
+			return waitForRoster ?? roster;
+		},
+		loadError: error => error instanceof ApiError && error.status === 403 ? 'denied' : error instanceof ApiError && error.status === 404 ? 'unavailable' : 'error',
+		duplicate: async () => {
+			if (failRead) throw new Error('Unavailable');
+			return waitForDuplicate ?? duplicate;
+		},
+		days: async () => {
+			if (failRefresh) throw new Error('Unavailable');
+			return { attendanceDays: persisted };
+		},
+		mutate: options => executeMutation(options, {
+			bump: key => versions.push(key),
+			error: message => errors.push(message),
+			success: () => {},
+			translate: key => key,
+		}),
+		record: async (occurrence, marks, options) => {
+			expect(options.newCallOnly).toBe(true);
+			if (occurrence.kind !== 'daily') throw new Error('Expected daily call');
+			requests.push({ classGroupId: occurrence.classGroupId, date: occurrence.date, attendanceByStudent: marks });
+			if (waitForWrite) await waitForWrite;
+			if (failWrite) throw new Error('Write failed');
+			persisted = [day];
+		},
+		...overrides,
+	});
+}
 const { AttendancePageState } = await import('../../src/routes/(app)/classes/[classId]/attendance/attendance-page.svelte');
-async function page() {
-	const state = new AttendancePageState(() => new URL('http://local/classes/a/attendance'));
+async function page(overrides: Partial<AttendanceDirectory> = {}) {
+	const state = new AttendancePageState(() => new URL('http://local/classes/a/attendance'), directory(overrides));
 	state.seed('a', { attendanceDays: [] });
 	await state.loadCreationRoster();
 	return state;
@@ -205,3 +216,69 @@ describe('new daily roll call', () => {
 	expect(state.rosterStatus).toBe('denied');
 	expect(requests).toHaveLength(0);
  });
+
+test('teardown aborts a pending roster and rejects a new submission from the disposed owner', async () => {
+	const state = await page();
+	const read = deferred<SessionAttendanceRow[]>();
+	let signal!: AbortSignal;
+	const other = new AttendancePageState(() => new URL('http://local/classes/a/attendance'), directory({
+		roster: (_id, request) => {
+			signal = request;
+			return read.promise;
+		},
+	}));
+	const loading = other.loadCreationRoster();
+	other.dispose();
+	expect(signal.aborted).toBe(true);
+	read.resolve(roster);
+	await loading;
+	expect(other.roster).toEqual([]);
+	expect(state.roster).toHaveLength(2);
+	expect(await other.createRollCall(date, marks)).toBeNull();
+});
+
+test('losing record permission while the roster is in flight hides the returned pupils', async () => {
+	const state = await page();
+	const read = deferred<SessionAttendanceRow[]>();
+	waitForRoster = read.promise;
+	const loading = state.loadCreationRoster();
+	allowed = false;
+	read.resolve(roster);
+	await loading;
+	expect(state.rosterStatus).toBe('denied');
+	expect(state.roster).toEqual([]);
+});
+
+test('a rejected day edit restores only its rows and count, retaining a parallel correction', async () => {
+	const saved = deferred<void>();
+	const state = await page({ record: async (_, values) => {
+		if (values.s1) await saved.promise;
+	} });
+	state.seed('a', { attendanceDays: [{ ...day, recordedCount: 0 }] });
+	const detail = new AttendanceDayDetailState(() => state);
+	detail.seed(day.id, roster);
+	const first = detail.recordStudentAttendance({ day, studentId: 's1', status: 'absent' });
+	expect(await detail.recordBulkAttendance({ day, attendanceByStudent: { s1: 'late', s2: 'late' } })).toBe(false);
+	expect(await detail.recordStudentAttendance({ day, studentId: 's2', status: 'present' })).toBe(true);
+	expect(state.selectedDay('a', day.id)?.recordedCount).toBe(2);
+	saved.reject(new Error('rejected'));
+	expect(await first).toBe(false);
+	expect(detail.attendanceFor(day.id).map(row => row.status)).toEqual([undefined, 'present']);
+	expect(state.selectedDay('a', day.id)?.recordedCount).toBe(1);
+	expect(versions).toEqual(['attendance']);
+});
+
+test('a cleared day does not accept write feedback or roll back fresh marks with matching IDs', async () => {
+	const saved = deferred<void>();
+	const state = await page({ record: () => saved.promise });
+	const detail = new AttendanceDayDetailState(() => state);
+	detail.seed(day.id, roster);
+	const write = detail.recordBulkAttendance({ day, attendanceByStudent: marks });
+	detail.clear();
+	detail.seed(day.id, roster.map(row => ({ ...row, status: 'present' as const })));
+	saved.reject(new Error('stale'));
+	expect(await write).toBe(false);
+	expect(detail.attendanceFor(day.id).map(row => row.status)).toEqual(['present', 'present']);
+	expect(errors).toEqual([]);
+	expect(versions).toEqual([]);
+});

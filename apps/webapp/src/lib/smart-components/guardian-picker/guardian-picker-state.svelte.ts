@@ -1,7 +1,5 @@
+import type { GuardianPickerPort } from '$lib/application/guardian-links';
 import type { Guardian } from '$lib/types/school';
-import { loadGuardiansPeopleData } from '$lib/api/people-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
 
 export class GuardianPickerState {
 	guardians = $state<Guardian[]>([]);
@@ -9,8 +7,16 @@ export class GuardianPickerState {
 	loaded = $state(false);
 
 	private loadVersion = 0;
+	private scope = '';
+
+	constructor(private readonly port: GuardianPickerPort) {}
 
 	async ensureLoaded(): Promise<void> {
+		const scope = this.port.scope();
+		if (this.scope !== scope) {
+			this.reset();
+			this.scope = scope;
+		}
 		if (this.loaded || this.loading) {
 			return;
 		}
@@ -18,16 +24,15 @@ export class GuardianPickerState {
 		const version = ++this.loadVersion;
 		this.loading = true;
 		try {
-			const schoolId = authSession.schoolId ?? '';
+			const schoolId = this.port.schoolId();
 			if (!schoolId) {
 				return;
 			}
-			const client = getBrowserSchoolClient();
-			const data = await loadGuardiansPeopleData(client, schoolId);
-			if (version !== this.loadVersion) {
+			const guardians = await this.port.list(schoolId);
+			if (version !== this.loadVersion || scope !== this.port.scope()) {
 				return;
 			}
-			this.guardians = data.guardians;
+			this.guardians = guardians;
 			this.loaded = true;
 		}
 		finally {

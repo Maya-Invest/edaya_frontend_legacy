@@ -6,7 +6,6 @@
 	import { page } from '$app/stores';
 	import { academicContext } from '$lib/academic/context.svelte';
 	import { studentYearAccountSourceId } from '$lib/api/documents-data';
-	import { billingFilters, readAllBilling } from '$lib/api/finance-workspace';
 	import { authSession } from '$lib/auth/session.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import FilterSelect from '$lib/components/ui/filter-select.svelte';
@@ -18,6 +17,7 @@
 	import PermissionGate from '$lib/components/ui/PermissionGate.svelte';
 	import RowActionMenu from '$lib/components/ui/RowActionMenu.svelte';
 	import RowActionMenuItem from '$lib/components/ui/RowActionMenuItem.svelte';
+	import { billingFilters } from '$lib/finance/filters';
 	import { formatMinorUnits } from '$lib/finance/money';
 	import { billingStatusTone } from '$lib/finance/status';
 	import { locale, t } from '$lib/i18n';
@@ -35,6 +35,7 @@
 		selectedId?: string;
 	} = $props();
 	const billingPage = getBillingPageState();
+	const readAllBilling = billingPage.readAllBilling;
 	const listFilters = $derived(billingFilters($page.url));
 	let searchText = $derived($page.url.searchParams.get('q') ?? '');
 	function filter(key: string, value: string) {

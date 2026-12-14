@@ -51,6 +51,12 @@ export class EntityVersions {
   inbox = $state(0);
   documents = $state(0);
 
+  reset() {
+    for (const key of ENTITY_VERSION_KEYS) {
+      this[key] = 0;
+    }
+  }
+
   bump(key: EntityVersionKey) {
     this[key]++;
   }

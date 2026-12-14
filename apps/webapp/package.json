@@ -50,6 +50,7 @@
 		"test:integration:school-year-switcher": "bun scripts/focused-integration-run.ts school-year-switcher"
 	},
 	"dependencies": {
+		"@edaya/web-api": "workspace:*",
 		"@internationalized/date": "^3.12.2",
 		"@maya-invest/edaya-api-client": "file:../../.generated/api-client",
 		"@svar-ui/calendar-locales": "^2.6.0",
@@ -63,6 +64,7 @@
 		"@edaya/web-auth": "workspace:*"
 	},
 	"devDependencies": {
+		"@edaya/web-testing": "workspace:*",
 		"@cloudflare/workers-types": "^4.20250617.0",
 		"@edaya/web-fixtures": "workspace:*",
 		"@sveltejs/adapter-static": "^3.0.10",

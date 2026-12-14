@@ -3,13 +3,14 @@
 	import DetailDialog from '$lib/components/DetailDialog.svelte';
 	import RecordCell from '$lib/components/RecordCell.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import { administration } from '$lib/composition/context';
 	import { statusLabel } from '$lib/config/status-labels';
 	import { design } from '$lib/design';
 	import { t, timestamp } from '$lib/ui.svelte';
 	import ActivityFilters from './ActivityFilters.svelte';
 	import { createOperationsState } from './state.svelte';
 
-	const state = createOperationsState();
+	const state = createOperationsState(administration());
 </script>
 
 <p>

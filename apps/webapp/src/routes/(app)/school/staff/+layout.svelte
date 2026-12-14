@@ -12,7 +12,9 @@
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { currentRouteSurfaceHref, openDetailDrawer } from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import StaffList from './components/StaffList.svelte';
+	import { staffDirectory } from './composition/directory';
 	import {
 		StaffPageState,
 		setStaffPageState,
@@ -20,7 +22,8 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const staffPage = new StaffPageState(() => $page.url);
+	const staffPage = new StaffPageState(() => $page.url, staffDirectory());
+	onDestroy(() => staffPage.dispose());
 	setStaffPageState(staffPage);
 	registerVersionInvalidation(staffPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

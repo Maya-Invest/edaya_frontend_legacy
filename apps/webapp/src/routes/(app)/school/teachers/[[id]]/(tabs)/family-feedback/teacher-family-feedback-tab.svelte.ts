@@ -1,9 +1,6 @@
 import type { StaffFeedbackTeacherTarget } from '$lib/api/family-feedback-types';
 import type { PageQueryRequest } from '../../../lib/teacher-page-status';
 import type { TeachersPageState } from '../../../teachers-page.svelte';
-import { academicContext } from '$lib/academic/context.svelte';
-import { loadStaffFeedbackTeacherTargets } from '$lib/api/family-feedback-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { getContext, setContext } from 'svelte';
 import { resolveTeacherPageLoad } from '../../../lib/teacher-page-status';
 import { teacherDetailIdFromUrl } from '../../../lib/teacher-selectors';
@@ -18,7 +15,7 @@ export interface TeacherFamilyFeedbackTabSlice {
 export class TeacherFamilyFeedbackTabState {
 	slice = $state<TeacherFamilyFeedbackTabSlice | null>(null);
 
-	constructor(private readonly _getPage: () => TeachersPageState) {}
+	constructor(private readonly getPage: () => TeachersPageState) {}
 
 	clear() {
 		this.slice = null;
@@ -36,13 +33,13 @@ export class TeacherFamilyFeedbackTabState {
 				if (!teacherId) {
 					return {};
 				}
-				const academicYearId = academicContext.yearId || undefined;
-				const targets = await loadStaffFeedbackTeacherTargets(
-					getBrowserSchoolClient(),
-					{ teacherId, academicYearId },
-					signal,
-				);
+				const page = this.getPage();
+				const identity = page.directory.identity();
+				const academicYearId = page.directory.year() || undefined;
+				const targets = await page.directory.targets(teacherId, academicYearId, signal);
 				signal.throwIfAborted();
+				if (identity !== page.directory.identity())
+					return {};
 				this.slice = { teacherId, targets };
 				return {};
 			},

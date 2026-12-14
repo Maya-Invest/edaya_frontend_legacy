@@ -9,11 +9,12 @@
 	import RecordCell from '$lib/components/RecordCell.svelte';
 	import SchoolPicker from '$lib/components/SchoolPicker.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import { administration } from '$lib/composition/context';
 	import { design } from '$lib/design';
 	import { t, timestamp } from '$lib/ui.svelte';
 	import { createSupportState, readActions } from './state.svelte';
 
-	const state = createSupportState();
+	const state = createSupportState(administration());
 	const list = $derived(state.tab === 'cases' ? state.cases : state.grants);
 	function actionLabel(action: string) {
 		return action === 'school.summary'

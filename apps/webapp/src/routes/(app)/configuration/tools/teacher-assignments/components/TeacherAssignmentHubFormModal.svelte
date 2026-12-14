@@ -110,6 +110,7 @@
 			if (kind === 'homeroom') {
 				const id = `ta-${Date.now().toString(36)}`;
 				const assignment = createTeacherAssignmentPayload({
+					academicYearId: academicContext.yearId || academicContext.year?.id || academicContext.years[0]?.id || '',
 					id,
 					teacherId,
 					responsibility: responsibility.trim() || null,
@@ -132,6 +133,7 @@
 			for (const classSubjectId of [...new Set(selectedSubjectIds)]) {
 				const id = `ta-${Date.now().toString(36)}-${saved}`;
 				const assignment = createTeacherAssignmentPayload({
+					academicYearId: academicContext.yearId || academicContext.year?.id || academicContext.years[0]?.id || '',
 					id,
 					teacherId,
 					responsibility: responsibility.trim() || null,

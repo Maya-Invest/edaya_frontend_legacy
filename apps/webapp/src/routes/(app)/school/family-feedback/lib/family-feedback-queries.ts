@@ -1,10 +1,11 @@
+import type { PageQueryRequest } from '$lib/queries/page-status';
 import type { FamilyFeedbackPageState } from '../family-feedback-page.svelte';
-import type { PageQueryRequest } from './family-feedback-page-status';
+import { listPageHasItems, resolvePageLoad } from '$lib/queries/page-status';
 import { ApiError } from '@maya-invest/edaya-api-client';
-import { listPageHasItems, resolveFamilyFeedbackPageLoad } from './family-feedback-page-status';
 
-export function querySchoolFamilyFeedbackPage(state: FamilyFeedbackPageState) {
-	return (url: URL, request?: PageQueryRequest) => resolveFamilyFeedbackPageLoad(url, {
+export function querySchoolFamilyFeedbackPage(state: FamilyFeedbackPageState, shellReady: () => boolean) {
+	return (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
+		waitForShell: !shellReady(),
 		empty: () => ({}),
 		load: async (signal) => {
 			state.hydrateFiltersFromUrl();

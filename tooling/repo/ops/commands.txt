@@ -101,7 +101,12 @@ Run test suites.
 Commands:
   unit                     Run workspace unit tests.
   tooling                  Run the complete tooling package test suite.
-  integration              Run supervised integration suites; selected suites never qualify a release.
+  integration              Run local Playwright journeys or focused Rust checks without release evidence.
+  contract                 Check production adapters against recording transports and the prepared schema.
+  smoke                    Check administration and school ownership against a disposable Rust Worker.
+  visual                   Compare compiled screens with reviewed checksums or a local EDAYA_VISUAL_BASELINE directory.
+  performance              Check Staff performance budgets against a disposable Rust Worker.
+  qualification            Run complete browser and performance qualification against a freshly built Rust Worker.
   rust                     Run browser suites against a local Rust Worker.
   rust-benchmark           Measure Staff browser journeys against the local Rust Worker.
 
@@ -133,15 +138,65 @@ Examples:
 
 Usage: bun repo test integration [options]
 
-Run supervised integration suites; selected suites never qualify a release.
+Run local Playwright journeys or focused Rust checks without release evidence.
 
 Options:
   -h, --help               Show help for this command.
   --suite <id>
-      Run one suite for diagnosis without qualification evidence. Values: availability, onboarding, provisioned, webadmin, demo, student-profile, grading-entry, owner-school-switching, school-year-switcher, shared-design, guardian-profile, subject-enrollment, imports-ui, account-settings-ui, notification-log-ui, inbox-pages-ui, messaging-ui, family-feedback-ui, permission-profiles, teacher-tabs, attendance-ui, assessment-permissions, grading-configuration, timetable-selection.
+      Select a mock application project or a diagnostic Rust Worker suite. Values: webapp, webadmin, cross-app, legacy-webadmin, availability, onboarding, provisioned, demo, student-profile, grading-entry, owner-school-switching, school-year-switcher, shared-design, guardian-profile, subject-enrollment, imports-ui, account-settings-ui, notification-log-ui, inbox-pages-ui, messaging-ui, family-feedback-ui, permission-profiles, teacher-tabs, attendance-ui, assessment-permissions, grading-configuration, timetable-selection.
 
 Examples:
   bun repo test integration
+
+Usage: bun repo test contract
+
+Check production adapters against recording transports and the prepared schema.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo test contract
+
+Usage: bun repo test smoke
+
+Check administration and school ownership against a disposable Rust Worker.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo test smoke
+
+Usage: bun repo test visual
+
+Compare compiled screens with reviewed checksums or a local EDAYA_VISUAL_BASELINE directory.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo test visual
+
+Usage: bun repo test performance
+
+Check Staff performance budgets against a disposable Rust Worker.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo test performance
+
+Usage: bun repo test qualification
+
+Run complete browser and performance qualification against a freshly built Rust Worker.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo test qualification
 
 Usage: bun repo test rust [options]
 
@@ -328,6 +383,7 @@ Commands:
   verify                   Run repository checks, workflow lint, tooling tests, quality, builds and unit tests.
   quality                  Run repository checks, workflow lint, lint and type checks.
   build                    Build release artifacts once and record stage evidence.
+  validate                 Validate PR stages and browser results without qualifying a release.
   finalize                 Qualify existing artifacts from matching stage evidence without rebuilding.
   prepare-inputs           Archive immutable client and dependency input identity.
   restore-inputs           Restore and validate frozen inputs for this run attempt.
@@ -423,6 +479,19 @@ Options:
 
 Examples:
   bun repo ci build staging
+
+Usage: bun repo ci validate <staging|production>
+
+Validate PR stages and browser results without qualifying a release.
+
+Arguments:
+  environment              Values: staging, production.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo ci validate staging
 
 Usage: bun repo ci finalize <staging|production>
 

@@ -5,6 +5,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import ConfirmModal from '$lib/components/ui/ConfirmModal.svelte';
 	import RowActionMenu from '$lib/components/ui/RowActionMenu.svelte';
+	import { composeSecurity } from '$lib/composition/security';
 	import { t } from '$lib/i18n';
 	import { LogOut } from '$lib/icons';
 	import { getDirtyWork } from '$lib/interaction/dirty-work.svelte';
@@ -18,7 +19,7 @@
 		embedded?: boolean;
 		onSignOut?: () => void | Promise<void>;
 	} = $props();
-	const state = new SecurityPage();
+	const state = new SecurityPage(composeSecurity());
 	const dirtyWork = getDirtyWork();
 	$effect(() => {
 		void authSession.authUserId;

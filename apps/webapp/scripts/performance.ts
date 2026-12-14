@@ -3,10 +3,12 @@ import { resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { chromium } from 'playwright'
 import { verifyLargeDirectory } from './performance-directory'
+import { rustPerformanceSession } from './rust-performance-session'
 
 const port = Number(process.env.EDAYA_PERF_PORT ?? 19871)
 const base = 'http://127.0.0.1:' + port
 const api = 'http://127.0.0.1:' + (port + 1)
+const rust = process.argv.includes('--rust')
 const root = resolve(process.env.EDAYA_PERF_BUILD ?? resolve(import.meta.dir, '../build'))
 const workflows: Record<string, { marker: string, text?: string }> = {
   '/school/students': { marker: 'a[href="/school/students"] span.tabular-nums', text: '[1-9]' },
@@ -73,6 +75,7 @@ const browser = await chromium.launch()
 const rows: Record<string, string | number>[] = []
 const out = process.env.EDAYA_PERF_OUT ?? resolve(root, '../.cache/performance.json')
 try {
+  const cookies = rust ? await rustPerformanceSession(base, api) : undefined
   for (const profile of (process.env.EDAYA_PERF_PROFILES ?? 'delay,local,bandwidth').split(',')) {
     constrained = profile === 'bandwidth'
     for (const route of routes) {
@@ -89,8 +92,11 @@ try {
           if (!selected.ok)
             throw new Error('SQL comparison requires a paired API fixture')
         }
-        await fetch(`${api}/__perf`, { method: 'POST', body: profile === 'delay' ? '100' : '0' })
+        if (!rust)
+          await fetch(`${api}/__perf`, { method: 'POST', body: profile === 'delay' ? '100' : '0' })
         const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, locale: 'fr-FR' })
+        if (cookies)
+          await context.addCookies(cookies)
         await context.addInitScript(() => sessionStorage.setItem('edaya:auth-gate', '1'))
         const page = await context.newPage()
         page.on('response', (res) => {

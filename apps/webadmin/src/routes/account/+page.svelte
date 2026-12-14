@@ -1,10 +1,11 @@
 <script lang="ts">
 	import ApiSettings from '$lib/components/ApiSettings.svelte';
+	import { administration } from '$lib/composition/context';
 	import { design } from '$lib/design';
 	import { t } from '$lib/ui.svelte';
 	import { createAccountState } from './state.svelte';
 
-	const state = createAccountState();
+	const state = createAccountState(administration());
 </script>
 
 <div data-theme="edaya-title"><h1 class={design.title}>{t('My account', 'Mon compte')}</h1></div>

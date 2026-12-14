@@ -1,33 +1,15 @@
 import type { PageQueryRequest } from '$lib/queries/page-status';
+import type { AssessmentDirectory } from '../application/directory';
 import type { EvaluationsPageSlice } from './evaluation-helpers';
-import { academicContext } from '$lib/academic/context.svelte';
-import {
-	fetchClassAssessmentsSources,
-	loadClassEvaluationsPageData,
-	mapAssessmentResults,
-} from '$lib/api/assessments-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { resolvePageLoad } from '$lib/queries/page-status';
 import { emptyEvaluationsSlice } from './evaluation-helpers';
 
-type SchoolClient = ReturnType<typeof getBrowserSchoolClient>;
-
-export async function loadEvaluationGradingData(
-	client: SchoolClient,
-	classId: string,
-	periodId: string,
-) {
-	const sources = await fetchClassAssessmentsSources(client, classId, periodId, true);
-	return mapAssessmentResults(sources.resultsRaw);
-}
-
-export async function loadEvaluationsSlice(classId: string): Promise<EvaluationsPageSlice> {
-	const periodId = academicContext.periodId;
+export async function loadEvaluationsSlice(directory: AssessmentDirectory, classId: string): Promise<EvaluationsPageSlice> {
+	const periodId = directory.period();
 	if (!periodId) {
 		return emptyEvaluationsSlice(classId);
 	}
-	const client = getBrowserSchoolClient();
-	const { evaluations, subjects } = await loadClassEvaluationsPageData(client, classId, periodId);
+	const { evaluations, subjects } = await directory.list(classId, periodId);
 	return {
 		classId,
 		evaluations,
@@ -37,10 +19,10 @@ export async function loadEvaluationsSlice(classId: string): Promise<Evaluations
 	};
 }
 
-export function queryEvaluationsListPage(classId: string) {
+export function queryEvaluationsListPage(directory: AssessmentDirectory, classId: string) {
 	return (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
 		empty: () => emptyEvaluationsSlice(classId),
-		load: () => loadEvaluationsSlice(classId),
+		load: () => loadEvaluationsSlice(directory, classId),
 		hasItems: () => true,
 	}, request);
 }

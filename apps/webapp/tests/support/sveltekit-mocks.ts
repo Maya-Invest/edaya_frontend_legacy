@@ -1,15 +1,13 @@
+import { installRunes } from '@edaya/web-testing/runes';
 import { mock } from 'bun:test';
+
+installRunes();
 
 function resolvePath(route: string, params: Record<string, string | undefined> = {}): string {
 	return route
 		.replace(/\/\([^)]+\)/g, '')
 		.replace(/\/\[\[([^\]]+)\]\]/g, (_, key: string) => params[key] ? `/${params[key]}` : '')
 		.replace(/\[([^\]]+)\]/g, (_, key: string) => params[key] ?? '');
-}
-
-function stubSvelteModule(baseSpecifier: string, exports: Record<string, unknown>) {
-	mock.module(baseSpecifier, () => exports);
-	mock.module(`${baseSpecifier}.ts`, () => exports);
 }
 
 mock.module('$env/static/public', () => ({
@@ -66,102 +64,3 @@ mock.module('$app/paths', () => ({
 	assets: '',
 	resolve: resolvePath,
 }));
-
-stubSvelteModule('$lib/toast.svelte', {
-	toast: { success: () => {}, error: () => {}, info: () => {}, push: () => {}, dismiss: () => {}, items: [] },
-});
-
-stubSvelteModule('$lib/auth/session.svelte', {
-	authSession: {
-		schoolId: 'school-1',
-		userId: null,
-		authUserId: null,
-		sessionKind: null,
-		subjectId: null,
-		loginEmail: null,
-		grants: null,
-		staffMemberships: [],
-		activeStaffMembership: null,
-		isLoggedIn: false,
-		ready: true,
-		userProfile: null,
-		setStaffMemberships() {},
-		selectStaffMembership() {},
-		markLoading() {
-			this.ready = false;
-		},
-		markReady() {
-			this.ready = true;
-		},
-		clear() {
-			this.isLoggedIn = false;
-		},
-		setAuthAccountOnly() {
-			this.isLoggedIn = false;
-		},
-	},
-});
-
-stubSvelteModule('$lib/entity-versions.svelte', {
-	ENTITY_VERSION_KEYS: [],
-	entityVersions: { bump: () => {} },
-});
-
-stubSvelteModule('$lib/toast.svelte', {
-	toast: {
-		success() {},
-		info() {},
-		error() {},
-		dismiss() {},
-		push() {},
-		items: [],
-	},
-});
-
-stubSvelteModule('$lib/academic/context.svelte', {
-	academicContext: {
-		years: [],
-		classes: [],
-		gradeLevels: [],
-		periods: [],
-		schools: [],
-		yearId: '',
-		periodId: '',
-		schoolScopeId: '',
-		scopeGeneration: 0,
-		shellReady: false,
-		studentCount: 0,
-		guardianCount: 0,
-		staffCount: 0,
-		teacherCount: 0,
-		setSchoolScope() {},
-		setYear() {},
-		setPeriod() {},
-		initFromShell() {},
-		clearShellCatalog() {},
-		reset() {
-			this.yearId = '';
-			this.periodId = '';
-			this.schoolScopeId = '';
-			this.scopeGeneration = 0;
-		},
-	},
-});
-
-stubSvelteModule('../../src/routes/onboarding/context.svelte', {
-	onboardingContext: {
-		draft: {},
-		initialized: false,
-		init() {},
-		reset() {},
-		persist() {},
-	},
-});
-
-stubSvelteModule('$lib/import/preferences/import-preferences.svelte', {
-	IMPORT_MULTI_VALUE_SEPARATORS: [';', '&'],
-	importPreferences: {
-		multiValueSeparator: ';',
-		setMultiValueSeparator() {},
-	},
-});

@@ -12,16 +12,19 @@
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { currentRouteSurfaceHref, openDetailDrawer } from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import {
 		ClassesPageState,
 		setClassesPageState,
 	} from './classes-page.svelte';
 	import ClassGroupsList from './components/ClassGroupsList.svelte';
+	import { classDirectory } from './composition/directory';
 	import { readClassGroupsListFilters } from './lib/class-groups-list-filters';
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const classesPage = new ClassesPageState(() => $page.url);
+	const classesPage = new ClassesPageState(() => $page.url, classDirectory());
+	onDestroy(() => classesPage.dispose());
 	setClassesPageState(classesPage);
 	registerVersionInvalidation(classesPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

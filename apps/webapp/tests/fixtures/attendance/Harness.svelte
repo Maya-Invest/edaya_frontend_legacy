@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { attendanceDirectory } from '../../../src/routes/(app)/classes/[classId]/attendance/composition/directory';
+	import { onDestroy } from 'svelte';
 	import type { AttendanceDay } from '../../../src/lib/types/school';
 	import { onMount } from 'svelte';
 	import ConfirmModal from '../../../src/lib/components/ui/ConfirmModal.svelte';
@@ -11,7 +13,8 @@
 	import AttendanceCreateModal from '../../../src/routes/(app)/classes/[classId]/attendance/components/AttendanceCreateModal.svelte';
 	import { academicContext, controls, page } from './environment.svelte';
 	const dirtyWork = provideDirtyWork();
-	const attendancePage = new AttendancePageState(() => $page.url);
+	const attendancePage = new AttendancePageState(() => $page.url, attendanceDirectory);
+	onDestroy(() => attendancePage.dispose());
 	setAttendancePageState(attendancePage);
 	const createOpen = bindUrlModal(attendancePage.modals, 'attendance-roll-call');
 	let ready = $state(false);

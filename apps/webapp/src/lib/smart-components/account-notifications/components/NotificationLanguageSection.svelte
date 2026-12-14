@@ -1,11 +1,12 @@
 <script lang="ts">
 	import Button from '$lib/components/ui/button/button.svelte';
+	import { composeNotificationLanguage } from '$lib/composition/notification-language';
 	import { t } from '$lib/i18n';
 	import { onDestroy, onMount } from 'svelte';
 	import { get } from 'svelte/store';
 	import { NotificationLanguageState } from '../notification-language.svelte';
 
-	const state = new NotificationLanguageState();
+	const state = new NotificationLanguageState(composeNotificationLanguage());
 	const options = [
 		{ value: null, label: 'account.notificationLanguage.schoolDefault' },
 		{ value: 'fr', label: 'account.notificationLanguage.fr' },

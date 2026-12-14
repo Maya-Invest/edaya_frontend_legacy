@@ -5,14 +5,15 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { expect, test } from 'bun:test'
 import { BROWSER_SUITE_DIRECTORIES } from '../browser-suites'
-import { invalidateQualification, requiredStages, resetQualification, validateIntegrationEvidence, validateQualificationEvidence, validateStageEvidence } from '../qualification'
-import { validateReleaseArtifacts } from '../release'
+import { invalidateQualification, requiredStages, resetQualification, validateIntegrationEvidence, validateQualificationEvidence, validateRustPerformance, validateStageEvidence, validationStages } from '../qualification'
+import { assertProductionAssets, validateReleaseArtifacts } from '../release'
 import { digest, writeJson } from '../runtime'
 
 const context: StageContext = { sourceCommit: 'a'.repeat(40), backendCommit: 'b'.repeat(40), clientChecksum: 'c'.repeat(64), lockSha256: 'd'.repeat(64), environment: 'staging', runId: '42', attempt: '2' }
+const runtime = { commit: 'a'.repeat(40), schemaFingerprint: 'b'.repeat(64), workerSha256: 'c'.repeat(64), performanceSha256: 'd'.repeat(64) }
 const records = (): StageEvidence[] => requiredStages.map(stage => ({ ...context, stage, status: 'passed', durationMs: 12 }))
-const qualification = (): QualificationEvidence => ({ ...context, checks: { verification: true, integration: true, client: true }, stages: records() })
-const browser = () => ({ passed: true, runId: 'fixture-run', commit: context.sourceCommit, backendCommit: context.backendCommit, clientChecksum: context.clientChecksum, lockSha256: context.lockSha256, environment: context.environment, githubRunId: context.runId, attempt: context.attempt, suites: Object.fromEntries(Object.keys(BROWSER_SUITE_DIRECTORIES).map(name => [name, { present: true, completed: true, current: true, passed: true, counts: { passed: 2, failed: 0, total: 2 } }])) })
+const qualification = (): QualificationEvidence => ({ ...context, runtime, checks: { verification: true, integration: true, client: true }, stages: records() })
+const browser = () => ({ runtime, passed: true, runId: 'fixture-run', commit: context.sourceCommit, backendCommit: context.backendCommit, clientChecksum: context.clientChecksum, lockSha256: context.lockSha256, environment: context.environment, githubRunId: context.runId, attempt: context.attempt, suites: Object.fromEntries(Object.keys(BROWSER_SUITE_DIRECTORIES).map(name => [name, { present: true, completed: true, current: true, passed: true, counts: { passed: 2, failed: 0, total: 2 } }])) })
 
 test('qualification joins exactly one successful stage for every mandatory task', () => {
   expect(() => validateStageEvidence(records(), context)).not.toThrow()
@@ -104,4 +105,65 @@ test('release handoff rejects changed, missing and unrecorded output files', () 
     expect(() => validateReleaseArtifacts({ ...record, artifacts: { '../outside': 'x' } }, directory)).toThrow('drift')
   }
   finally { rmSync(directory, { recursive: true, force: true }) }
+})
+
+test('both browser outputs must be present and free of fixture code', () => {
+  const repository = mkdtempSync(resolve(tmpdir(), 'edaya-assets-'))
+  try {
+    expect(() => assertProductionAssets(repository)).toThrow('Missing built')
+    for (const app of ['webapp', 'webadmin'])
+      writeJson(resolve(repository, 'apps', app, 'build/index.js'), 'real app')
+    assertProductionAssets(repository)
+    expect(() => assertProductionAssets(repository, 'https://right.example.test')).toThrow('Unexpected API origin')
+    for (const app of ['webapp', 'webadmin'])
+      writeJson(resolve(repository, 'apps', app, 'build/index.js'), 'https://right.example.test')
+    assertProductionAssets(repository, 'https://right.example.test')
+    writeJson(resolve(repository, 'apps/webapp/build/index.js'), ['http://127.0.0.1:14881', 'https://right.example.test'])
+    expect(() => assertProductionAssets(repository, 'https://right.example.test')).toThrow('Unexpected loopback API')
+    for (const app of ['webapp', 'webadmin']) {
+      const path = resolve(repository, 'apps', app, 'build/index.js')
+      writeJson(path, 'EDAYA_CONTROL_KEY')
+      expect(() => assertProductionAssets(repository)).toThrow('Testing code')
+      writeJson(path, 'real app')
+    }
+  }
+  finally {
+    rmSync(repository, { recursive: true, force: true })
+  }
+})
+
+test('a successful PR cannot substitute for a real browser release stage', () => {
+  const pr = records().filter(r => r.stage !== 'integration')
+  validateStageEvidence(pr, context, validationStages)
+  expect(() => validateStageEvidence(records(), context, validationStages)).toThrow()
+  expect(() => validateQualificationEvidence({ ...qualification(), stages: pr }, context)).toThrow()
+  expect(() => validateIntegrationEvidence({ ...browser(), runtime: undefined }, context)).toThrow()
+  expect(() => validateQualificationEvidence({ ...qualification(), runtime: { ...runtime, commit: 'dev' } }, context)).toThrow()
+})
+
+test('Rust performance evidence binds all cold and warm routes to the Worker revision and schema', () => {
+  const routes = [
+    '/',
+    '/dashboard',
+    '/school/guardians',
+    '/school/students',
+    '/school/staff',
+    '/school/teachers',
+    '/classes/ci-6a/timetable',
+    '/school/students/ci-s1',
+    '/school/staff/ci-st3?q=nonexistent',
+    '/school/guardians/ci-g1?q=nonexistent',
+    '/classes/ci-6b/attendance',
+  ]
+  const samples = routes.flatMap(route => ['cold', 'warm'].map(state => ({ route, state, profile: 'local', ms: 10 })))
+  const check = (values: unknown[], patch = {}) => {
+    const data = new TextEncoder().encode(JSON.stringify(values))
+    validateRustPerformance({ ...runtime, performanceSha256: digest(data), ...patch }, runtime.commit, runtime.schemaFingerprint, data)
+  }
+  check(samples)
+  for (const patch of [{ commit: 'b'.repeat(40) }, { schemaFingerprint: 'd'.repeat(64) }, { workerSha256: '' }, { performanceSha256: 'a'.repeat(64) }])
+    expect(() => check(samples, patch)).toThrow()
+  expect(() => check([{ ...samples[0], state: 'col', route: 'd/' }, ...samples.slice(1)])).toThrow()
+  expect(() => check(samples.slice(1))).toThrow()
+  expect(() => check([...samples.slice(1), samples[1]])).toThrow()
 })

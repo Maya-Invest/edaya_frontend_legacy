@@ -13,6 +13,11 @@
         "dist/**",
         "build/**",
         ".svelte-kit/**"
+      ],
+      "env": [
+        "PUBLIC_*",
+        "VITE_*",
+        "EDAYA_BUILD_OUTPUT"
       ]
     },
     "check": {

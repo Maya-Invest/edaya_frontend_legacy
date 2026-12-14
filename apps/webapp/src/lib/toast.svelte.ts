@@ -1,38 +1,10 @@
-export type ToastKind = 'success' | 'error' | 'info';
+import { ToastStore } from './toast-store.svelte';
 
-export interface ToastItem {
-	id: number;
-	kind: ToastKind;
-	message: string;
+export type { ToastItem, ToastKind } from './toast-store.svelte';
+
+function schedule(callback: () => void, delay: number) {
+	const handle = window.setTimeout(callback, delay);
+	return () => window.clearTimeout(handle);
 }
 
-class ToastStore {
-	items = $state<ToastItem[]>([]);
-	private nextId = 0;
-
-	push(message: string, kind: ToastKind = 'info', durationMs = 3200) {
-		const id = ++this.nextId;
-		this.items = [...this.items, { id, kind, message }];
-		if (typeof window !== 'undefined') {
-			window.setTimeout(() => this.dismiss(id), durationMs);
-		}
-	}
-
-	success(message: string) {
-		this.push(message, 'success');
-	}
-
-	error(message: string) {
-		this.push(message, 'error', 8000);
-	}
-
-	info(message: string) {
-		this.push(message, 'info');
-	}
-
-	dismiss(id: number) {
-		this.items = this.items.filter(t => t.id !== id);
-	}
-}
-
-export const toast = new ToastStore();
+export const toast = new ToastStore(typeof window === 'undefined' ? undefined : schedule);

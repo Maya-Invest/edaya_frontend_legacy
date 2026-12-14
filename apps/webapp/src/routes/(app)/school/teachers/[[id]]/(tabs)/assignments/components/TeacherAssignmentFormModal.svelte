@@ -132,6 +132,7 @@
 		try {
 			if (editing && assignment) {
 				const payload = createTeacherAssignmentPayload({
+					academicYearId: teachersPage.teacherScope().academicYearId,
 					id: assignment.id,
 					original: assignment,
 					responsibility: responsibility.trim() || null,
@@ -155,8 +156,9 @@
 				return;
 			}
 			if (kind === 'homeroom') {
-				const id = `ta-${Date.now().toString(36)}`;
+				const id = teachersPage.directory.nextId('ta');
 				const nextAssignment = createTeacherAssignmentPayload({
+					academicYearId: teachersPage.teacherScope().academicYearId,
 					id,
 					responsibility: responsibility.trim() || null,
 					startsAt: dateValuePreservingInstant(startsAt, assignment?.startsAt),
@@ -180,8 +182,9 @@
 			}
 			let saved = 0;
 			for (const classSubjectId of [...new Set(selectedSubjectIds)]) {
-				const id = `ta-${Date.now().toString(36)}-${saved}`;
+				const id = `${teachersPage.directory.nextId('ta')}-${saved}`;
 				const nextAssignment = createTeacherAssignmentPayload({
+					academicYearId: teachersPage.teacherScope().academicYearId,
 					id,
 					responsibility: responsibility.trim() || null,
 					startsAt: dateValuePreservingInstant(startsAt, assignment?.startsAt),
