@@ -1,7 +1,8 @@
-import { adminSession, authClient } from '$lib/api/client';
+import type { Administration } from '$lib/composition/context';
 import { fromStore } from 'svelte/store';
 
-export function createAccountState() {
+export function createAccountState(dependencies: Pick<Administration, 'adminSession' | 'authClient'>) {
+	const { adminSession, authClient } = dependencies;
 	const admission = fromStore(adminSession);
 	let security = $state<{
 		totpEnabled: boolean;

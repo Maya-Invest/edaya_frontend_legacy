@@ -1,22 +1,16 @@
 import type { components } from '$lib/api/schema';
 import type { StaffPermissionProfile } from '$lib/api/staff-permission-profiles-data';
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
+import type { PermissionProfilesPort } from './application/permission-profiles';
 import type { PermissionProfilesPageSlice } from './lib/permission-profiles-helpers';
-import { academicContext } from '$lib/academic/context.svelte';
-import { runMutation } from '$lib/api/mutations/run-mutation';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { boundStaffCount } from '$lib/api/staff-permission-profiles-data';
-import { authSession } from '$lib/auth/session.svelte';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import {
 	readPermissionProfileListFilters,
 	writePermissionProfileListFilters,
 } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
-import { loadPermissionProfilesSlice, queryPermissionProfilesListPage } from './lib/permission-profiles-queries';
-import { runPermissionProfilesRouteMutation } from './lib/permission-profiles-route-mutation';
 
 const PROFILE_VERSION_FAMILIES = ['staff'] as const satisfies readonly EntityVersionKey[];
 
@@ -33,12 +27,13 @@ export class PermissionProfilesPageState {
 
 	private readonly versions = new RouteVersionSnapshot(PROFILE_VERSION_FAMILIES);
 
-	constructor(private readonly getUrl: () => URL) {
+	constructor(private readonly ports: PermissionProfilesPort, private readonly getUrl: () => URL) {
 		this.filters = new ListFiltersState(
 			{
+				manualDisposal: true,
 				getUrl,
 				write: writePermissionProfileListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: ports.navigate,
 			},
 			() => readPermissionProfileListFilters(getUrl()),
 		);
@@ -91,11 +86,11 @@ export class PermissionProfilesPageState {
 	}
 
 	queryListPage() {
-		return queryPermissionProfilesListPage(this);
+		return this.ports.queryPermissionProfilesListPage(this);
 	}
 
 	async refreshSlice() {
-		const data = await loadPermissionProfilesSlice();
+		const data = await this.ports.loadPermissionProfilesSlice();
 		this.applySlice(data);
 	}
 
@@ -106,12 +101,8 @@ export class PermissionProfilesPageState {
 		await this.refreshSlice();
 	}
 
-	private schoolId(): string | null {
-		return authSession.schoolId ?? academicContext.schools[0]?.id ?? null;
-	}
-
   previewProfile(input: Omit<ConfigurePermissionProfileCommand, 'schoolId' | 'previewOnly'>) {
-    return runMutation(() => getBrowserSchoolClient().commands.configurePermissionProfile({ ...input, schoolId: this.schoolId() ?? '', previewOnly: true }));
+    return this.ports.runMutation(() => this.ports.configurePermissionProfile({ ...input, schoolId: this.ports.schoolId() ?? '', previewOnly: true }));
   }
 
 	async saveProfile(input: {
@@ -122,13 +113,12 @@ export class PermissionProfilesPageState {
 		permissions: ConfigurePermissionProfileCommand['permissions'];
 		successMessage?: string;
 	}): Promise<boolean> {
-		const schoolId = this.schoolId();
+		const schoolId = this.ports.schoolId();
 		if (!schoolId) {
 			return false;
 		}
 
-		const client = getBrowserSchoolClient();
-		const id = input.id ?? crypto.randomUUID();
+		const id = input.id ?? this.ports.newId();
 		const entity: StaffPermissionProfile = {
 			id,
 			schoolId,
@@ -139,8 +129,8 @@ export class PermissionProfilesPageState {
 		};
 		const previous = input.id ? this.profiles.find(entry => entry.id === input.id) : undefined;
 
-		const result = await runPermissionProfilesRouteMutation({
-			request: () => client.commands.configurePermissionProfile({
+		const result = await this.ports.runPermissionProfilesRouteMutation({
+			request: () => this.ports.configurePermissionProfile({
 				id,
 				schoolId,
 				name: entity.name,
@@ -169,12 +159,11 @@ export class PermissionProfilesPageState {
 		profileId: string;
 		successMessage?: string;
 	}): Promise<boolean> {
-		const client = getBrowserSchoolClient();
 		const previous = this.profiles.find(entry => entry.id === input.profileId);
 		const previousBindings = this.bindings.filter(binding => binding.profileId === input.profileId);
 
-		const result = await runPermissionProfilesRouteMutation({
-			request: () => client.entities.staffPermissionProfiles.delete({ id: input.profileId }),
+		const result = await this.ports.runPermissionProfilesRouteMutation({
+			request: () => this.ports.deleteStaffPermissionProfiles({ id: input.profileId }),
 			successMessage: input.successMessage,
 			apply: () => this.removeProfile(input.profileId),
 			rollback: () => {

@@ -11,6 +11,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./access-token": "./src/access-token.ts",
+    "./api-targets": "./src/api-targets.ts",
     "./performance": "./src/performance.ts",
     "./testing": "./src/test-otp.ts"
   },

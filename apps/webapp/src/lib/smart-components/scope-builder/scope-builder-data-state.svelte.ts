@@ -1,26 +1,29 @@
 import type { GradeSubjectOption } from '$lib/api/subjects-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { fetchGradeSubjectOptions } from '$lib/api/subjects-data';
+import type { ScopeBuilderDataPort } from '$lib/application/scope-builder-data';
 
 export class ScopeBuilderDataState {
+	constructor(private readonly ports: ScopeBuilderDataPort) {}
+
 	gradeSubjects = $state<GradeSubjectOption[]>([]);
 	loading = $state(false);
+	private generation = 0;
 	failed = $state(false);
 
 	async load(schoolId: string, yearId: string, signal: AbortSignal) {
+		const generation = ++this.generation;
+		this.failed = false;
 		this.loading = true;
 		try {
-			const client = getBrowserSchoolClient();
-			const subjects = await fetchGradeSubjectOptions(client, schoolId, yearId || undefined, signal);
-			if (!signal.aborted)
+			const subjects = await this.ports.fetchGradeSubjectOptions(schoolId, yearId || undefined, signal);
+			if (generation === this.generation && !signal.aborted)
 				this.gradeSubjects = subjects;
 		}
 		catch {
-			if (!signal.aborted)
+			if (generation === this.generation && !signal.aborted)
 				this.failed = true;
 		}
 		finally {
-			if (!signal.aborted)
+			if (generation === this.generation)
 				this.loading = false;
 		}
 	}
@@ -30,6 +33,7 @@ export class ScopeBuilderDataState {
 	}
 
 	reset() {
+		this.generation++;
 		this.gradeSubjects = [];
 		this.loading = false;
 		this.failed = false;

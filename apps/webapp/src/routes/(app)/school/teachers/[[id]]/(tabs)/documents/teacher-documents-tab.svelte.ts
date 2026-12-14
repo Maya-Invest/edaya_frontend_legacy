@@ -1,10 +1,7 @@
 import type { DocumentIssuance, DocumentTemplateCatalogItem, DocumentTemplateKey } from '$lib/api/documents-types';
+import type { TeacherDirectory } from '../../../application/directory';
 import type { PageQueryRequest } from '../../../lib/teacher-page-status';
 import type { TeachersPageState } from '../../../teachers-page.svelte';
-import { academicContext } from '$lib/academic/context.svelte';
-import { loadDocumentIssuances, loadDocumentTemplates } from '$lib/api/documents-data';
-import { retryDocumentIssuanceMutation, downloadDocumentMutation, requestDocumentIssuanceMutation, voidDocumentIssuanceMutation } from '$lib/api/mutations/documents.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { entityVersions } from '$lib/entity-versions.svelte';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { VersionedRouteQuery } from '$lib/navigation/versioned-route-query';
@@ -25,21 +22,21 @@ export class TeacherDocumentsTabState {
 	private readonly versionedQuery = new VersionedRouteQuery(new RouteVersionSnapshot(['documents', 'teachers']));
 	invalidateIfStale = () => this.versionedQuery.invalidateIfStale();
 
-	performRetryDocumentIssuance = (...args: Parameters<typeof retryDocumentIssuanceMutation>) => retryDocumentIssuanceMutation(...args);
+	performRetryDocumentIssuance = (...args: Parameters<TeacherDirectory['documents']['retry']>) => this.getPage().directory.documents.retry(...args);
 
-	performDownloadDocument = (...args: Parameters<typeof downloadDocumentMutation>) => downloadDocumentMutation(...args);
+	performDownloadDocument = (...args: Parameters<TeacherDirectory['documents']['download']>) => this.getPage().directory.documents.download(...args);
 
 	generationError = $state<string | null>(null);
 
-	performRequestDocumentIssuance = async (input: Parameters<typeof requestDocumentIssuanceMutation>[0]) => {
+	performRequestDocumentIssuance = async (input: Parameters<TeacherDirectory['documents']['request']>[0]) => {
 		this.generationError = null;
-		return requestDocumentIssuanceMutation({
+		return this.getPage().directory.documents.request({
 			...input,
 			onError: (message) => { this.generationError = message; },
 		});
 	};
 
-	performVoidDocumentIssuance = (...args: Parameters<typeof voidDocumentIssuanceMutation>) => voidDocumentIssuanceMutation(...args);
+	performVoidDocumentIssuance = (...args: Parameters<TeacherDirectory['documents']['cancel']>) => this.getPage().directory.documents.cancel(...args);
 
 	slice = $state<TeacherDocumentsTabSlice | null>(null);
 	documentsVersion = $state(entityVersions.documents);
@@ -72,17 +69,16 @@ export class TeacherDocumentsTabState {
 			load: async (signal) => {
 				this.documentsVersion = entityVersions.documents;
 				const teacherId = teacherDetailIdFromUrl(url);
-				const academicYearId = academicContext.yearId;
-				this.getPage();
+				const page = this.getPage();
+				const academicYearId = page.directory.year();
 				if (!teacherId || !academicYearId) {
 					return {};
 				}
-				const client = getBrowserSchoolClient();
-				const [issuances, templates] = await Promise.all([
-					loadDocumentIssuances(client, { sourceId: teacherId, academicYearId }),
-					loadDocumentTemplates(client),
-				]);
+				const identity = page.directory.identity();
+				const [issuances, templates] = await page.directory.documents.list(teacherId, academicYearId);
 				signal.throwIfAborted();
+				if (identity !== page.directory.identity())
+					return {};
 				this.slice = { teacherId, issuances, templates };
 				return {};
 			},

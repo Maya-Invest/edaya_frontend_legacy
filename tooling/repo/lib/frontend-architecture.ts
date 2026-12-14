@@ -21,6 +21,11 @@ export function checkFrontendImports(file: string, source: string): Architecture
     ? [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(match => match[1]!)
     : [source]
   const issues: ArchitectureIssue[] = []
+  const app = file.match(/^apps\/([^/]+)\/src\//)?.[1]
+  const production = (!!app || /^packages\/(?!web-testing\/)[^/]+\/src\//.test(file)) && !/\.(?:test|spec)\.[jt]s$/.test(file)
+  const service = production && /\/application\//.test(file) && !file.endsWith('.svelte.ts')
+  const store = production && (file.endsWith('.svelte.ts') || /\/(?:stores|state)\//.test(file))
+  const forbidden = new Set(['window', 'document', 'navigator', 'location', 'localStorage', 'sessionStorage', 'fetch', 'crypto', 'performance', 'history', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'])
   for (const block of blocks) {
     const ast = ts.createSourceFile(file, block, ts.ScriptTarget.Latest, true)
     function check(specifier: string, runtime: boolean, names?: string[]) {
@@ -28,18 +33,75 @@ export function checkFrontendImports(file: string, source: string): Architecture
       if (retired.has(module)) {
         issues.push({ file, message: `Retired module import: ${specifier}` })
       }
-      if (!file.endsWith('.svelte') || !runtime)
+      if (production && /^(?:@edaya\/(?:web-testing|integration-tests|mock-api)|packages\/web-testing|tooling\/(?:integration-tests|mock-api))(?:\/|$)/.test(module))
+        issues.push({ file, message: `Production imports testing code: ${specifier}` })
+      const target = module.match(/^(?:apps\/|@edaya\/)(webapp|webadmin)(?:\/|$)/)?.[1]
+      if (production && target && target !== app)
+        issues.push({ file, message: `Cross-application dependency: ${specifier}` })
+      if (service && (/^(?:svelte|@sveltejs\/kit|\$app|\$env|@edaya\/web-api)(?:\/|$)/.test(specifier)
+        || /\/(?:adapters|composition)(?:\/|$)/.test(module)
+        || (runtime && (specifier.startsWith('@maya-invest/edaya-api-client') || /\/(?:api|auth|queries)\/(?:.*client|mutations\/)/.test(module))))) {
+        issues.push({ file, message: `Application depends on infrastructure: ${specifier}` })
+      }
+      if (!runtime)
         return
       const client = /\/auth\/client$/.test(module)
         || /\/(?:api|queries)\/(?:[\w-]*client|mutations\/)/.test(module)
         || (specifier === '@maya-invest/edaya-api-client' && (!names?.length || names.some(name => name !== 'ApiError')))
+      const runtimeAdapter = /^(?:@edaya\/web-api|@maya-invest\/edaya-api-client)(?:\/|$)/.test(specifier) && (!names?.length || names.some(name => name !== 'ApiError'))
+      if (store && (/^\$app\/(?:state|navigation|stores|paths)$/.test(specifier) || module.endsWith('/composition/context')
+        || (file.includes('/src/routes/') && (/\/composition\/|(?:\/|-)composition$/.test(module)
+          || /\/navigation\/(?:app-navigation|route-surface-navigation)$/.test(module))))) {
+        issues.push({ file, message: 'Pass dependencies into stores at the component boundary' })
+      }
+      if (store && (client || runtimeAdapter || /\/adapters\//.test(module)))
+        issues.push({ file, message: `Store imports infrastructure: ${specifier}` })
+      const routeClient = file.includes('/src/routes/') && /\/(?:api|queries|auth)\/[\w-]*client$/.test(module)
+      if (production && !store && !service && !file.endsWith('.svelte') && app && (runtimeAdapter || routeClient) && !/\/(?:composition|adapters)\/|(?:\/|-)composition\.ts$/.test(file))
+        issues.push({ file, message: `Assemble clients in composition or adapters: ${specifier}` })
+      if (!file.endsWith('.svelte'))
+        return
       const routeWrites = /(?:mutations?|mutation-runner)$/.test(module)
         && (!names?.length || names.some(name => /Mutation$|OnPage$|^run.*Mutation$/.test(name)))
-      if (client || routeWrites) {
+      if (client || runtimeAdapter || routeWrites || /\/adapters\//.test(module)) {
         issues.push({ file, message: `Presentation imports runtime I/O: ${specifier}; use owner state or a typed callback` })
       }
     }
+    // Resolve local bindings (e.g. a terms document or billing history) without
+    // loading the application, its imports or DOM declarations for every file.
+    let checker: ts.TypeChecker | undefined
+    function local(node: ts.Identifier) {
+      if (!checker) {
+        const options = { noLib: true, noResolve: true }
+        const host = ts.createCompilerHost(options)
+        host.getSourceFile = name => name === file ? ast : undefined
+        checker = ts.createProgram([file], options, host).getTypeChecker()
+      }
+      return !!checker.getSymbolAtLocation(node)?.declarations?.length
+    }
     function visit(node: ts.Node) {
+      if (/^apps\/(?:webapp|webadmin)\/(?:src|tests)\//.test(file)
+        && ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+        && node.expression.getText() === 'mock.module') {
+        const target = node.arguments[0]
+        const framework = target && ts.isStringLiteral(target) && /^\$(?:app|env)\//.test(target.text)
+        if (!framework || file !== 'apps/webapp/tests/support/sveltekit-mocks.ts')
+          issues.push({ file, message: 'Inject application dependencies instead of replacing modules globally' })
+      }
+      if ((service || store) && ts.isCallExpression(node) && node.expression.getText() === 'Date.now')
+        issues.push({ file, message: 'Inject a clock into application logic' })
+      if ((service || store) && ts.isElementAccessExpression(node) && node.expression.getText() === 'globalThis'
+        && ts.isStringLiteralLike(node.argumentExpression) && forbidden.has(node.argumentExpression.text)) {
+        issues.push({ file, message: `Application uses browser global: ${node.argumentExpression.text}` })
+      }
+      if ((service || store) && ts.isIdentifier(node) && forbidden.has(node.text)
+        && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node && node.parent.expression.getText() !== 'globalThis')
+        && !(ts.isPropertyAssignment(node.parent) && node.parent.name === node)
+        && !(ts.isPropertySignature(node.parent) && node.parent.name === node)
+        && !(ts.isPropertyDeclaration(node.parent) && node.parent.name === node)
+        && !local(node)) {
+        issues.push({ file, message: `Application uses browser global: ${node.text}` })
+      }
       if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
         const clause = node.importClause
         const bindings = clause?.namedBindings

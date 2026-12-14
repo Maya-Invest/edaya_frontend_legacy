@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { SchoolIssuanceAssetPurpose } from '$lib/api/mutations/issuance-asset.mutations';
+	import type { SchoolIssuanceAssetPurpose } from '../application/settings';
 	import { page } from '$app/stores';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import FormModal from '$lib/components/ui/FormModal.svelte';

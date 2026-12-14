@@ -11,4 +11,4 @@ export {
 	timetableClassIdFromUrl,
 	type TimetablePageSlice,
 } from './timetable-helpers';
-export { loadTimetableSlice, queryTimetableListPage } from './timetable-queries';
+export { queryTimetableListPage } from './timetable-queries';

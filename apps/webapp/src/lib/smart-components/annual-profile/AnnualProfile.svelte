@@ -12,6 +12,7 @@
 	import Label from '$lib/components/ui/label/label.svelte';
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
 	import SelectField from '$lib/components/ui/SelectField.svelte';
+	import { composeAnnualProfile } from '$lib/composition/annual-profile';
 	import { t } from '$lib/i18n';
 	import { bindUrlModal, createUrlSyncedModals } from '$lib/modal/modal-state.svelte';
 	import { hasAnyPermission } from '$lib/permissions';
@@ -24,7 +25,7 @@
 		name: string;
 		flat?: boolean;
 	} = $props();
-	const profileState = $derived(new AnnualProfileState(kind, () => personId));
+	const profileState = $derived(new AnnualProfileState(composeAnnualProfile(), kind, () => personId));
 	const modals = createUrlSyncedModals({ allowed: ['edit-annual-profile', 'remove-annual-profile'], getUrl: () => $page.url });
 	const edit = bindUrlModal(modals, 'edit-annual-profile');
 	const remove = bindUrlModal(modals, 'remove-annual-profile');

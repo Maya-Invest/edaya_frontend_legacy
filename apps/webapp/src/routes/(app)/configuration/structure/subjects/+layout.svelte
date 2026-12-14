@@ -12,6 +12,7 @@
 	import { currentRouteSurfaceHref, openDetailDrawer } from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import SubjectsList from './components/SubjectsList.svelte';
+	import { composeSubjects } from './composition/subjects';
 	import {
 		setSubjectsPageState,
 		SubjectsPageState,
@@ -19,7 +20,7 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const subjectsPage = new SubjectsPageState(() => $page.url);
+	const subjectsPage = new SubjectsPageState(composeSubjects(), () => $page.url);
 	setSubjectsPageState(subjectsPage);
 	registerVersionInvalidation(subjectsPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

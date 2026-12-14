@@ -1,11 +1,8 @@
 import type { PlanningSlotFromDates } from '$lib/scheduling/planning-calendar';
 import type { PlanningEvent } from '$lib/types/school';
-import { createAssessmentMutation } from '$lib/api/mutations/evaluation.mutations';
-import { reschedulePlanningSlotMutation, updateSessionMutation, createSessionMutation } from '$lib/api/mutations/planning.mutations';
-import { updateScheduleMutation, createScheduleMutation } from '$lib/api/mutations/schedule.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { loadSubjectsForClass as fetchSubjectsForClass } from '$lib/api/subjects-data';
+import type { LessonDraft, PlanningActions } from './application/lesson';
 import { getContext, setContext } from 'svelte';
+import { planLesson } from './application/lesson';
 
 export const PLANNING_TIMETABLE_CONTEXT_KEY = Symbol('planning-timetable');
 
@@ -14,19 +11,37 @@ export interface PlanningTimetableContext {
 }
 
 export class PlanningTimetableState {
-	performUpdateSchedule = (...args: Parameters<typeof updateScheduleMutation>) => updateScheduleMutation(...args);
+	private pending?: { scope: string };
+	private disposed = false;
+	constructor(private readonly port: PlanningActions) {}
+	get performUpdateSchedule() { return this.port.updateSchedule; }
+	get performCreateSchedule() { return this.port.createSchedule; }
+	get performCreateAssessment() { return this.port.createAssessment; }
+	get performReschedulePlanningSlot() { return this.port.reschedulePlanningSlot; }
+	get performUpdateSession() { return this.port.updateSession; }
+	get loadSubjectsForClass() { return this.port.subjects; }
 
-	performCreateSchedule = (...args: Parameters<typeof createScheduleMutation>) => createScheduleMutation(...args);
+	async performCreateSession(input: LessonDraft) {
+		const scope = this.port.identity();
+		if (this.disposed || this.pending?.scope === scope)
+			return null;
+		const pending = this.pending = { scope };
+		try {
+			return await planLesson(this.port, input, () => this.pending === pending && scope === this.port.identity());
+		}
+		finally {
+			if (this.pending === pending)
+				this.pending = undefined;
+		}
+	}
 
-	performCreateAssessment = (...args: Parameters<typeof createAssessmentMutation>) => createAssessmentMutation(...args);
-
-	performReschedulePlanningSlot = (...args: Parameters<typeof reschedulePlanningSlotMutation>) => reschedulePlanningSlotMutation(...args);
-
-	performUpdateSession = (...args: Parameters<typeof updateSessionMutation>) => updateSessionMutation(...args);
-
-	performCreateSession = (...args: Parameters<typeof createSessionMutation>) => createSessionMutation(...args);
-
-	loadSubjectsForClass = (classId: string) => fetchSubjectsForClass(getBrowserSchoolClient(), classId);
+	dispose() {
+		this.pending = undefined;
+		this.disposed = true;
+		this.confirmBusy = false;
+		this.closeConfirm();
+		this.onAttendance = undefined;
+	}
 
 	confirmOpen = $state(false);
 	confirmBusy = $state(false);
@@ -71,28 +86,32 @@ export class PlanningTimetableState {
 			endTime: string;
 		}) => Promise<boolean>,
 	) {
-		if (!this.pendingReschedule) {
+		if (this.disposed || this.confirmBusy || !this.pendingReschedule) {
 			return;
 		}
 
 		this.confirmBusy = true;
-		const { event, slot } = this.pendingReschedule;
-		const ok = await mutate({
-			sessionId: event.id,
-			kind: event.kind,
-			scheduleId: event.scheduleId,
-			day: slot.day,
-			dayOfWeek: slot.dayOfWeek,
-			startTime: slot.startTime,
-			endTime: slot.endTime,
-		});
-		this.confirmBusy = false;
-		if (!ok) {
-			return;
+		const pending = this.pendingReschedule;
+		const { event, slot } = pending;
+		const scope = this.port.identity();
+		try {
+			const ok = await mutate({
+				sessionId: event.id,
+				kind: event.kind,
+				scheduleId: event.scheduleId,
+				day: slot.day,
+				dayOfWeek: slot.dayOfWeek,
+				startTime: slot.startTime,
+				endTime: slot.endTime,
+			});
+			if (!ok || pending !== this.pendingReschedule || this.port.identity() !== scope)
+				return;
+			this.confirmOpen = false;
+			this.pendingReschedule = null;
 		}
-
-		this.confirmOpen = false;
-		this.pendingReschedule = null;
+		finally {
+			this.confirmBusy = false;
+		}
 	}
 }
 

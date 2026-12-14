@@ -23,7 +23,7 @@ export function utcWallClockInstantFromDateTimeInput(input: string): string | un
 }
 
 export function buildTeacherUnavailabilityPayload(input: {
-	id?: string;
+	id: string;
 	teacherId: string;
 	academicYearId: string;
 	recurrence: TeacherUnavailability['recurrence'];
@@ -38,7 +38,7 @@ export function buildTeacherUnavailabilityPayload(input: {
 	isActive?: boolean;
 }): TeacherUnavailability {
 	return {
-		id: input.id ?? `tu-${Date.now().toString(36)}`,
+		id: input.id,
 		teacherId: input.teacherId,
 		academicYearId: input.academicYearId,
 		recurrence: input.recurrence,

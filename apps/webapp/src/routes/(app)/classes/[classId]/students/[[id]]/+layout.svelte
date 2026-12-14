@@ -9,7 +9,7 @@
 	import {
 		clearStudentDetailTabStates,
 		createAndRegisterStudentDetailStates,
-	} from '../../../../school/students/[[id]]/student-detail-states.svelte';
+	} from '../../../../school/students/[[id]]/student-detail-composition';
 	import { getClassStudentsPageState } from '../class-students-page.svelte';
 	import StudentDrawer from './components/StudentDrawer.svelte';
 

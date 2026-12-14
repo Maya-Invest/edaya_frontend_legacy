@@ -4,6 +4,6 @@
 		"types": ["@cloudflare/workers-types", "bun"],
 		"noEmit": true
 	},
-	"include": ["src/**/*.test.ts"],
+	"include": ["src/**/*.test.ts", "tests/support/**/*.ts", ".svelte-kit/ambient.d.ts", ".svelte-kit/non-ambient.d.ts"],
 	"exclude": []
 }

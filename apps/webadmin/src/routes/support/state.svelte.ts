@@ -1,16 +1,16 @@
+import type { Administration } from '$lib/composition/context';
 import type { components } from '@maya-invest/edaya-api-client/schema';
-import { page } from '$app/state';
-import { platform } from '$lib/api/client';
 import { can } from '$lib/auth/platform-session';
 import { createAdministrationList, createAdministrationMutation } from '$lib/state/administration.svelte';
 
 type Case = components['schemas']['ListSupportCasesResponse']['items'][number];
 type Grant = components['schemas']['ListSupportGrantsResponse']['items'][number];
 export const readActions = ['school.summary', 'school.structure', 'school.onboarding'] as const;
-export function createSupportState() {
-	const cases = createAdministrationList('PLATFORM_SUPPORT_READ', (input, params) => platform.platformUsers.listSupportCases({ ...input, unresolved: params.get('unresolved') === 'true' }));
-	const grants = createAdministrationList('PLATFORM_SUPPORT_READ', input => platform.platformUsers.listSupportGrants(input));
-	const mutation = createAdministrationMutation(() => {
+export function createSupportState(dependencies: Pick<Administration, 'navigation' | 'adminSession' | 'id' | 'support'>) {
+	const { support: api } = dependencies;
+	const cases = createAdministrationList(dependencies, 'PLATFORM_SUPPORT_READ', (input, params) => api.listSupportCases({ ...input, unresolved: params.get('unresolved') === 'true' }));
+	const grants = createAdministrationList(dependencies, 'PLATFORM_SUPPORT_READ', input => api.listSupportGrants(input));
+	const mutation = createAdministrationMutation(dependencies, () => {
 		cases.refresh();
 		grants.refresh();
 	});
@@ -21,7 +21,7 @@ export function createSupportState() {
 	let projection = $state<components['schemas']['ReadSupportResponse']>();
 	let reading = $state(false);
 	let readError = $state('');
-	const readMutation = createAdministrationMutation(() => { });
+	const readMutation = createAdministrationMutation(dependencies, () => { });
 	$effect(() => {
 		void cases.rows;
 		void grants.rows;
@@ -29,7 +29,7 @@ export function createSupportState() {
 			projection = undefined;
 	});
 	return { cases, grants, mutation, readMutation, get tab() {
-			return page.url.searchParams.get('tab') === 'access' ? 'access' : 'cases';
+			return dependencies.navigation.url.searchParams.get('tab') === 'access' ? 'access' : 'cases';
 		}, get editing() {
 			return editing;
 		}, get draft() {
@@ -61,7 +61,7 @@ export function createSupportState() {
 			projection = undefined;
 			readError = '';
 			readMutation.reset();
-			const result = await readMutation.run('support.read', { grantId: row.id, action }, input => platform.platformUsers.readSupport(input));
+			const result = await readMutation.run('support.read', { grantId: row.id, action }, input => api.readSupport(input));
 			if (result && can(cases.admission.me, 'PLATFORM_SUPPORT_ACCESS'))
 				projection = result;
 			readError = readMutation.error;
@@ -69,15 +69,15 @@ export function createSupportState() {
 		}, async save() {
 			let result: unknown;
 			if (editing === 'create')
-				result = await mutation.run('case.create', { schoolId: draft.schoolId, subject: draft.subject, description: draft.description }, input => platform.platformUsers.createSupportCase(input));
+				result = await mutation.run('case.create', { schoolId: draft.schoolId, subject: draft.subject, description: draft.description }, input => api.createSupportCase(input));
 			else if (target && editing === 'update')
-				result = await mutation.run('case.update', { id: target.id, revision: target.revision, assigneeId: draft.assigneeId || null, priority: draft.priority, status: draft.status }, input => platform.platformUsers.updateSupportCase(input));
+				result = await mutation.run('case.update', { id: target.id, revision: target.revision, assigneeId: draft.assigneeId || null, priority: draft.priority, status: draft.status }, input => api.updateSupportCase(input));
 			else if (target && editing === 'reply')
-				result = await mutation.run('case.reply', { id: target.id, revision: target.revision, text: draft.text, internal: draft.internal }, input => platform.platformUsers.replySupportCase(input));
+				result = await mutation.run('case.reply', { id: target.id, revision: target.revision, text: draft.text, internal: draft.internal }, input => api.replySupportCase(input));
 			else if (target && editing === 'request')
-				result = await mutation.run('support.request', { caseId: target.id, actions: draft.actions, minutes: draft.minutes }, input => platform.platformUsers.requestSupportGrant(input));
+				result = await mutation.run('support.request', { caseId: target.id, actions: draft.actions, minutes: draft.minutes }, input => api.requestSupportGrant(input));
 			else if (grant && editing === 'revoke')
-				result = await mutation.run('support.revoke', { id: grant.id, revision: grant.revision, decision: 'revoke' as const }, input => platform.platformUsers.decideSupportGrant(input));
+				result = await mutation.run('support.revoke', { id: grant.id, revision: grant.revision, decision: 'revoke' as const }, input => api.decideSupportGrant(input));
 			if (result)
 				editing = '';
 		} };

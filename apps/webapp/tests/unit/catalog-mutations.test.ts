@@ -1,14 +1,30 @@
+import { createServiceCatalog } from '$lib/application/service-catalog';
+import { createSubjectCreation } from '$lib/application/subject-creation';
 import { expect, mock, test } from 'bun:test';
 
 const createCatalogService = mock(async (_input: unknown) => ({}));
 const updateCatalogService = mock(async (_input: unknown) => ({}));
 const configureSubject = mock(async (_input: unknown) => ({}));
-const client = { commands: { configureSubject, createCatalogService, updateCatalogService }, entities: { classGroups: { get: async () => ({ gradeLevelId: 'grade', academicYearId: 'year' }) } } };
-mock.module('$lib/api/school-client', () => ({ getBrowserSchoolClient: () => client }));
-mock.module('$lib/auth/session.svelte', () => ({ authSession: { schoolId: 'school', school: { financeCurrency: 'XOF' } } }));
-mock.module('$lib/academic/context.svelte', () => ({ academicContext: { yearId: 'year' } }));
-mock.module('$lib/api/mutations/run-mutation', () => ({ runMutation: async (run: () => Promise<unknown>) => run() }));
-const { createSubjectForClassMutation, createSubjectForGradeLevelMutation } = await import('$lib/api/mutations/subject.mutations');
+const common = {
+	schoolId: () => 'school',
+	error: (message: string) => { throw new Error(message); },
+	runMutation: <T>(write: () => Promise<T>) => write(),
+};
+const { createSubjectForClassMutation, createSubjectForGradeLevelMutation } = createSubjectCreation({
+	...common,
+	now: () => 12345678,
+	classGroup: async () => ({ gradeLevelId: 'grade', academicYearId: 'year' }),
+	configureSubject,
+});
+const { createCatalogServiceMutation, updateCatalogServiceMutation } = createServiceCatalog({
+	...common,
+	yearId: () => 'year',
+	currency: () => 'XOF',
+	requestId: () => 'request',
+	serviceId: () => 'fee',
+	create: createCatalogService,
+	update: updateCatalogService,
+});
 
 for (const path of ['class', 'grade'] as const) {
 	test(`${path} subject creation sends the discipline and optional form fields to the API`, async () => {
@@ -23,7 +39,6 @@ for (const path of ['class', 'grade'] as const) {
 	});
 }
 
-const { createCatalogServiceMutation, updateCatalogServiceMutation } = await import('$lib/api/mutations/billing.mutations');
 test('an empty description is omitted on fee creation, while an edit can explicitly clear it', async () => {
 	await createCatalogServiceMutation({ name: 'Tuition', description: null, category: 'tuition', amount: 10000 });
 	const created = JSON.parse(JSON.stringify(createCatalogService.mock.calls[0]?.[0]));

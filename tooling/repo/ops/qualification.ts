@@ -4,7 +4,8 @@ import { BROWSER_SUITE_DIRECTORIES } from './browser-suites'
 import { checkClient } from './client'
 import { digest, environment, files, root, run, sha, writeJson } from './runtime'
 
-export const requiredStages = ['quality', 'unit', 'build', 'integration'] as const
+export const validationStages = ['quality', 'unit', 'build'] as const
+export const requiredStages = [...validationStages, 'integration'] as const
 export interface StageContext {
   sourceCommit: string
   backendCommit: string
@@ -19,7 +20,15 @@ export interface StageEvidence extends StageContext {
   status: 'running' | 'passed' | 'failed'
   durationMs: number
 }
+export interface RustEvidence {
+  commit: string
+  schemaFingerprint: string
+  workerSha256: string
+  performanceSha256: string
+}
+
 export interface QualificationEvidence extends StageContext {
+  runtime: RustEvidence
   checks: { verification: boolean, integration: boolean, client: boolean }
   stages: StageEvidence[]
 }
@@ -55,7 +64,41 @@ export function validateQualificationEvidence(record: QualificationEvidence, exp
     || record.checks?.verification !== true || record.checks?.integration !== true || record.checks?.client !== true) {
     throw new Error('Missing successful matching qualification evidence')
   }
+  validateRustIdentity(record.runtime)
   validateStageEvidence(record.stages, expected)
+}
+
+function validateRustIdentity(runtime: RustEvidence) {
+  if (!runtime || !/^[a-f0-9]{40}$/.test(runtime.commit)
+    || [runtime.workerSha256, runtime.performanceSha256, runtime.schemaFingerprint].some(value => !/^[a-f0-9]{64}$/.test(value))) {
+    throw new Error('Incomplete Rust runtime evidence')
+  }
+}
+
+export const performanceRoutes = [
+  '/',
+  '/dashboard',
+  '/school/guardians',
+  '/school/students',
+  '/school/staff',
+  '/school/teachers',
+  '/classes/ci-6a/timetable',
+  '/school/students/ci-s1',
+  '/school/staff/ci-st3?q=nonexistent',
+  '/school/guardians/ci-g1?q=nonexistent',
+  '/classes/ci-6b/attendance',
+]
+
+export function validateRustPerformance(runtime: RustEvidence, commit: string, schema: string, performance: Uint8Array) {
+  validateRustIdentity(runtime)
+  if (runtime.commit !== sha(commit) || runtime.schemaFingerprint !== schema || runtime.performanceSha256 !== digest(performance))
+    throw new Error('Rust runtime, contract or performance evidence mismatch')
+  const pending = new Set(performanceRoutes.flatMap(route => ['cold', 'warm'].map(state => state + route)))
+  const samples = JSON.parse(new TextDecoder().decode(performance))
+  if (!Array.isArray(samples) || samples.some(row => !row || !['cold', 'warm'].includes(row.state) || typeof row.route !== 'string' || row.profile !== 'local' || !Number.isFinite(row.ms) || row.ms < 0
+    || !pending.delete(row.state + row.route)) || pending.size) {
+    throw new Error('Incomplete Rust performance samples')
+  }
 }
 
 export function validateIntegrationEvidence(record: any, expected: StageContext): void {
@@ -64,6 +107,7 @@ export function validateIntegrationEvidence(record: any, expected: StageContext)
     || record.githubRunId !== expected.runId || record.attempt !== expected.attempt || record.environment !== expected.environment) {
     throw new Error('Missing successful matching browser evidence')
   }
+  validateRustIdentity(record.runtime)
   const suites = Object.keys(BROWSER_SUITE_DIRECTORIES)
   if (!record.suites || Object.keys(record.suites).length !== suites.length || suites.some((name) => {
     const suite = record.suites[name]
@@ -100,6 +144,7 @@ export async function recordStage(stage: string, action: () => Promise<unknown>,
 
 export function invalidateQualification(directory = root): void {
   rmSync(resolve(directory, '.ci-evidence/qualification.json'), { force: true })
+  rmSync(resolve(directory, '.ci-evidence/validation.json'), { force: true })
   const path = resolve(directory, '.release/manifest.json')
   if (existsSync(path)) {
     const record = JSON.parse(readFileSync(path, 'utf8'))
@@ -111,20 +156,33 @@ export function invalidateQualification(directory = root): void {
 
 export function resetQualification(directory = root): void {
   invalidateQualification(directory)
-  for (const path of ['stages', 'quality', 'results.json'])
+  for (const path of ['stages', 'quality', 'results.json', 'rust-performance.json', 'frontend'])
     rmSync(resolve(directory, '.ci-evidence', path), { force: true, recursive: true })
 }
 
-export async function finalizeQualification(target: string): Promise<void> {
+export async function finalizeQualification(target: string, mode: 'pr' | 'release'): Promise<void> {
   invalidateQualification()
   try {
     const context = await stageContext(target)
     const stages = files(resolve(root, '.ci-evidence/stages')).filter(path => path.endsWith('.json')).map(path => JSON.parse(readFileSync(path, 'utf8')) as StageEvidence)
-    validateStageEvidence(stages, context)
-    validateIntegrationEvidence(JSON.parse(readFileSync(resolve(root, '.ci-evidence/results.json'), 'utf8')), context)
+    validateStageEvidence(stages, context, mode === 'pr' ? validationStages : requiredStages)
+    await run(['bun', '--no-env-file', 'tooling/integration-tests/coverage/evidence.ts'], { env: { ...process.env, CI_TARGET: target } })
     const { qualifyRelease, validateRelease } = await import('./release')
     await validateRelease(target)
-    writeJson(resolve(root, '.ci-evidence/qualification.json'), { ...context, checks: { verification: true, integration: true, client: true }, stages } satisfies QualificationEvidence)
+    if (mode === 'pr') {
+      writeJson(resolve(root, '.ci-evidence/validation.json'), { ...context, stages, releaseQualified: false })
+      return
+    }
+    const browser = JSON.parse(readFileSync(resolve(root, '.ci-evidence/results.json'), 'utf8'))
+    validateIntegrationEvidence(browser, context)
+    const commit = process.env.CI_RUST_SHA ?? (process.env.CI ? '' : browser.runtime.commit)
+    validateRustPerformance(browser.runtime, commit, checkClient().schemaFingerprint, readFileSync(resolve(root, '.ci-evidence/rust-performance.json')))
+    writeJson(resolve(root, '.ci-evidence/qualification.json'), {
+      ...context,
+      runtime: browser.runtime,
+      checks: { verification: true, integration: true, client: true },
+      stages,
+    } satisfies QualificationEvidence)
     await qualifyRelease(target)
   }
   catch (error) {

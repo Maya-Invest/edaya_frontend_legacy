@@ -1,10 +1,7 @@
 import type { components } from '$lib/api/schema';
+import type { AnnualProfilePort } from '$lib/application/annual-profile';
 import type { PageQueryRequest } from '$lib/queries/page-status';
-import { academicContext } from '$lib/academic/context.svelte';
 import { listAllEntityPages } from '$lib/api/entity-list-filters';
-import { runMutation } from '$lib/api/mutations/run-mutation';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
 import { listPageHasItems, resolvePageLoad } from '$lib/queries/page-status';
 
 type StudentProfile = components['schemas']['StudentAcademicYearProfile'];
@@ -21,17 +18,17 @@ export class AnnualProfileState {
 
     busy = $state(false);
     loadedIdentity = $state('');
-    constructor(readonly kind: 'student' | 'teacher', private readonly personId: () => string) {
+    constructor(private readonly ports: AnnualProfilePort, readonly kind: 'student' | 'teacher', private readonly personId: () => string) {
     }
 
     identity() {
-        return `${authSession.subjectId}:${authSession.schoolId}:${academicContext.yearId}:${this.kind}:${this.personId()}`;
+        return `${this.ports.authSession.subjectId}:${this.ports.authSession.schoolId}:${this.ports.academicContext.yearId}:${this.kind}:${this.personId()}`;
     }
 
     async load(signal?: AbortSignal) {
         const identity = this.identity();
-        const schoolId = authSession.schoolId;
-        const academicYearId = academicContext.yearId;
+        const schoolId = this.ports.authSession.schoolId;
+        const academicYearId = this.ports.academicContext.yearId;
         const personId = this.personId();
         if (!schoolId || !academicYearId) {
             this.student = null;
@@ -43,9 +40,8 @@ export class AnnualProfileState {
         this.teacher = null;
         this.options = [];
         this.loadedIdentity = '';
-        const client = getBrowserSchoolClient();
         if (this.kind === 'student') {
-            const [profiles, options] = await Promise.all([client.entities.studentAcademicYearProfiles.list({ schoolId, academicYearId, studentId: personId }), listAllEntityPages(query => client.entities.placementStatuses.list(query), { baseQuery: { schoolId } })]);
+            const [profiles, options] = await Promise.all([this.ports.listStudentAcademicYearProfiles({ schoolId, academicYearId, studentId: personId }), listAllEntityPages(query => this.ports.listPlacementStatuses(query), { baseQuery: { schoolId } })]);
             signal?.throwIfAborted();
             if (identity !== this.identity())
                 return {};
@@ -54,7 +50,7 @@ export class AnnualProfileState {
             this.options = options.map(option => ({ ...option, label: option.name }));
         }
         else {
-            const [profiles, options] = await Promise.all([client.entities.teacherAcademicYearProfiles.list({ schoolId, academicYearId, teacherId: personId }), listAllEntityPages(query => client.entities.academicDisciplines.list(query), { baseQuery: { schoolId } })]);
+            const [profiles, options] = await Promise.all([this.ports.listTeacherAcademicYearProfiles({ schoolId, academicYearId, teacherId: personId }), listAllEntityPages(query => this.ports.listAcademicDisciplines(query), { baseQuery: { schoolId } })]);
             signal?.throwIfAborted();
             if (identity !== this.identity())
                 return {};
@@ -77,15 +73,14 @@ export class AnnualProfileState {
         hoursPeriod: TeacherProfile['hoursPeriod'];
         hoursPeriodLabel: string | null;
     }) {
-        if (input.personId !== this.personId() || input.academicYearId !== academicContext.yearId)
+        if (input.personId !== this.personId() || input.academicYearId !== this.ports.academicContext.yearId)
             return false;
         const identity = this.identity();
         this.busy = true;
         try {
-            const client = getBrowserSchoolClient();
-            const value = await runMutation<unknown>(() => this.kind === 'student'
-                ? client.commands.upsertStudentAcademicYearProfile({ studentId: input.personId, academicYearId: input.academicYearId, placementStatusId: input.placementStatusId, isRepeating: input.isRepeating })
-                : client.commands.upsertTeacherAcademicYearProfile({ teacherId: input.personId, academicYearId: input.academicYearId, disciplineIds: input.disciplineIds, declaredHours: input.declaredHours, hoursPeriod: input.hoursPeriod, hoursPeriodLabel: input.hoursPeriodLabel }), { versionKeys: ['students', 'teachers'] });
+            const value = await this.ports.runMutation<unknown>(() => this.kind === 'student'
+                ? this.ports.upsertStudentAcademicYearProfile({ studentId: input.personId, academicYearId: input.academicYearId, placementStatusId: input.placementStatusId, isRepeating: input.isRepeating })
+                : this.ports.upsertTeacherAcademicYearProfile({ teacherId: input.personId, academicYearId: input.academicYearId, disciplineIds: input.disciplineIds, declaredHours: input.declaredHours, hoursPeriod: input.hoursPeriod, hoursPeriodLabel: input.hoursPeriodLabel }), { versionKeys: ['students', 'teachers'] });
             if (!value || identity !== this.identity())
                 return false;
             await this.load();
@@ -102,9 +97,8 @@ export class AnnualProfileState {
             return false;
         this.busy = true;
         try {
-            const client = getBrowserSchoolClient();
             const identity = this.identity();
-            const value = await runMutation<unknown>(() => this.kind === 'student' ? client.commands.removeStudentAcademicYearProfile({ id }) : client.commands.removeTeacherAcademicYearProfile({ id }), { versionKeys: ['students', 'teachers'] });
+            const value = await this.ports.runMutation<unknown>(() => this.kind === 'student' ? this.ports.removeStudentAcademicYearProfile({ id }) : this.ports.removeTeacherAcademicYearProfile({ id }), { versionKeys: ['students', 'teachers'] });
             if (!value || identity !== this.identity())
                 return false;
             await this.load();

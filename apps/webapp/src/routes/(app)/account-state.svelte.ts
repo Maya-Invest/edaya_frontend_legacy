@@ -1,20 +1,19 @@
-import { updateStaffProfilePhotoMutation } from '$lib/api/mutations/profile-photo.mutations';
-import { resetAppShellBootstrap } from '$lib/auth/bootstrap-app';
-import { authSession } from '$lib/auth/session.svelte';
-import { appGoto, appPath } from '$lib/navigation/app-navigation';
+import type { AccountPort } from '$lib/application/account';
 import { getContext, setContext } from 'svelte';
 
 const KEY = Symbol('account-state');
 
 /** Shell-owned account actions shared by the mounted workspace. */
 export class AccountState {
+	constructor(private readonly ports: AccountPort) {}
+
 	async logout() {
-		resetAppShellBootstrap();
-		await authSession.logout();
-		await appGoto(appPath('/login'), { replaceState: true });
+		this.ports.resetAppShellBootstrap();
+		await this.ports.authSession.logout();
+		await this.ports.appGoto(this.ports.appPath('/login'), { replaceState: true });
 	}
 
-	performUpdateStaffProfilePhoto = (...args: Parameters<typeof updateStaffProfilePhotoMutation>) => updateStaffProfilePhotoMutation(...args);
+	performUpdateStaffProfilePhoto = (...args: Parameters<AccountPort['updateStaffProfilePhotoMutation']>) => this.ports.updateStaffProfilePhotoMutation(...args);
 }
 
 export function setAccountState(state: AccountState) {

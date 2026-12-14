@@ -94,13 +94,14 @@
 	$effect(() => {
 		const school = authSession.schoolId;
 		const subject = authSession.subjectId;
+		const scope = JSON.stringify([school, subject, authSession.userId, academicContext.yearId, academicContext.scopeGeneration, authSession.grants]);
 		if (!school || !subject || !open) {
 			importState.disconnect();
 			return;
 		}
 		const batchId = page.modals.target;
 		untrack(() => {
-			void importState.connect(batchId, `${school}:${subject}`);
+			void importState.connect(batchId, scope);
 		});
 		return () => importState.disconnect();
 	});

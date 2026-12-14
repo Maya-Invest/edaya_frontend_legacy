@@ -16,6 +16,7 @@
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import NotificationRouteModals from './components/NotificationRouteModals.svelte';
 	import NotificationTemplatesList from './components/NotificationTemplatesList.svelte';
+	import { composeNotifications } from './composition/notifications';
 	import { NOTIFICATION_MODALS, setNotificationModals } from './notifications-modals.svelte';
 	import {
 		NotificationsPageState,
@@ -24,7 +25,7 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const notificationsPage = new NotificationsPageState();
+	const notificationsPage = new NotificationsPageState(composeNotifications());
 	setNotificationsPageState(notificationsPage);
 	const modals = createUrlSyncedModals({
 		allowed: [...NOTIFICATION_MODALS],

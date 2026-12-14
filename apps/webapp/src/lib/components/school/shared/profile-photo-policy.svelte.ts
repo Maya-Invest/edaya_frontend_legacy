@@ -1,21 +1,20 @@
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
+import type { ProfilePhotoPolicyPort } from '$lib/application/profile-photo-policy';
 
-export function createProfilePhotoPolicy(open: () => boolean) {
+export function createProfilePhotoPolicy(ports: ProfilePhotoPolicyPort, open: () => boolean) {
  let maxBytes = $state<number>();
 let failed = $state(false);
 let loading = $state(false);
 let version = $state(0);
  $effect(() => {
   const active = open();
-const schoolId = authSession.schoolId;
+const schoolId = ports.authSession.schoolId;
 void version;
   let current = true;
 maxBytes = undefined;
 failed = false;
 loading = active;
   if (active) {
-void getBrowserSchoolClient().authorization.schoolCapabilities({}).then((policy) => {
+void ports.schoolCapabilities({}).then((policy) => {
  if (current && policy.active && policy.schoolId === schoolId)
 maxBytes = policy.profilePhotoMaxBytes;
 else if (current)

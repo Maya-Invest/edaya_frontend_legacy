@@ -1,20 +1,14 @@
-import type { AuthFailure, AuthOutcome, AuthTerms, OtpStart, PrimaryStatus } from '$lib/auth/client';
-import { authClient } from '$lib/auth/client';
-import { completeAuthSignIn } from '$lib/auth/complete-sign-in';
+import type { PasswordlessPort } from '$lib/application/passwordless';
+import type { AuthFailure, AuthOutcome, AuthTerms, OtpStart, PrimaryStatus } from '@edaya/web-auth';
 import { contactError, detectIdentifier } from '$lib/auth/detect-identifier';
-import { t } from '$lib/i18n';
 import { SvelteMap } from 'svelte/reactivity';
-import { get } from 'svelte/store';
 
-/**
- Smart workflow-owned credentials;
-only completed sessions are persisted.
- */
-export function completePasswordlessSignIn() {
-	return completeAuthSignIn('');
-}
-
+/** Only completed sessions are persisted. */
 export class PasswordlessPanelState {
+	constructor(private readonly ports: PasswordlessPort) {
+		this.now = ports.now();
+	}
+
 	terms = $state<AuthTerms | null>(null);
 	termsAccepted = $state(false);
 	renewRegistrationConsent = $state(false);
@@ -50,7 +44,7 @@ export class PasswordlessPanelState {
 		this.termsLoading = true;
 		this.termsLoadError = false;
 		try {
-			const { data, error } = await authClient.terms(locale);
+			const { data, error } = await this.ports.account.terms(locale);
 			if (request !== this.termsRequest)
 				return;
 			if (error || !data || typeof data.enforced !== 'boolean' || data.document === undefined || (data.enforced && !data.document) || (data.document && data.document.locale !== locale))
@@ -87,26 +81,26 @@ export class PasswordlessPanelState {
 			const termsAcceptance = this.terms?.enforced && document
 				? { version: document.version, locale: document.locale, accepted: true as const }
 				: undefined;
-			await this.run(() => authClient.completeRegistration({ challenge: offer.challenge, proof: offer.proof, termsAcceptance }), input.onComplete);
+			await this.run(() => this.ports.account.completeRegistration({ challenge: offer.challenge, proof: offer.proof, termsAcceptance }), input.onComplete);
 			return;
 		}
 		if (this.state === 'form' && !input.enroll) {
 			const identifier = detectIdentifier(input.email);
 			const error = contactError(identifier, this.phoneAvailable);
 			if (error || !identifier) {
-				this.error = get(t)(error ?? 'auth.invalidContact');
+				this.error = this.ports.translate(error ?? 'auth.invalidContact');
 				return;
 			}
 			const methods = this.eligiblePhoneMethods(identifier.value);
 			if ((identifier.kind === 'email' && !this.emailAvailable) || (identifier.kind === 'phone' && this.phoneMethods.length && !methods.length)) {
-				this.error = get(t)('notificationTemplates.methodUnavailable');
+				this.error = this.ports.translate('notificationTemplates.methodUnavailable');
 				return;
 			}
 			const selected = methods.includes(this.phoneMethod) ? this.phoneMethod : methods[0];
 			if (!input.link) {
 				this.setIdentity(input.email);
 				if (!this.termsReady) {
-					this.error = get(t)(this.termsLoadError ? 'auth.termsUnavailable' : 'auth.termsRequired');
+					this.error = this.ports.translate(this.termsLoadError ? 'auth.termsUnavailable' : 'auth.termsRequired');
 					return;
 				}
 			}
@@ -119,12 +113,12 @@ export class PasswordlessPanelState {
 		}
 		await this.run(() => {
 			if (this.state === 'form')
-				return authClient.enroll();
+				return this.ports.account.enroll();
 			if (this.state === 'primary_required')
-				return authClient.verifyOtp(this.challenge, this.code);
+				return this.ports.account.verifyOtp(this.challenge, this.code);
 			if (this.state === 'enrollment_required')
-				return authClient.confirmEnrollment(this.challenge, this.code);
-			return this.recovery ? authClient.recover(this.challenge, this.code) : authClient.verifyTotp(this.challenge, this.code);
+				return this.ports.account.confirmEnrollment(this.challenge, this.code);
+			return this.recovery ? this.ports.account.recover(this.challenge, this.code) : this.ports.account.verifyTotp(this.challenge, this.code);
 		}, input.onComplete);
 	}
 
@@ -134,7 +128,7 @@ export class PasswordlessPanelState {
 
 	expireRegistration() {
 		this.reset();
-		this.error = get(t)('auth.registrationExpired');
+		this.error = this.ports.translate('auth.registrationExpired');
 	}
 
 	state = $state<'registration_required' | 'form' | 'primary_required' | 'totp_required' | 'enrollment_required' | 'recovery_codes'>('form');
@@ -157,9 +151,9 @@ export class PasswordlessPanelState {
 	phoneMethods = $state<('whatsapp' | 'sms')[]>([]);
 	phoneMethod = $state<'whatsapp' | 'sms'>('whatsapp');
 	primary = $state<PrimaryStatus | null>(null);
-	now = $state(Date.now());
+	now = $state(0);
 	clockOffset = $state(0);
-	retryRequest = $state<(() => ReturnType<typeof authClient.startOtp>) | null>(null);
+	retryRequest = $state<(() => ReturnType<PasswordlessPort['account']['startOtp']>) | null>(null);
 	private polling = false;
 	private pendingRequests = new SvelteMap<string, string>();
 	private complete: (() => Promise<unknown>) | undefined;
@@ -179,7 +173,7 @@ export class PasswordlessPanelState {
 		return !this.busy && this.secondsRemaining === 0 && (this.primary?.alternatives?.includes(method) ?? (method === 'sms' && !!this.primary?.actions.sms));
 	}
 
-	async loadMethods(discover = authClient.methods) {
+	async loadMethods(discover = this.ports.account.methods) {
 		try {
 			const { data } = await discover();
 			const phone = data?.methods.find(method => method.kind === 'phone' && method.available === true);
@@ -197,8 +191,8 @@ export class PasswordlessPanelState {
 
 	private updatePrimary(data: PrimaryStatus) {
 		this.primary = data;
-		this.clockOffset = data.serverNow - Date.now();
-		this.now = Date.now();
+		this.clockOffset = data.serverNow - this.ports.now();
+		this.now = this.ports.now();
 	}
 
 	async poll() {
@@ -207,7 +201,7 @@ export class PasswordlessPanelState {
 		const challenge = this.challenge;
 		this.polling = true;
 		try {
-			const { data } = await authClient.statusOtp(challenge);
+			const { data } = await this.ports.account.statusOtp(challenge);
 			if (data && this.challenge === challenge && this.state === 'primary_required' && !this.busy)
 				this.updatePrimary(data);
 		}
@@ -216,8 +210,8 @@ export class PasswordlessPanelState {
 		}
 	}
 
-	private async sendRequest(key: string, action: (requestId: string) => ReturnType<typeof authClient.startOtp>) {
-		const requestId = this.pendingRequests.get(key) ?? crypto.randomUUID();
+	private async sendRequest(key: string, action: (requestId: string) => ReturnType<PasswordlessPort['account']['startOtp']>) {
+		const requestId = this.pendingRequests.get(key) ?? this.ports.newId();
 		this.pendingRequests.set(key, requestId);
 		const generation = this.generation;
 		const response = await action(requestId);
@@ -239,14 +233,14 @@ export class PasswordlessPanelState {
 	}
 
 	async begin(input: OtpStart & { recoveryEligible: boolean }, link: boolean, onComplete: () => Promise<unknown>) {
-		await this.run(() => this.sendRequest(JSON.stringify([link, input]), requestId => link ? authClient.linkIdentifier({ ...input, requestId }) : authClient.startOtp({ ...input, requestId })), onComplete);
+		await this.run(() => this.sendRequest(JSON.stringify([link, input]), requestId => link ? this.ports.account.linkIdentifier({ ...input, requestId }) : this.ports.account.startOtp({ ...input, requestId })), onComplete);
 	}
 
 	async resend(action: 'resend' | 'sms' | 'whatsapp', onComplete: () => Promise<unknown>) {
 		if (action === 'resend' ? !this.canResend : !this.canSwitch(action))
 			return;
 		const challenge = this.challenge;
-		await this.run(() => this.sendRequest(`${challenge}:${action}`, requestId => authClient.resendOtp(challenge, action, requestId)), onComplete);
+		await this.run(() => this.sendRequest(`${challenge}:${action}`, requestId => this.ports.account.resendOtp(challenge, action, requestId)), onComplete);
 	}
 
 	async run(action: () => Promise<{ data: AuthOutcome | null; error: AuthFailure | null }>, onComplete: () => Promise<unknown>) {
@@ -263,9 +257,9 @@ export class PasswordlessPanelState {
 				if (error?.code === 'delivery_unavailable') {
 					this.reset();
 					this.cooldownUntil = error.nextResendAt ?? 0;
-					this.clockOffset = (error.serverNow ?? Date.now()) - Date.now();
-					this.now = Date.now();
-					this.error = get(t)('auth.emailSendFailed');
+					this.clockOffset = (error.serverNow ?? this.ports.now()) - this.ports.now();
+					this.now = this.ports.now();
+					this.error = this.ports.translate('auth.emailSendFailed');
 					return;
 				}
 				if (this.registration) {
@@ -278,7 +272,7 @@ export class PasswordlessPanelState {
 						return;
 					}
 					if (error?.code === 'network_error' || (error?.status ?? 0) >= 500) {
-						const { data: session } = await authClient.getSession();
+						const { data: session } = await this.ports.account.getSession();
 						if (generation !== this.generation)
 							return;
 						const verifiedEmail = this.identifier;
@@ -286,12 +280,12 @@ export class PasswordlessPanelState {
 						if (session?.account.identifiers.some(id => id.kind === 'email' && id.value === verifiedEmail))
 							await onComplete();
 						else
-							this.error = get(t)('auth.restartVerification');
+							this.error = this.ports.translate('auth.restartVerification');
 						return;
 					}
 				}
 				if (this.retryRequest) {
-					this.error = get(t)('auth.sendUnconfirmed');
+					this.error = this.ports.translate('auth.sendUnconfirmed');
 					return;
 				}
 				this.reauthenticationRequired = error?.code === 'reauthentication_required';
@@ -302,7 +296,7 @@ export class PasswordlessPanelState {
 					await this.loadTerms(this.termsLocale);
 				}
 				if (error?.nextResendAt && this.primary)
-					this.updatePrimary({ ...this.primary, nextResendAt: error.nextResendAt, serverNow: error.serverNow ?? Date.now() });
+					this.updatePrimary({ ...this.primary, nextResendAt: error.nextResendAt, serverNow: error.serverNow ?? this.ports.now() });
 				return;
 			}
 			await this.apply(data, onComplete);
@@ -313,7 +307,7 @@ export class PasswordlessPanelState {
 	}
 
 	private formatAuthError(error: AuthFailure | null): string {
-		const translate = get(t);
+		const translate = this.ports.translate;
 		const code = error?.code;
 		if (code === 'terms_version_changed')
 			return translate('auth.termsChanged');
@@ -376,7 +370,7 @@ export class PasswordlessPanelState {
 				this.secret = data.secret;
 			}
 			else {
-				const enrollment = await authClient.enroll(data.challenge);
+				const enrollment = await this.ports.account.enroll(data.challenge);
 				if (enrollment.error)
 					this.error = enrollment.error.message;
 				else if (enrollment.data?.state === 'enrollment_required')

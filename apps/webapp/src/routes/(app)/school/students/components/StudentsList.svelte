@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { composeDirectoryColumns } from '$lib/composition/directory-columns';
 	import { provideCollectionPresentation } from '$lib/list/collection-presentation.svelte';
 
 	provideCollectionPresentation();
@@ -91,7 +92,7 @@
 	const listVisibleCount = $derived(listVisible.length);
 	const listHasMore = $derived(studentsPage.hasMore);
 	const selectionPool = $derived(studentsPage.students);
-	const directoryColumns = new DirectoryColumnsState('student');
+	const directoryColumns = new DirectoryColumnsState(composeDirectoryColumns(), 'student');
 	const columns = $derived<ListEntityTableColumn[]>([
 		{
 			key: 'identifier',

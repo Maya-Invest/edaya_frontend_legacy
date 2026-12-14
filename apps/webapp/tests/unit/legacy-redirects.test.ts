@@ -1,10 +1,6 @@
-import { expect, mock, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { isRedirect } from '@sveltejs/kit';
 import { loaderRedirectPaths } from '../../scripts/qa-matrix-exclusions';
-
-mock.module('$lib/auth/bootstrap', () => ({ bootstrapSession: async () => ({ session: { id: 'actor' } }) }));
-mock.module('$lib/auth/bootstrap-app', () => ({ bootstrapAppShell: async () => {} }));
-mock.module('$lib/academic/context.svelte', () => ({ academicContext: { gradeLevels: [{ name: 'Sixth', id: 'grade-6' }] } }));
 
 const query = '?q=lesson&gradeLevel=grade-6';
 const cases: [string, string, (301 | 307)?][] = [
@@ -48,7 +44,11 @@ for (const [route, location, status = 307] of cases) {
 		const url = new URL(path + query, 'http://localhost');
 		const { load } = await import(`../../src/routes/(app)/${route}/+page.ts`);
 		try {
-			await load({ params, url });
+			await load({ params, url }, {
+				bootstrapSession: async () => ({ session: { id: 'actor' } }),
+				bootstrapAppShell: async () => {},
+				gradeLevels: () => [{ name: 'Sixth', id: 'grade-6' }],
+			});
 		} catch (error) {
 			if (!isRedirect(error)) throw error;
 			expect(error.status).toBe(status);

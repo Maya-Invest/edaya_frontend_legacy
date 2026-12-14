@@ -2,9 +2,7 @@
 	import type { UserScopeSelection } from '$lib/api/grant-scopes';
 	import type { StaffProfileRole, StaffRoleOption } from '$lib/staff/staff-profile-roles';
 	import { page } from '$app/stores';
-	import { academicContext } from '$lib/academic/context.svelte';
 	import { permissionSelectionGrains, requiresSubjectClass, scopeSelectionsComplete } from '$lib/api/grant-scopes';
-	import { authSession } from '$lib/auth/session.svelte';
 	import Checkbox from '$lib/components/ui/checkbox/checkbox.svelte';
 	import FormModal from '$lib/components/ui/FormModal.svelte';
 	import Input from '$lib/components/ui/input/input.svelte';
@@ -19,7 +17,6 @@
 	import {
 		DEFAULT_STAFF_PROFILE_ROLE,
 		formatStaffRoleLabel,
-		loadSchoolStaffRoleOptions,
 		SELECTABLE_STAFF_PROFILE_ROLES,
 	} from '$lib/staff/staff-profile-roles';
 	import { get } from 'svelte/store';
@@ -32,6 +29,7 @@
 	} = $props();
 
 	const staffPage = getStaffPageState();
+	const schoolId = $derived(staffPage.staffScope().schoolId);
 
 	let busy = $state(false);
 	let validationError = $state('');
@@ -49,7 +47,6 @@
 	let phone = $state('');
 	let sendAccountInvitation = $state(true);
 	const formData = staffPage.creationPermissionData;
-	const schoolId = $derived(authSession.schoolId ?? academicContext.schools[0]?.id ?? '');
 	const permissionProfiles = $derived(formData.data?.profiles ?? []);
 	let permissionProfileId = $state('');
 	let customScopes = $state<UserScopeSelection[]>([]);
@@ -76,7 +73,7 @@
 		resetForm();
 		if (open) {
 			void formData.load(schoolId);
-			void loadSchoolStaffRoleOptions(schoolId, get(t)).then((options) => {
+			void staffPage.directory.roles(schoolId, get(t)).then((options) => {
 				roleOptions = options;
 				if (options.length > 0 && !options.some(option => option.value === profileRole)) {
 					profileRole = options[0]!.value;

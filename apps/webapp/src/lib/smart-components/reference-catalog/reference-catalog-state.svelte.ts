@@ -1,8 +1,6 @@
+import type { ReferenceCatalogPort } from '$lib/application/reference-catalog';
 import type { PageQueryRequest } from '$lib/queries/page-status';
 import { listAllEntityPages } from '$lib/api/entity-list-filters';
-import { runMutation } from '$lib/api/mutations/run-mutation';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
 import { listPageHasItems, resolvePageLoad } from '$lib/queries/page-status';
 
 export type ReferenceCatalogueKind = 'academicDisciplines' | 'placementStatuses' | 'staffRoles';
@@ -16,23 +14,22 @@ export interface ReferenceOption {
 export class ReferenceCatalogState {
     rows = $state<ReferenceOption[]>([]);
     busy = $state(false);
-    constructor(readonly kind: ReferenceCatalogueKind) {
+    constructor(private readonly ports: ReferenceCatalogPort, readonly kind: ReferenceCatalogueKind) {
     }
 
     async load(signal?: AbortSignal) {
-        const schoolId = authSession.schoolId;
+        const schoolId = this.ports.authSession.schoolId;
         if (!schoolId) {
             this.rows = [];
             return [];
         }
-        const client = getBrowserSchoolClient();
         const rows = this.kind === 'academicDisciplines'
-            ? (await listAllEntityPages(query => client.entities.academicDisciplines.list(query), { baseQuery: { schoolId } })).map(row => ({ ...row, label: row.name }))
+            ? (await listAllEntityPages(query => this.ports.listAcademicDisciplines(query), { baseQuery: { schoolId } })).map(row => ({ ...row, label: row.name }))
             : this.kind === 'placementStatuses'
-                ? (await listAllEntityPages(query => client.entities.placementStatuses.list(query), { baseQuery: { schoolId } })).map(row => ({ ...row, label: row.name }))
-                : (await listAllEntityPages(query => client.entities.staffRoles.list(query), { baseQuery: { schoolId } })).map(row => ({ ...row, label: row.name }));
+                ? (await listAllEntityPages(query => this.ports.listPlacementStatuses(query), { baseQuery: { schoolId } })).map(row => ({ ...row, label: row.name }))
+                : (await listAllEntityPages(query => this.ports.listStaffRoles(query), { baseQuery: { schoolId } })).map(row => ({ ...row, label: row.name }));
         signal?.throwIfAborted();
-        if (schoolId !== authSession.schoolId)
+        if (schoolId !== this.ports.authSession.schoolId)
             return [];
         this.rows = rows;
         return rows;
@@ -47,13 +44,12 @@ export class ReferenceCatalogState {
     }) {
         this.busy = true;
         try {
-            const client = getBrowserSchoolClient();
-            const id = input.id ?? crypto.randomUUID();
-            const value = await runMutation<unknown>(() => this.kind === 'academicDisciplines'
-                ? client.commands.configureAcademicDiscipline({ id, shortName: input.shortName, name: input.label, isActive: input.isActive })
+            const id = input.id ?? this.ports.newId();
+            const value = await this.ports.runMutation<unknown>(() => this.kind === 'academicDisciplines'
+                ? this.ports.configureAcademicDiscipline({ id, shortName: input.shortName, name: input.label, isActive: input.isActive })
                 : this.kind === 'placementStatuses'
-                    ? client.commands.configurePlacementStatus({ id, shortName: input.shortName, name: input.label, isActive: input.isActive })
-                    : client.commands.configureStaffRole({ id, shortName: input.shortName, name: input.label, isActive: input.isActive }), { versionKeys: ['subjects', 'teachers', 'students', 'staff'] });
+                    ? this.ports.configurePlacementStatus({ id, shortName: input.shortName, name: input.label, isActive: input.isActive })
+                    : this.ports.configureStaffRole({ id, shortName: input.shortName, name: input.label, isActive: input.isActive }), { versionKeys: ['subjects', 'teachers', 'students', 'staff'] });
             if (value === null)
                 return false;
             await this.load();
@@ -67,12 +63,11 @@ export class ReferenceCatalogState {
     async remove(id: string) {
         this.busy = true;
         try {
-            const client = getBrowserSchoolClient();
-            const value = await runMutation<unknown>(() => this.kind === 'academicDisciplines'
-                ? client.entities.academicDisciplines.delete({ id })
+            const value = await this.ports.runMutation<unknown>(() => this.kind === 'academicDisciplines'
+                ? this.ports.deleteAcademicDisciplines({ id })
                 : this.kind === 'placementStatuses'
-                    ? client.entities.placementStatuses.delete({ id })
-                    : client.entities.staffRoles.delete({ id }), { versionKeys: ['subjects', 'students', 'teachers', 'staff'] });
+                    ? this.ports.deletePlacementStatuses({ id })
+                    : this.ports.deleteStaffRoles({ id }), { versionKeys: ['subjects', 'students', 'teachers', 'staff'] });
             if (value === null)
                 return false;
             await this.load();

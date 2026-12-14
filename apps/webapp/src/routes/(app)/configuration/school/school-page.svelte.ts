@@ -1,116 +1,99 @@
-import type { SchoolRaw } from '$lib/api/school-data';
+import type { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import type { PageQueryRequest } from '$lib/queries/page-status';
-import type { School } from '$lib/types/school';
+import type { SchoolSettings, SchoolSettingsService } from './application/settings';
 import type { SchoolPageSlice } from './lib/school-helpers';
-import { academicContext } from '$lib/academic/context.svelte';
-import { listAllEntityPages } from '$lib/api/entity-list-filters';
-import { clearSchoolIssuanceAssetMutation, uploadSchoolIssuanceAssetMutation } from '$lib/api/mutations/issuance-asset.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { mapSchoolFromApi } from '$lib/api/school-data';
-import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { resolvePageLoad } from '$lib/queries/page-status';
 import { getContext, setContext } from 'svelte';
-import { loadSchoolSlice, querySchoolListPage } from './lib/school-queries';
-import { runSchoolRouteMutation } from './lib/school-route-mutation';
+import { querySchoolListPage } from './lib/school-queries';
 
-const SCHOOL_VERSION_FAMILIES = ['school', 'documents'] as const;
 const SCHOOL_PAGE_STATE_KEY = Symbol('school-page-state');
 export type { SchoolPageSlice };
 export type PublicBrandingPurpose = 'school.logo' | 'school.crest';
+type Versions = Pick<RouteVersionSnapshot, 'isStale' | 'markLoaded'>;
+
 export class SchoolPageState {
-    performUploadSchoolIssuanceAsset = (...args: Parameters<typeof uploadSchoolIssuanceAssetMutation>) => uploadSchoolIssuanceAssetMutation(...args);
-    performClearSchoolIssuanceAsset = (...args: Parameters<typeof clearSchoolIssuanceAssetMutation>) => clearSchoolIssuanceAssetMutation(...args);
-    slice = $state<SchoolPageSlice | null>(null);
-    private readonly versions = new RouteVersionSnapshot(SCHOOL_VERSION_FAMILIES);
-    applySlice(data: SchoolPageSlice) {
-        this.slice = data;
-        this.versions.markLoaded();
-    }
+	slice = $state<SchoolPageSlice | null>(null);
+	periodChoices = $state<{ id: string; label: string }[]>([]);
+	private revision = 0;
 
-    clear() {
-        this.slice = null;
-    }
+	constructor(private readonly service: SchoolSettingsService & { versions: Versions }) {}
 
-    get school() {
-        return this.slice?.school ?? null;
-    }
+	performUploadSchoolIssuanceAsset = (input: Parameters<SchoolSettingsService['upload']>[0]) => this.service.upload(input);
+	performClearSchoolIssuanceAsset = (input: Parameters<SchoolSettingsService['remove']>[0]) => this.service.remove(input);
 
-    get raw() {
-        return this.slice?.raw ?? null;
-    }
+	clear() {
+		this.revision++;
+		this.slice = null;
+		this.periodChoices = [];
+	}
 
-    applyProfile(data: {
-        school: School;
-        raw: SchoolRaw;
-    }) {
-        this.slice = data;
-    }
+	dispose() {
+		this.service.dispose();
+		this.clear();
+	}
 
-    queryListPage() {
-        return querySchoolListPage(this);
-    }
+	get school() {
+		return this.slice?.school ?? null;
+	}
 
-    async refreshSlice() {
-        const data = await loadSchoolSlice();
-        this.applySlice(data);
-    }
+	get raw() {
+		return this.slice?.raw ?? null;
+	}
 
-    async invalidateIfStale() {
-        if (!this.versions.isStale()) {
-            return;
-        }
-        await this.refreshSlice();
-    }
+	queryListPage() {
+		return querySchoolListPage(this);
+	}
 
-    periodChoices = $state<{
-        id: string;
-        label: string;
-    }[]>([]);
+	async refreshSlice(signal?: AbortSignal) {
+		const request = ++this.revision;
+		const current = this.service.capture();
+		const data = await this.service.read();
+		signal?.throwIfAborted();
+		if (request === this.revision && current()) {
+			this.slice = data;
+			this.service.versions.markLoaded();
+		}
+		return data;
+	}
 
-    periodChoicesQuery = (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
-        empty: () => ({}),
-        hasItems: () => true,
-        load: async (signal) => {
-            const schoolId = this.raw?.id;
-            if (!schoolId)
-                return {};
-            const rows = await listAllEntityPages(query => getBrowserSchoolClient().entities.periodDefinitions.list(query), { baseQuery: { schoolId } });
-            signal.throwIfAborted();
-            if (schoolId === this.raw?.id)
-                this.periodChoices = rows.map(row => ({ id: row.id, label: `${row.name} · ${row.startTime}–${row.endTime}` }));
-            return {};
-        },
-    }, request);
+	async invalidateIfStale() {
+		if (this.service.versions.isStale())
+			await this.refreshSlice();
+	}
 
-    async updateSettings(input: Partial<Pick<SchoolRaw, 'name' | 'shortName' | 'timeZone' | 'financeCurrency' | 'city' | 'country' | 'issuingName' | 'postalAddress' | 'phone' | 'email' | 'schoolCode' | 'publicBrandingPurposes' | 'enforceScheduleConflicts' | 'timetableEnforceWorkloadFulfillment' | 'timetableExcludeBreakSlots' | 'timetableMinDayGapSameSubject' | 'timetablePreferredPeriodDefinitionIds' | 'timetableAllowUnassignedTeacherPlacements' | 'timetableUseHomeroomTeacherFallback' | 'timetableGenerationMode' | 'timetableMinPeriodSpan' | 'timetableMaxPeriodSpan'>> & {
-        successMessage?: string;
-    }): Promise<boolean> {
-        const current = this.raw;
-        if (!current)
-            return false;
-        const { successMessage, ...fields } = input;
-        const patch = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined).map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]));
-        const result = await runSchoolRouteMutation({
-            request: async () => {
-                const saved = await getBrowserSchoolClient().commands.updateSchoolConfiguration({ schoolId: current.id, ...patch });
-                return { school: mapSchoolFromApi(saved), raw: saved };
-            },
-            successMessage,
-            onSuccess: (data) => {
-                academicContext.updateSchool(data.school);
-                this.applyProfile(data);
-            },
-        });
-        return result !== null;
-    }
+	periodChoicesQuery = (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
+		empty: () => ({}),
+		hasItems: () => true,
+		load: async (signal) => {
+			const schoolId = this.raw?.id;
+			if (!schoolId)
+				return {};
+			const current = this.service.capture();
+			const rows = await this.service.periods(schoolId);
+			signal.throwIfAborted();
+			if (current() && schoolId === this.raw?.id)
+				this.periodChoices = rows;
+			return {};
+		},
+	}, request);
 
-    updatePublicBranding(purposes: PublicBrandingPurpose[]) {
-        return this.updateSettings({ publicBrandingPurposes: purposes });
-    }
+	async updateSettings(input: SchoolSettings) {
+		if (!this.raw)
+			return false;
+		return this.service.save(this.raw.id, input, (data) => {
+			this.revision++;
+			this.slice = data;
+		});
+	}
+
+	updatePublicBranding(purposes: PublicBrandingPurpose[]) {
+		return this.updateSettings({ publicBrandingPurposes: purposes });
+	}
 }
+
 export function setSchoolPageState(state: SchoolPageState) {
-    setContext(SCHOOL_PAGE_STATE_KEY, state);
+	setContext(SCHOOL_PAGE_STATE_KEY, state);
 }
 export function getSchoolPageState() {
-    return getContext<SchoolPageState>(SCHOOL_PAGE_STATE_KEY);
+	return getContext<SchoolPageState>(SCHOOL_PAGE_STATE_KEY);
 }

@@ -1,7 +1,6 @@
 import type { components } from '$lib/api/schema';
 import type { PageQueryRequest } from '../../../lib/teacher-page-status';
 import type { TeachersPageState } from '../../../teachers-page.svelte';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { getContext, setContext } from 'svelte';
 import { resolveTeacherPageLoad } from '../../../lib/teacher-page-status';
 import { teacherDetailIdFromUrl } from '../../../lib/teacher-selectors';
@@ -70,15 +69,11 @@ export class TeacherAvailabilityTabState {
 
 				const page = this.getPage();
 				const academicYearId = page.teacherScope().academicYearId;
-				const unavailabilities = academicYearId
-					? await getBrowserSchoolClient().entities.teacherUnavailabilities.list({
-							teacherId,
-							academicYearId,
-							$orderBy: [{ field: 'effectiveFrom', direction: 'asc' }],
-						})
-					: [];
-
+				const identity = page.directory.identity();
+				const unavailabilities = academicYearId ? await page.directory.unavailable(teacherId, academicYearId) : [];
 				signal.throwIfAborted();
+				if (identity !== page.directory.identity())
+					return {};
 				this.slice = { teacherId, unavailabilities: unavailabilities ?? [] };
 				page.seedTeacherUnavailabilities(teacherId, unavailabilities ?? []);
 				return {};

@@ -7,7 +7,9 @@
 	import { t } from '$lib/i18n';
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import ReconciliationList from './components/ReconciliationList.svelte';
+	import { composeReconciliation } from './composition/reconciliation';
 	import {
 		ReconciliationPageState,
 		setReconciliationPageState,
@@ -15,7 +17,8 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const reconciliationPage = new ReconciliationPageState();
+	const reconciliationPage = new ReconciliationPageState(composeReconciliation());
+	onDestroy(() => reconciliationPage.dispose());
 	setReconciliationPageState(reconciliationPage);
 	registerVersionInvalidation(reconciliationPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

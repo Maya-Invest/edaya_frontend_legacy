@@ -11,12 +11,13 @@
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import { onDestroy } from 'svelte';
 	import NotificationDeliveriesList from './components/NotificationDeliveriesList.svelte';
+	import { composeNotificationLog } from './composition/notification-log';
 	import { queryNotificationLogPage } from './lib/notification-log-queries';
 	import { NotificationLogPageState, setNotificationLogPageState } from './notification-log-page.svelte';
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const logPage = new NotificationLogPageState(() => $page.url);
+	const logPage = new NotificationLogPageState(composeNotificationLog(), () => $page.url);
 	setNotificationLogPageState(logPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);
 	onDestroy(() => logPage.dispose());

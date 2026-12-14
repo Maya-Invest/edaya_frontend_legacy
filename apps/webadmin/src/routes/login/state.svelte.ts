@@ -1,15 +1,13 @@
+import type { Administration } from '$lib/composition/context';
 import type { AuthOutcome, AuthTerms, PrimaryStatus } from '@edaya/web-auth';
 import type { components } from '@maya-invest/edaya-api-client/schema';
-import { goto } from '$app/navigation';
-import { resolve } from '$app/paths';
-import { page } from '$app/state';
-import { authClient, adminSession } from '$lib/api/client';
 import { safeReturnPath } from '$lib/auth/platform-session';
 import { ui } from '$lib/ui.svelte';
 import { onMount } from 'svelte';
 import { fromStore } from 'svelte/store';
 
-export function createLoginState() {
+export function createLoginState(dependencies: Pick<Administration, 'navigation' | 'adminSession' | 'authClient' | 'now' | 'every' | 'id'>) {
+	const { adminSession, authClient } = dependencies;
 	const admission = fromStore(adminSession);
 	let value = $state('');
 	let kind = $state<'email' | 'phone'>('email');
@@ -26,8 +24,8 @@ export function createLoginState() {
 	let revision = $state(0);
 	let alive = true;
 	let generation = 0;
-	let now = $state(Date.now());
-	let receivedAt = $state(Date.now());
+	let now = $state(dependencies.now());
+	let receivedAt = $state(dependencies.now());
 	const primary = $derived(outcome?.state === 'primary_required' ? outcome : null);
 	const resendAllowed = $derived.by(() => {
 		if (!primary || primary.lifecycle !== 'pending') {
@@ -39,11 +37,11 @@ export function createLoginState() {
 		return now - receivedAt >= primary.nextResendAt - primary.serverNow;
 	});
 	onMount(() => {
-		const timer = setInterval(() => (now = Date.now()), 1000);
+		const cancel = dependencies.every(() => (now = dependencies.now()), 1000);
 		return () => {
 			alive = false;
 			generation++;
-			clearInterval(timer);
+			cancel();
 		};
 	});
 	$effect(() => {
@@ -74,13 +72,13 @@ export function createLoginState() {
 	async function complete() {
 		await adminSession.restore();
 		if (alive) {
-			await goto(resolve(safeReturnPath(page.url.searchParams.get('returnTo')) as '/'), { replaceState: true });
+			await dependencies.navigation.go(safeReturnPath(dependencies.navigation.url.searchParams.get('returnTo')), { replaceState: true });
 		}
 	}
 	async function apply(next: AuthOutcome) {
 		outcome = next;
 		code = '';
-		receivedAt = Date.now();
+		receivedAt = dependencies.now();
 		recovery = false;
 		if (next.state === 'complete') {
 			recoveryCodes = next.recoveryCodes ?? [];
@@ -136,7 +134,7 @@ export function createLoginState() {
 					kind,
 					value: value.trim(),
 					locale: ui.locale,
-					requestId: crypto.randomUUID(),
+					requestId: dependencies.id(),
 					...(terms?.enforced && terms.document
 						? {
 							termsAcceptance: {
@@ -206,7 +204,7 @@ export function createLoginState() {
 			}
 			else {
 				outcome = result.data as PrimaryStatus;
-				receivedAt = Date.now();
+				receivedAt = dependencies.now();
 			}
 		}
 		finally {
@@ -229,7 +227,7 @@ export function createLoginState() {
 	return {
 		retry: () => revision++,
 		resend: () => primary
-			? run(() => authClient.resendOtp(primary!.challenge, 'resend', crypto.randomUUID()))
+			? run(() => authClient.resendOtp(primary!.challenge, 'resend', dependencies.id()))
 			: Promise.resolve(),
 		get admission() {
 			return admission.current;

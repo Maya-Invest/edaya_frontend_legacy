@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { composeDirectoryColumns } from '$lib/composition/directory-columns';
 	import { provideCollectionPresentation } from '$lib/list/collection-presentation.svelte';
 
 	provideCollectionPresentation();
@@ -52,7 +53,7 @@
 	const listVisible = $derived(usesFullRoster ? windowed.visible : filtered);
 	const listVisibleCount = $derived(listVisible.length);
 	const selectionPool = $derived([...guardiansPage.guardians, ...guardiansPage.fullRosterGuardians]);
-	const directoryColumns = new DirectoryColumnsState('guardian');
+	const directoryColumns = new DirectoryColumnsState(composeDirectoryColumns(), 'guardian');
 	const columns = $derived<ListEntityTableColumn[]>([
 		{ key: 'name', label: $t('people.name'), span: 4, sortable: true },
 		{ key: 'phone', label: $t('common.phone'), span: 3, spanInSelectionMode: 2, sortable: true },

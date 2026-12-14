@@ -7,6 +7,7 @@
 	import Label from '$lib/components/ui/label/label.svelte';
 	import PermissionGate from '$lib/components/ui/PermissionGate.svelte';
 	import SelectField from '$lib/components/ui/SelectField.svelte';
+	import { accountLinks } from '$lib/composition/account-linking';
 	import { t } from '$lib/i18n';
 	import { Mail, ShieldCheck, User } from '$lib/icons';
 	import { tick, untrack } from 'svelte';
@@ -22,7 +23,7 @@
 		displayName: string;
 		flat?: boolean;
 	} = $props();
-	const state = new AccountLinkingState(() => ({ kind, targetId, subjectId, contactEmail, contactPhone, displayName }));
+	const state = new AccountLinkingState(() => ({ kind, targetId, subjectId, contactEmail, contactPhone, displayName }), accountLinks);
 	// Refreshing the same profile must preserve its open invitation dialog.
 	const invitationTarget = $derived(JSON.stringify([kind, targetId, subjectId]));
 	const linkStatus = $derived(state.linkStatus);

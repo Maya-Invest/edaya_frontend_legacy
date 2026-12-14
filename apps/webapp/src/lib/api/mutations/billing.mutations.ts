@@ -1,14 +1,12 @@
 import type {
 	AllocationPlan,
-	AutoBillingConfiguration,
-	CatalogServiceCategory,
-	OneTimeBillingTerms,
 	PaymentMethod,
 } from '$lib/api/finance-types';
 import { academicContext } from '$lib/academic/context.svelte';
 import { financeCommand } from '$lib/api/finance-client';
 import { runMutation } from '$lib/api/mutations/run-mutation';
 import { getBrowserSchoolClient } from '$lib/api/school-client';
+import { createServiceCatalog } from '$lib/application/service-catalog';
 import { authSession } from '$lib/auth/session.svelte';
 import { t } from '$lib/i18n';
 import { toast } from '$lib/toast.svelte';
@@ -18,79 +16,17 @@ function newId(prefix: string): string {
 	return `${prefix}-${Date.now().toString(36)}`;
 }
 
-export async function createCatalogServiceMutation(input: {
-	name: string;
-	shortName?: string;
-	description?: string | null;
-	category: CatalogServiceCategory;
-	amount: number;
-	currency?: string;
-	autoBilling?: AutoBillingConfiguration;
-	billingTerms?: OneTimeBillingTerms;
-	status?: 'draft' | 'active';
-	successMessage?: string;
-}): Promise<string | null> {
-	const client = getBrowserSchoolClient();
-	const schoolId = authSession.schoolId;
-	const academicYearId = academicContext.yearId;
-	if (!schoolId || !academicYearId) {
-		toast.error(get(t)('fee.noContext'));
-		return null;
-	}
-
-	const currency = authSession.school?.financeCurrency;
-	if (!currency) {
-		toast.error(get(t)('finance.currencyRequired'));
-		return null;
-	}
-	const id = newId('svc');
-	const result = await runMutation(() => financeCommand(client, 'createCatalogService', 'create-catalog-service', {
-		id,
-		academicYearId,
-		name: input.name.trim(),
-		shortName: input.shortName,
-		description: input.description ?? undefined,
-		category: input.category,
-		autoBilling: input.autoBilling ?? { mode: 'off' },
-		defaultPrice: input.amount,
-		currency: input.currency?.trim() || currency,
-		billingTerms: input.billingTerms ?? { kind: 'one_time', installments: [] },
-		status: input.status ?? 'active',
-	}), {
-		successMessage: input.successMessage,
-		versionKeys: ['fees', 'billing', 'payments'],
-	});
-	return result ? id : null;
-}
-
-export async function updateCatalogServiceMutation(input: {
-	id: string;
-	name?: string;
-	shortName?: string;
-	description?: string | null;
-	category?: CatalogServiceCategory;
-	amount?: number;
-	autoBilling?: AutoBillingConfiguration;
-	billingTerms?: OneTimeBillingTerms;
-	successMessage?: string;
-}): Promise<boolean> {
-	const client = getBrowserSchoolClient();
-	const result = await runMutation(() => financeCommand(client, 'updateCatalogService', 'update-catalog-service', {
-		requestId: crypto.randomUUID(),
-		id: input.id,
-		name: input.name?.trim(),
-		shortName: input.shortName,
-		description: input.description,
-		category: input.category,
-		defaultPrice: input.amount,
-		autoBilling: input.autoBilling,
-		billingTerms: input.billingTerms,
-	}), {
-		successMessage: input.successMessage,
-		versionKeys: ['fees', 'billing', 'payments'],
-	});
-	return result !== null;
-}
+export const { createCatalogServiceMutation, updateCatalogServiceMutation } = createServiceCatalog({
+	schoolId: () => authSession.schoolId,
+	yearId: () => academicContext.yearId,
+	currency: () => authSession.school?.financeCurrency,
+	serviceId: () => newId('svc'),
+	requestId: () => crypto.randomUUID(),
+	error: key => toast.error(get(t)(key)),
+	runMutation,
+	create: input => financeCommand(getBrowserSchoolClient(), 'createCatalogService', 'create-catalog-service', input),
+	update: input => financeCommand(getBrowserSchoolClient(), 'updateCatalogService', 'update-catalog-service', input),
+});
 
 export async function activateCatalogServiceMutation(input: {
 	id: string;

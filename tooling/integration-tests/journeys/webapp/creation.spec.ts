@@ -1,0 +1,45 @@
+import { checkpoint } from '../../coverage/checkpoint'
+import { expect, provision, test } from '../../fixtures/browser'
+
+test.use({ seed: 'invited' })
+test('W02 configure and provision the school, then reopen the dashboard', async ({ scenario }) => {
+  const page = await provision(scenario, true)
+  await expect(page.locator('#school-health-title')).toBeVisible()
+  await page.reload()
+  await expect(page.locator('#school-health-title')).toBeVisible()
+  expect((await scenario.inspect()).calls.filter(path => path.endsWith('/onboarding/provision'))).toHaveLength(1)
+  checkpoint('provision-once')
+})
+
+test('W35 bootstrap retry after provisioning keeps the first school', async ({ scenario }) => {
+  const page = await provision(scenario, false, true)
+  await expect(page.locator('#school-health-title')).toBeVisible()
+})
+
+test('W36 reject an invalid email code, then restore onboarding in a second tab', async ({ scenario }) => {
+  const page = await scenario.open()
+  await page.goto(`${scenario.staff}/login?panel=signup`)
+  await page.locator('[data-testid="auth-identifier"]:visible').fill('invited-school-owner@edaya.test')
+  await expect(page.locator('input[type="password"]')).toHaveCount(0)
+  const submit = page.locator('[data-testid="auth-submit"]:visible')
+  await submit.click()
+  const code = page.locator('[data-testid="auth-code"]:visible')
+  await code.fill('000000')
+  await submit.click()
+  await expect(page.getByRole('alert').first()).toBeVisible()
+  await expect(page).toHaveURL(/\/login/)
+  await code.fill('314159')
+  await submit.click()
+  await expect(page).toHaveURL(/\/onboarding/)
+  checkpoint('email-proof')
+  const { mailbox } = await scenario.inspect()
+  await page.goto(`${scenario.staff}/invite/school-creation/link#token=${encodeURIComponent(mailbox)}`)
+  await page.getByRole('button', { name: 'Accept invitation', exact: true }).click()
+  await expect(page.locator('#onboarding-school-name')).toBeVisible()
+  const tab = await page.context().newPage()
+  await tab.clock.setFixedTime(new Date('2026-12-13T12:00:00Z'))
+  await tab.goto(`${scenario.staff}/onboarding`)
+  await expect(tab.locator('#onboarding-school-name')).toBeVisible()
+  await expect(page.locator('#onboarding-school-name')).toBeVisible()
+  checkpoint('second-tab')
+})

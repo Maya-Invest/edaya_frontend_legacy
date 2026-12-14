@@ -4,7 +4,6 @@
 	provideCollectionPresentation();
 	import { page } from '$app/stores';
 	import { academicContext } from '$lib/academic/context.svelte';
-	import { billingFilters, readAllPayments } from '$lib/api/finance-workspace';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import FilterSelect from '$lib/components/ui/filter-select.svelte';
 	import FilterPanel from '$lib/components/ui/FilterPanel.svelte';
@@ -16,6 +15,7 @@
 	import RowActionMenu from '$lib/components/ui/RowActionMenu.svelte';
 	import RowActionMenuItem from '$lib/components/ui/RowActionMenuItem.svelte';
 	import { downloadDocumentLabel } from '$lib/documents/titles';
+	import { billingFilters } from '$lib/finance/filters';
 	import { formatMinorUnits } from '$lib/finance/money';
 	import { locale, t } from '$lib/i18n';
 	import { Check, Clock, RotateCcw } from '$lib/icons';
@@ -33,6 +33,7 @@
 	import ReversePaymentFormModal from './ReversePaymentFormModal.svelte';
 
 	const paymentPage = getPaymentPageState();
+	const readAllPayments = paymentPage.readAllPayments;
 	const students = $derived(paymentPage.students);
 	const payments = $derived(paymentPage.payments);
 	const classes = $derived(academicContext.classes);

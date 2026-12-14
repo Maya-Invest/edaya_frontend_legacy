@@ -54,20 +54,7 @@
 
 	async function toggleOffered(event: Event, subject: Subject) {
 		event.stopPropagation();
-		const next = !(subject.isOffered ?? true);
-		const ok = await teachingPage.performSetClassSubjectOffered({
-			classSubjectId: subject.id,
-			isOffered: next,
-			expectedParticipationRevision: subject.participationRevision ?? 0,
-			successMessage: get(t)('subjects.offeredUpdated'),
-		});
-		if (ok) {
-			teachingPage.patchSubject(subject.id, {
-				isOffered: next,
-				participationRevision: (subject.participationRevision ?? 0) + 1,
-			});
-			await teachingPage.refreshSlice(classId);
-		}
+		await teachingPage.toggleOffering(subject, get(t)('subjects.offeredUpdated'), classId);
 	}
 
 	const dotColor: Record<Subject['color'], string> = {

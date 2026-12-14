@@ -14,11 +14,13 @@
 	import { hasPermission } from '$lib/permissions';
 	import SubjectEnrollmentModal from '$lib/smart-components/subject-enrollment/SubjectEnrollmentModal.svelte';
 	import { getTeachingPageState } from '../../../teaching-page.svelte';
-	import { loadSubjectRosterCandidates, SubjectStudentsState } from './subject-students.svelte';
+	import { composeSubjectStudents } from './composition/subject-students';
+	import { SubjectStudentsState } from './subject-students.svelte';
 
 	const teachingPage = getTeachingPageState();
 	const optional = $derived(Boolean(teachingPage.selected?.isOptional && teachingPage.selected?.isOffered));
-	const participationState = new SubjectStudentsState();
+	const participationState = new SubjectStudentsState(composeSubjectStudents());
+	const loadSubjectRosterCandidates = participationState.loadCandidates;
 	registerVersionInvalidation(participationState);
 	const id = $derived($page.params.id ?? '');
 	const query = $derived(participationState.query(id));

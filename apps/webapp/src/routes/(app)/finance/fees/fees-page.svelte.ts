@@ -1,30 +1,74 @@
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { PageQueryRequest } from '$lib/queries/page-status';
 import type { Fee } from '$lib/types/school';
+import type { FeePort } from '../application/finance';
+import type { AutoBillingPort } from './application/auto-billing';
 import type { FeesPageSlice } from './lib/fees-helpers';
-import { academicContext } from '$lib/academic/context.svelte';
-import { catalogServicesEntity } from '$lib/api/finance-client';
-import { mapFees } from '$lib/api/finance-data';
-import { financeReadKey, readFinanceOverview } from '$lib/api/finance-workspace';
-import { enrollStudentInServiceMutation, enrollStudentsInServiceMutation } from '$lib/api/mutations/billing.mutations';
-import { activateCatalogServiceMutation, archiveCatalogServiceMutation, createCatalogServiceMutation, updateCatalogServiceMutation } from '$lib/api/mutations/fee.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
-import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { resolvePageLoad } from '$lib/queries/page-status';
 import { getContext, setContext } from 'svelte';
+import { feeCatalog } from '../application/finance';
 import { FeeAutoBillingState } from './lib/auto-billing-state.svelte';
-import { loadFeesSlice, queryFeesListPage } from './lib/fees-queries';
+import { queryFeesListPage } from './lib/fees-queries';
 
 const FEES_VERSION_FAMILIES = ['fees', 'billing', 'payments'] as const satisfies readonly EntityVersionKey[];
 const FEES_PAGE_STATE_KEY = Symbol('fees-page-state');
 export type { FeesPageSlice };
 export class FeesPageState {
+    private disposed = false;
+    private generation = 0;
+    private listRequest = 0;
+    financeReadKey = (part: string) => this.port.key(part);
+
+    private current() {
+        const generation = this.generation;
+        const identity = this.port.identity();
+        return () => !this.disposed && generation === this.generation && identity === this.port.identity();
+    }
+
+    async loadList(_url?: URL, signal?: AbortSignal) {
+        const current = this.current();
+        const key = this.financeReadKey('list');
+        const data = await feeCatalog(this.port);
+        signal?.throwIfAborted();
+        if (signal && (!current() || key !== this.financeReadKey('list')))
+            throw new DOMException('Scope changed', 'AbortError');
+        return data;
+    }
+
     drawerReadyId = $state<string | null>(null);
-    readonly autoBilling = new FeeAutoBillingState();
+    readonly autoBilling: FeeAutoBillingState;
+    constructor(autoBilling: AutoBillingPort, private readonly port: FeePort) {
+        this.versions = port.versions(FEES_VERSION_FAMILIES);
+        this.autoBilling = new FeeAutoBillingState(autoBilling);
+    }
+
+    dispose() {
+        this.disposed = true;
+        this.autoBilling.dispose();
+        this.clear();
+    }
+
     autoBillingFeeId = $state<string | null>(null);
-    slice = $state<FeesPageSlice | null>(null);
-    detail = $state<Fee | null>(null);
+    private sliceValue = $state<{ scope: string; value: FeesPageSlice } | null>(null);
+    get slice() {
+        const current = this.sliceValue;
+        return current && current.scope === this.port.identity() ? current.value : null;
+    }
+
+    private set slice(value: FeesPageSlice | null) {
+        this.sliceValue = value ? { scope: this.port.identity(), value } : null;
+    }
+
+    private detailValue = $state<{ scope: string; value: Fee } | null>(null);
+    get detail() {
+        const current = this.detailValue;
+        return current && current.scope === this.port.identity() ? current.value : null;
+    }
+
+    private set detail(value: Fee | null) {
+        this.detailValue = value ? { scope: this.port.identity(), value } : null;
+    }
+
     get billing() {
         return [];
     }
@@ -33,22 +77,25 @@ export class FeesPageState {
         return undefined;
     }
 
-    async enrollStudent(input: Parameters<typeof enrollStudentInServiceMutation>[0]) {
-        return enrollStudentInServiceMutation(input);
+    async enrollStudent(input: Parameters<FeePort['enroll']>[0]) {
+        return this.port.enroll(input);
     }
 
-    async enrollStudents(input: Parameters<typeof enrollStudentsInServiceMutation>[0]) {
-        return enrollStudentsInServiceMutation(input);
+    async enrollStudents(input: Parameters<FeePort['enrollMany']>[0]) {
+        return this.port.enrollMany(input);
     }
 
     queryDetail(id: () => string) {
         return (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
             empty: () => ({ fee: null as Fee | null }),
             load: async (signal) => {
-                const year = academicContext.yearId;
-                const raw = await catalogServicesEntity(getBrowserSchoolClient()).get(id());
+                const year = this.port.scope().academicYearId;
+                const current = this.current();
+                const feeId = id();
+                const fee = await this.port.fee(feeId);
                 signal.throwIfAborted();
-                const fee = mapFees([raw])[0] ?? null;
+                if (!current() || id() !== feeId)
+                    throw new DOMException('Scope changed', 'AbortError');
                 if (fee?.academicYearId !== year)
                     throw new Error('Fee not found');
                 this.detail = fee;
@@ -58,15 +105,20 @@ export class FeesPageState {
         }, request);
     }
 
-    private readonly versions = new RouteVersionSnapshot(FEES_VERSION_FAMILIES);
+    private readonly versions;
     applySlice(data: FeesPageSlice) {
+        if (this.disposed)
+            return;
         this.slice = data;
+        this.listRequest++;
         this.versions.markLoaded();
     }
 
     clear() {
         this.drawerReadyId = null;
         this.slice = null;
+        this.generation++;
+        this.listRequest++;
         this.detail = null;
         this.autoBillingFeeId = null;
     }
@@ -114,9 +166,9 @@ export class FeesPageState {
 
     queryOverview(feeId?: string) {
         return (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
-            empty: () => ({ overview: null as Awaited<ReturnType<typeof readFinanceOverview>> | null }),
+            empty: () => ({ overview: null as Awaited<ReturnType<FeePort['overview']>> | null }),
             load: async (signal) => {
-                const overview = await readFinanceOverview(feeId);
+                const overview = await this.port.overview(feeId);
                 signal.throwIfAborted();
                 return { overview };
             },
@@ -129,9 +181,13 @@ export class FeesPageState {
     }
 
     async refreshSlice() {
-        const key = financeReadKey('fees');
-        const data = await loadFeesSlice();
-        if (key === financeReadKey('fees'))
+        if (this.disposed)
+            return;
+        const key = this.financeReadKey('fees');
+        const current = this.current();
+        const request = ++this.listRequest;
+        const data = await this.loadList();
+        if (current() && request === this.listRequest && key === this.financeReadKey('fees'))
             this.applySlice(data);
     }
 
@@ -153,7 +209,8 @@ export class FeesPageState {
         autoBilling?: Fee['autoBilling'];
         successMessage?: string;
     }): Promise<string | null> {
-        const id = await createCatalogServiceMutation({
+        const current = this.current();
+        const id = await this.port.create({
             name: input.name,
             shortName: input.shortName,
             description: input.description,
@@ -165,6 +222,8 @@ export class FeesPageState {
             status: 'active',
             successMessage: input.successMessage,
         });
+        if (!current())
+            return null;
         if (id) {
             if (input.autoBilling && input.autoBilling.mode !== 'off')
                 this.autoBillingFeeId = id;
@@ -176,7 +235,7 @@ export class FeesPageState {
                 billingTerms: input.billingTerms,
                 category: input.category,
                 amount: input.amount,
-                currency: input.currency?.trim() || authSession.school?.financeCurrency || '',
+                currency: input.currency?.trim() || this.port.currency(),
                 status: 'active',
                 autoBilling: input.autoBilling ?? { mode: 'off' },
                 installmentCount: input.billingTerms?.installments?.length ?? 0,
@@ -197,7 +256,8 @@ export class FeesPageState {
         successMessage?: string;
     }): Promise<boolean> {
         const previous = this.feeFor(input.feeId);
-        const ok = await updateCatalogServiceMutation({
+        const current = this.current();
+        const ok = await this.port.update({
             id: input.feeId,
             name: input.name,
             shortName: input.shortName,
@@ -208,6 +268,8 @@ export class FeesPageState {
             autoBilling: input.autoBilling,
             successMessage: input.successMessage,
         });
+        if (!current())
+            return false;
         if (ok) {
             if ((input.autoBilling ?? previous?.autoBilling)?.mode !== 'off')
                 this.autoBillingFeeId = input.feeId;
@@ -228,10 +290,13 @@ export class FeesPageState {
         feeId: string;
         successMessage?: string;
     }): Promise<boolean> {
-        const ok = await activateCatalogServiceMutation({
+        const current = this.current();
+        const ok = await this.port.activate({
             id: input.feeId,
             successMessage: input.successMessage,
         });
+        if (!current())
+            return false;
         if (ok) {
             this.patchFee(input.feeId, { status: 'active' });
             if (this.feeFor(input.feeId)?.autoBilling.mode !== 'off')
@@ -244,10 +309,13 @@ export class FeesPageState {
         feeId: string;
         successMessage?: string;
     }): Promise<boolean> {
-        const ok = await archiveCatalogServiceMutation({
+        const current = this.current();
+        const ok = await this.port.archive({
             id: input.feeId,
             successMessage: input.successMessage,
         });
+        if (!current())
+            return false;
         if (ok) {
             this.patchFee(input.feeId, { status: 'archived' });
         }

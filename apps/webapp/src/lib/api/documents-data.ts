@@ -4,7 +4,7 @@ import type {
 	DocumentTemplateCatalogItem,
 } from '$lib/api/documents-types';
 import type { getBrowserSchoolClient } from '$lib/api/school-client';
-import { documentQuery } from '$lib/api/documents-client';
+import { documentQuery } from '$lib/adapters/documents-client';
 
 export {
 	attendanceSheetSourceId,

@@ -26,10 +26,12 @@
 	import { closeDetailDrawer, openDetailDrawer } from '$lib/navigation/route-surface-navigation';
 	import { toast } from '$lib/toast.svelte';
 	import { BADGE, BADGE_INFO, BADGE_SUCCESS, BADGE_WARN, BADGE_DANGER } from '$lib/ui-tones';
+	import { onDestroy } from 'svelte';
+	import { createCorrectionsPage } from '../composition';
 	import { correctionDiff, correctionRevisionDiff, legacyPercentages } from '../correction-diff';
-	import { CorrectionsPageState } from '../corrections-page.svelte';
 
-	const queue = new CorrectionsPageState();
+	const queue = createCorrectionsPage();
+	onDestroy(() => queue.dispose());
 	let busy = $state(false);
 	const documentOutcome = $derived(queue.detail?.original?.documentOutcome as {
 		issuanceId: string;

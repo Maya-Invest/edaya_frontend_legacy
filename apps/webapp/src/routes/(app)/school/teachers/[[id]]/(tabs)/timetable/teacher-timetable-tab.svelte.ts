@@ -1,8 +1,7 @@
+import type { TimetablePort } from '../../../application/directory';
 import type { PageQueryRequest } from '../../../lib/teacher-page-status';
 import type { TeacherTimetableContext, TeacherTimetableEvent } from '../../../lib/teacher-timetable';
 import type { TeachersPageState } from '../../../teachers-page.svelte';
-import { academicContext } from '$lib/academic/context.svelte';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { formatDateInput } from '$lib/date/format';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { VersionedRouteQuery } from '$lib/navigation/versioned-route-query';
@@ -25,12 +24,12 @@ export class TeacherTimetableTabState {
 	private readonly versionedQuery = new VersionedRouteQuery(new RouteVersionSnapshot(['planning', 'teachers', 'subjects']));
 	invalidateIfStale = () => this.versionedQuery.invalidateIfStale();
 
-	constructor(private readonly getPage: () => TeachersPageState) {}
+	constructor(private readonly getPage: () => Pick<TeachersPageState, 'teacherScope'>, private readonly port: TimetablePort) {}
 
 	context(): TeacherTimetableContext | null {
 		const scope = this.getPage().teacherScope();
-		const year = academicContext.years.find(row => row.id === scope.academicYearId && row.schoolId === scope.schoolId);
-		const school = academicContext.schools.find(row => row.id === scope.schoolId);
+		const year = this.port.years.find(row => row.id === scope.academicYearId && row.schoolId === scope.schoolId);
+		const school = this.port.schools.find(row => row.id === scope.schoolId);
 		const startDate = formatDateInput(year?.startDate);
 		const endDate = formatDateInput(year?.endDate);
 		if (!validTimetableDate(startDate) || !validTimetableDate(endDate) || startDate > endDate)
@@ -61,7 +60,7 @@ export class TeacherTimetableTabState {
 					return {};
 				}
 				const contextKey = teacherTimetableContextKey(context);
-				const timetable = await getBrowserSchoolClient().queries.getTeacherTimetable({ teacherId, ...teacherTimetableQueryRange(context) });
+				const timetable = await this.port.read({ teacherId, ...teacherTimetableQueryRange(context) });
 				signal.throwIfAborted();
 				const current = this.context();
 				if (version !== this.loadVersion || !current || contextKey !== teacherTimetableContextKey(current))

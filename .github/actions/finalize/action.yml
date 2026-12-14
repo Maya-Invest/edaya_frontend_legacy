@@ -1,6 +1,10 @@
 name: Qualify frontend candidate
 description: Join matching stage evidence and qualify the existing release build.
 inputs:
+  release_mode:
+    required: false
+    default: 'false'
+    description: Publish a qualified build only for the release workflow
   target:
     required: true
     description: Release environment
@@ -17,14 +21,26 @@ runs:
         path: .ci-evidence/stages
         merge-multiple: false
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: inputs.release_mode == 'true'
       with:
         name: browser-results-${{ github.run_id }}-${{ github.run_attempt }}
         path: .ci-evidence
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: frontend-journeys-${{ github.run_id }}-${{ github.run_attempt }}
+        path: .ci-evidence/frontend
     - shell: bash
+      if: inputs.release_mode != 'true'
+      env:
+        CI_TARGET: ${{ inputs.target }}
+      run: bun run repo ci validate "$CI_TARGET"
+    - shell: bash
+      if: inputs.release_mode == 'true'
       env:
         CI_TARGET: ${{ inputs.target }}
       run: bun run repo ci finalize "$CI_TARGET"
     - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      if: inputs.release_mode == 'true'
       with:
         name: qualified-${{ github.run_id }}-${{ github.run_attempt }}
         include-hidden-files: true
@@ -35,3 +51,10 @@ runs:
           .ci-evidence/
           apps/webapp/build/
           apps/webadmin/build/
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      if: inputs.release_mode != 'true'
+      with:
+        name: validation-${{ github.run_id }}-${{ github.run_attempt }}
+        include-hidden-files: true
+        if-no-files-found: error
+        path: .ci-evidence/validation.json

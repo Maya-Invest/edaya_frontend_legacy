@@ -12,7 +12,9 @@
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { currentRouteSurfaceHref, openDetailDrawer } from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import GuardiansList from './components/GuardiansList.svelte';
+	import { guardianDirectory } from './composition/directory';
 	import {
 		GuardiansPageState,
 		setGuardiansPageState,
@@ -20,7 +22,8 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const guardiansPage = new GuardiansPageState(() => $page.url);
+	const guardiansPage = new GuardiansPageState(() => $page.url, guardianDirectory());
+	onDestroy(() => guardiansPage.dispose());
 	setGuardiansPageState(guardiansPage);
 	registerVersionInvalidation(guardiansPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

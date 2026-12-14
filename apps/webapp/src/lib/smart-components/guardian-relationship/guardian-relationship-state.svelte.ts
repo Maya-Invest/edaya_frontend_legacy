@@ -1,21 +1,6 @@
-import type { components } from '$lib/api/schema';
-import { runMutation } from '$lib/api/mutations/run-mutation';
-import { safeOptionalEntityList } from '$lib/api/safe-entity-access';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
+import type { createRelationshipService, GuardianLink, GuardianRelationshipFields } from '$lib/application/guardian-links';
 
-export type GuardianRelationshipFields = Omit<components['schemas']['UpdateGuardianStudentLinkCommand'], 'guardianId' | 'studentId'>;
-export type GuardianLink = components['schemas']['GuardianStudentLink'];
-
-export async function loadTakenEmergencyPriorities(studentId: string, excludeGuardianId?: string): Promise<number[]> {
-	if (!studentId)
-		return [];
-	const links = await safeOptionalEntityList(() =>
-		getBrowserSchoolClient().entities.guardianLinks.list({ studentId, $limit: 100 }),
-	);
-	return links
-		.filter(link => link.guardianId !== excludeGuardianId && typeof link.emergencyContactPriority === 'number')
-		.map(link => link.emergencyContactPriority as number);
-}
+export type { GuardianLink, GuardianRelationshipFields } from '$lib/application/guardian-links';
 
 export function guardianRelationshipDraft(link?: GuardianLink): GuardianRelationshipFields {
     return { relationship: link?.relationship ?? 'parent', isPrimary: link?.isPrimary ?? false, isBillingContact: link?.isBillingContact ?? false, legalGuardian: link?.legalGuardian ?? false, canPickup: link?.canPickup ?? false, emergencyContactPriority: link?.emergencyContactPriority ?? null, receivesAcademicReports: link?.receivesAcademicReports ?? true, receivesAttendanceAlerts: link?.receivesAttendanceAlerts ?? true, contactRestrictions: link?.contactRestrictions ?? null, notes: link?.notes ?? null };
@@ -23,14 +8,21 @@ export function guardianRelationshipDraft(link?: GuardianLink): GuardianRelation
 export class GuardianRelationshipState {
     busy = $state(false);
     current = $state<GuardianLink | undefined>();
+    private disposed = false;
+    constructor(private readonly service: ReturnType<typeof createRelationshipService>) {}
+
+    dispose() {
+        this.disposed = true;
+        this.current = undefined;
+    }
+
     async save(guardianId: string, studentId: string, fields: GuardianRelationshipFields, existing?: GuardianLink) {
+        if (this.busy || this.disposed)
+            return false;
         this.busy = true;
         try {
-            const client = getBrowserSchoolClient();
-            const value = await runMutation(() => existing
-                ? client.commands.updateGuardianStudentLink({ guardianId, studentId, ...fields })
-                : client.commands.linkGuardianToStudent({ id: `gl-${guardianId}-${studentId}`, guardianId, studentId, ...fields }), { versionKeys: ['guardians', 'students'] });
-            if (!value)
+            const value = await this.service.save(guardianId, studentId, fields, existing);
+            if (!value || this.disposed)
                 return false;
             this.current = value;
             return true;

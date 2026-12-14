@@ -1,3 +1,5 @@
+import { createShellBootstrap, type ShellPort } from '$lib/application/shell-bootstrap';
+import { deferred, fakePort } from '@edaya/web-testing';
 import { beforeEach, expect, mock, test } from 'bun:test';
 import type { AppShellData } from '$lib/api/shell-data';
 import { ApiError } from '@maya-invest/edaya-api-client';
@@ -5,24 +7,21 @@ import { ApiError } from '@maya-invest/edaya-api-client';
 const authSession = { sessionKind: 'staff', schoolId: 'school-a', userId: 'staff-a' };
 const academicContext = { initAcademic: mock(() => {}), shellReady: false, yearId: '', clearShellCatalog: mock(() => {}), initFromShell: mock((_shell: AppShellData) => {}) };
 let load: () => Promise<AppShellData>;
-mock.module('$lib/auth/session.svelte', () => ({ authSession }));
-mock.module('$lib/academic/context.svelte', () => ({ academicContext }));
-mock.module('$lib/api/school-client', () => ({ configureBrowserSchoolClient: () => {}, getBrowserSchoolClient: () => ({}) }));
-mock.module('$lib/api/shell-data', () => ({
+let offline = false;
+const { bootstrapAppShell, ensureAcademicReady, resetAppShellBootstrap, invalidateAppShellBootstrapCache } = createShellBootstrap(fakePort<ShellPort>({
+	authSession: authSession as ShellPort['authSession'],
+	academicContext: fakePort<ShellPort['academicContext']>({ ...academicContext, academicReady: false, shellFailed: false, shellSections: {} }),
+	configure: () => {},
 	fetchAcademicContext: async () => shell(authSession.schoolId),
-	refreshClassCatalog: async () => ({}),
+	getAppShellData: () => load(),
+	resetSession: () => {},
+	resetQueries: () => {},
+	step: () => {},
+	wait: async (delay) => { expect(delay).toBe(400); await Bun.sleep(0); },
+	offline: () => offline,
+	status: error => error instanceof ApiError ? error.status : undefined,
 }));
-mock.module('$lib/auth/bootstrap', () => ({ resetBootstrapSession: () => {} }));
-mock.module('$lib/queries/page-query-status.svelte', () => ({ pageQueryStatus: { reset: () => {} } }));
-mock.module('$lib/queries/shell.queries', () => ({ getAppShellData: () => load() }));
-const { bootstrapAppShell, ensureAcademicReady, resetAppShellBootstrap, invalidateAppShellBootstrapCache } = await import('$lib/auth/bootstrap-app');
 
-function deferred<T>() {
-	let resolve!: (value: T) => void;
-	let reject!: (reason: Error) => void;
-	const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail; });
-	return { promise, resolve, reject };
-}
 function shell(id: string) {
 	return { schools: [{ id }], academicYears: [{ id: `${id}-year` }] } as AppShellData;
 }
@@ -116,8 +115,7 @@ test('a school change during the retry delay discards the old error and skips it
 });
 
 test('an offline transport failure waits for an explicit retry', async () => {
-	const previous = Object.getOwnPropertyDescriptor(navigator, 'onLine');
-	Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+	offline = true;
 	try {
 		const read = mock(async () => { throw new TypeError('Offline'); });
 		load = read;
@@ -126,9 +124,6 @@ test('an offline transport failure waits for an explicit retry', async () => {
 		expect(academicContext.initFromShell).not.toHaveBeenCalled();
 	}
 	finally {
-		if (previous)
-			Object.defineProperty(navigator, 'onLine', previous);
-		else
-			Reflect.deleteProperty(navigator, 'onLine');
+		offline = false;
 	}
 });

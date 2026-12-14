@@ -1,5 +1,5 @@
-import type { AcademicCalendarFields } from '$lib/api/mutations/academic.mutations';
 import type { AcademicPeriod, AcademicYear } from '$lib/types/school';
+import type { AcademicCalendarFields } from '../application/calendar';
 import { formatDateInput } from '$lib/date/format';
 
 function validDate(value: string): boolean {

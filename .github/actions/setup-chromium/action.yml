@@ -1,0 +1,34 @@
+name: Set up Playwright Chromium
+description: Install Linux dependencies and reuse the Chromium build for the installed Playwright version.
+runs:
+  using: composite
+  steps:
+    - name: Install Chromium system dependencies
+      id: playwright
+      shell: bash
+      working-directory: tooling/integration-tests
+      run: |
+        version=$(node -p "require('playwright/package.json').version")
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" >> "$GITHUB_ENV"
+        bun x --bun playwright install-deps chromium
+        echo "start=$(node -p 'Date.now()')" >> "$GITHUB_OUTPUT"
+    - name: Restore Chromium
+      id: chromium
+      uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ runner.os }}-${{ runner.arch }}-playwright-chromium-v1-${{ steps.playwright.outputs.version }}
+    - name: Ensure the required Chromium build is installed
+      shell: bash
+      working-directory: tooling/integration-tests
+      env:
+        CACHE_RESULT: ${{ steps.chromium.outputs.cache-hit == 'true' && 'hit' || 'miss' }}
+        START_MS: ${{ steps.playwright.outputs.start }}
+        PLAYWRIGHT_VERSION: ${{ steps.playwright.outputs.version }}
+      run: |
+        # Playwright skips completed downloads and restores missing browser builds.
+        restored=$(node -p 'Date.now()')
+        bun x --bun playwright install chromium
+        finished=$(node -p 'Date.now()')
+        echo "Playwright $PLAYWRIGHT_VERSION Chromium cache $CACHE_RESULT. Lookup and restore took $((restored - START_MS)) ms. Browser installation took $((finished - restored)) ms." >> "$GITHUB_STEP_SUMMARY"

@@ -1,12 +1,12 @@
 import type { DatasetCatalog, DatasetChoice, DatasetReference } from '$lib/onboarding/dataset-model';
 import type { ProvisionProgressStep } from '$lib/onboarding/provision-progress';
 import type { OnboardingStep } from '$lib/onboarding/types';
+import type { onboardingActions } from './composition';
 import { academicContext } from '$lib/academic/context.svelte';
 import { redirectPathIfAuthenticated } from '$lib/auth/resolve-post-auth';
 import { authSession } from '$lib/auth/session.svelte';
 import { isOnboardingSkipEnabled } from '$lib/env/app-env';
 import { t } from '$lib/i18n';
-import { appGoto, appPath, markWizardOnboardingNavigation } from '$lib/navigation/app-navigation';
 import {
   persistOnboardingFinalizeDebugSnapshot,
   shouldClearOnboardingDraftAfterFinalize,
@@ -37,9 +37,6 @@ import {
 } from '$lib/onboarding/steps';
 import { syncStructureLevels } from '$lib/onboarding/structure-step-helpers';
 import { isStructureStepValid } from '$lib/onboarding/structure-step-validation';
-import { submitCompleteOnboardingStep } from '$lib/onboarding/submit-complete-step';
-import { refreshSessionAfterProvision, submitProvisionOnboarding } from '$lib/onboarding/submit-provision-step';
-import { fetchServerOnboardingAccountStatus } from '$lib/onboarding/sync-account-status';
 import {
   clearOnboardingSummaryHold,
   isOnboardingSummaryHold,
@@ -51,7 +48,6 @@ import { SvelteURL } from 'svelte/reactivity';
 import { get } from 'svelte/store';
 import { onboardingContext } from './context.svelte';
 import { DatasetLoader } from './lib/dataset-loader';
-import { datasetReadPort } from './lib/dataset-queries';
 
 const ONBOARDING_WIZARD_STATE_KEY = Symbol('onboarding-wizard-state');
 
@@ -65,26 +61,7 @@ export class OnboardingWizardState {
   private datasetKey = '';
   private datasetCountry: string | null = null;
   private datasetAccount: string | null = null;
-  private datasetLoader = new DatasetLoader(datasetReadPort, (state) => {
-    this.catalog = state.catalog;
-    this.datasetStatus = state.status;
-    this.datasetChoices = state.choices;
-    this.allDatasetChoices = state.allChoices;
-    this.datasetUnavailable = state.unavailableVersion;
-    if (state.catalog) {
-      const draft = onboardingContext.draft;
-      const reference = { id: state.catalog.dataset.id, version: state.catalog.dataset.version };
-      this.datasetKey = JSON.stringify([this.datasetAccount, draft.school.country, reference]);
-      draft.structure.dataset = reference;
-      const valid = isStructureStepValid(draft.structure, state.catalog);
-      draft.structure.templates = draft.structure.templates.filter(id => state.catalog!.dataset.templates.some(template => template.id === id));
-      draft.structure = syncStructureLevels(draft.structure, state.catalog);
-      if ((draft.structureStepSubmitted || draft.maxReachedStep > 2) && !valid && !this.provisionSucceeded && !this.bootstrapRecoveryNeeded) {
-        this.invalidateStructure();
-      }
-      onboardingContext.persist();
-    }
-  });
+  private datasetLoader: DatasetLoader;
 
   private invalidateStructure() {
     const draft = onboardingContext.draft;
@@ -175,13 +152,32 @@ export class OnboardingWizardState {
     this.provisionPhase = 'provision';
   }
 
-  constructor(private readonly getUrl: () => URL) {}
+  constructor(private readonly getUrl: () => URL, private readonly actions: typeof onboardingActions) {
+    this.datasetLoader = new DatasetLoader(actions.datasetReadPort, (state) => {
+      this.catalog = state.catalog;
+      this.datasetStatus = state.status;
+      this.datasetChoices = state.choices;
+      this.allDatasetChoices = state.allChoices;
+      this.datasetUnavailable = state.unavailableVersion;
+      if (state.catalog) {
+        const draft = onboardingContext.draft;
+        const reference = { id: state.catalog.dataset.id, version: state.catalog.dataset.version };
+        this.datasetKey = JSON.stringify([this.datasetAccount, draft.school.country, reference]);
+        draft.structure.dataset = reference;
+        const valid = isStructureStepValid(draft.structure, state.catalog);
+        draft.structure.templates = draft.structure.templates.filter(id => state.catalog!.dataset.templates.some(template => template.id === id));
+        draft.structure = syncStructureLevels(draft.structure, state.catalog);
+        if ((draft.structureStepSubmitted || draft.maxReachedStep > 2) && !valid && !this.provisionSucceeded && !this.bootstrapRecoveryNeeded) {
+          this.invalidateStructure();
+        }
+        onboardingContext.persist();
+      }
+    });
+  }
 
   private liveUrl(): URL {
-    if (typeof window !== 'undefined') {
-      return new SvelteURL(window.location.href);
-    }
-    return this.getUrl();
+    const href = this.actions.currentHref();
+    return href ? new SvelteURL(href) : this.getUrl();
   }
 
   get currentStep(): OnboardingStep {
@@ -292,15 +288,15 @@ export class OnboardingWizardState {
   }
 
   private writeStepUrl(step: OnboardingStep) {
-    if (typeof window === 'undefined') {
+    const href = this.actions.currentHref();
+    if (!href)
+      return;
+    const current = new SvelteURL(href);
+    const next = new SvelteURL(onboardingStepUrl(step), current);
+    if (next.pathname === current.pathname && next.search === current.search) {
       return;
     }
-    const next = new SvelteURL(onboardingStepUrl(step), window.location.href);
-    if (next.pathname === window.location.pathname && next.search === window.location.search) {
-      return;
-    }
-    markWizardOnboardingNavigation();
-    history.replaceState(history.state, '', next);
+    this.actions.replaceStep(next);
   }
 
   private gotoStep(step: OnboardingStep) {
@@ -334,7 +330,7 @@ export class OnboardingWizardState {
       return;
     }
 
-    const status = await fetchServerOnboardingAccountStatus();
+    const status = await this.actions.fetchServerOnboardingAccountStatus();
     if (!status) {
       return;
     }
@@ -369,7 +365,7 @@ export class OnboardingWizardState {
       }
       const target = redirectPathIfAuthenticated();
       if (target) {
-        appGoto(target, { replaceState: true });
+        this.actions.appGoto(target, { replaceState: true });
       }
       return;
     }
@@ -451,7 +447,7 @@ export class OnboardingWizardState {
     options?: { successMessageKey?: 'onboarding.completeStep.success' | 'onboarding.skipWizardSuccess' },
   ): Promise<boolean> {
     this.initProvisionProgress();
-    const result = await submitProvisionOnboarding(onboardingContext.draft, {
+    const result = await this.actions.submitProvisionOnboarding(onboardingContext.draft, {
       successMessageKey: options?.successMessageKey,
       onProgress: (state) => {
         this.provisionPhase = state.phase;
@@ -482,7 +478,7 @@ export class OnboardingWizardState {
   async retryBootstrap(): Promise<boolean> {
     this.initProvisionProgress();
     this.provisionPhase = 'bootstrap';
-    const ok = await refreshSessionAfterProvision({
+    const ok = await this.actions.refreshSessionAfterProvision({
       onProgress: (state) => {
         this.provisionPhase = state.phase;
         this.provisionPercent = state.percent;
@@ -522,9 +518,9 @@ export class OnboardingWizardState {
     if (
       this.provisionSucceeded
       && authSession.isLoggedIn
-      && (target == null || target.startsWith(appPath('/onboarding')))
+      && (target == null || target.startsWith(this.actions.appPath('/onboarding')))
     ) {
-      target = appPath('/(app)/dashboard');
+      target = this.actions.appPath('/(app)/dashboard');
     }
     persistOnboardingFinalizeDebugSnapshot({
       authUserId: authSession.authUserId,
@@ -534,7 +530,7 @@ export class OnboardingWizardState {
       redirectTarget: target,
     });
     if (target) {
-      appGoto(target, { replaceState: true });
+      this.actions.appGoto(target, { replaceState: true });
       return true;
     }
 
@@ -557,7 +553,7 @@ export class OnboardingWizardState {
       }
     }
     else if (authSession.schoolId) {
-      const success = await submitCompleteOnboardingStep({
+      const success = await this.actions.submitCompleteOnboardingStep({
         successMessageKey: options.successMessageKey,
         onError: (message) => {
           this.lastActionError = message;
@@ -684,7 +680,7 @@ export class OnboardingWizardState {
     try {
       await authSession.logout();
       onboardingContext.reset();
-      appGoto(appPath('/login'), { replaceState: true });
+      this.actions.appGoto(this.actions.appPath('/login'), { replaceState: true });
     }
     finally {
       this.busy = false;

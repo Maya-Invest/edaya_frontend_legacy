@@ -1,7 +1,5 @@
 import type { components } from '$lib/api/schema';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
-import { ApiError } from '@maya-invest/edaya-api-client';
+import type { NotificationLogPort } from './application/notification-log';
 import { getContext, setContext } from 'svelte';
 import { notificationLogFilters, notificationLogRequest } from './lib/notification-log-filters';
 import { notificationLogDetailIdFromPathname } from './lib/notification-log-paths';
@@ -38,7 +36,7 @@ export class NotificationLogPageState {
 	private detailVersion = 0;
 	private detailController = new AbortController();
 
-	constructor(private readonly getUrl: () => URL, private readonly pageSize = NOTIFICATION_LOG_PAGE_SIZE) {}
+	constructor(private readonly ports: NotificationLogPort, private readonly getUrl: () => URL, private readonly pageSize = NOTIFICATION_LOG_PAGE_SIZE) {}
 
 	get selectedId(): string | undefined {
 		return notificationLogDetailIdFromPathname(this.getUrl().pathname);
@@ -49,7 +47,7 @@ export class NotificationLogPageState {
 	}
 
 	scopeKey() {
-		return JSON.stringify([authSession.userId, authSession.schoolId, authSession.grants]);
+		return JSON.stringify([this.ports.authSession.userId, this.ports.authSession.schoolId, this.ports.authSession.grants]);
 	}
 
 	/** Query identity: account, school, grants and the server filter. The drawer path is not part of it. */
@@ -63,7 +61,7 @@ export class NotificationLogPageState {
 
 	private async readPage(url: URL, offset: number, signal: AbortSignal) {
 		const request = { ...notificationLogRequest(notificationLogFilters.read(url)), limit: this.pageSize, offset };
-		return getBrowserSchoolClient().queries.listNotificationDeliveries(request, { signal });
+		return this.ports.listNotificationDeliveries(request, { signal });
 	}
 
 	async loadFirstPage(parentSignal?: AbortSignal) {
@@ -84,7 +82,7 @@ export class NotificationLogPageState {
 		this.listLoadingMore = false;
 		this.listLoading = true;
 		try {
-			if (!authSession.schoolId)
+			if (!this.ports.authSession.schoolId)
 				return;
 			const page = await this.readPage(url, 0, controller.signal);
 			if (controller.signal.aborted || version !== this.listVersion || key !== this.listKey(this.getUrl()))
@@ -143,7 +141,7 @@ export class NotificationLogPageState {
 		this.detailStatus = 'loading';
 		const current = () => version === this.detailVersion && !controller.signal.aborted && scope === this.scopeKey();
 		try {
-			const inspection = await getBrowserSchoolClient().queries.getNotificationDeliveryInspection({ deliveryId }, { signal: controller.signal });
+			const inspection = await this.ports.getNotificationDeliveryInspection({ deliveryId }, { signal: controller.signal });
 			if (!current())
 				return;
 			this.detail = inspection;
@@ -153,9 +151,9 @@ export class NotificationLogPageState {
 			if (!current() || isAbort(error))
 				return;
 			this.detail = null;
-			this.detailStatus = error instanceof ApiError && (error.status === 401 || error.status === 403)
+			this.detailStatus = [401, 403].includes(this.ports.status(error) ?? 0)
 				? 'denied'
-				: error instanceof ApiError && error.status === 404 ? 'not_found' : 'error';
+				: this.ports.status(error) === 404 ? 'not_found' : 'error';
 		}
 	}
 

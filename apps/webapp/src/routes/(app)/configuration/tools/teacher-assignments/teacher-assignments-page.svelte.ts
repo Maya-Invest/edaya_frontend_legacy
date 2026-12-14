@@ -1,15 +1,12 @@
 import type { components } from '$lib/api/schema';
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { Subject, Teacher } from '$lib/types/school';
+import type { TeacherAssignmentsPort } from './application/teacher-assignments';
 import { academicContext } from '$lib/academic/context.svelte';
 import { entitiesByIds } from '$lib/api/entity-list-filters';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { loadClassSubjectsByIds } from '$lib/api/subjects-data';
-import { fetchTeacherAssignmentsHubData } from '$lib/api/teacher-assignments-hub-data';
 import { authSession } from '$lib/auth/session.svelte';
 import { mergeById } from '$lib/detail-data/seed-policies';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
@@ -17,8 +14,6 @@ import {
 	readTeacherAssignmentsListFilters,
 	writeTeacherAssignmentsListFilters,
 } from './lib/teacher-assignments-list-filters';
-import { deleteTeacherAssignmentOnHub, saveTeacherAssignmentOnHub } from './lib/teacher-assignments-mutations';
-import { querySchoolTeacherAssignmentsPage } from './lib/teacher-assignments-queries';
 
 type TeacherAssignment = components['schemas']['TeacherAssignment'];
 
@@ -28,10 +23,9 @@ const TEACHER_ASSIGNMENTS_PAGE_STATE_KEY = Symbol('teacher-assignments-page-stat
 
 export class TeacherAssignmentsPageState {
 	async loadClassSubjectChoices(schoolId: string, classGroupId: string) {
-		const client = getBrowserSchoolClient();
-		const classSubjects = await client.entities.classSubjects.list({ classGroupId });
+		const classSubjects = await this.ports.listClassSubjects({ classGroupId });
 		const ids = [...new SvelteSet(classSubjects.map(entry => entry.subjectId))];
-		const subjects = ids.length ? await client.entities.subjects.list(entitiesByIds(ids)) : [];
+		const subjects = ids.length ? await this.ports.listSubjects(entitiesByIds(ids)) : [];
 		return { classSubjects, subjects };
 	}
 
@@ -43,12 +37,12 @@ export class TeacherAssignmentsPageState {
 
 	private readonly versions = new RouteVersionSnapshot(VERSION_FAMILIES);
 
-	constructor(private readonly getUrl: () => URL) {
+	constructor(private readonly ports: TeacherAssignmentsPort, private readonly getUrl: () => URL) {
 		this.filters = new ListFiltersState(
 			{
 				getUrl,
 				write: writeTeacherAssignmentsListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: href => this.ports.navigate(href, { replaceState: true, keepFocus: true, noScroll: true }),
 			},
 			() => readTeacherAssignmentsListFilters(getUrl()),
 		);
@@ -97,14 +91,14 @@ export class TeacherAssignmentsPageState {
 		if (missing.length === 0) {
 			return;
 		}
-		const mapped = await loadClassSubjectsByIds(getBrowserSchoolClient(), missing);
+		const mapped = await this.ports.loadClassSubjectsByIds(missing);
 		if (mapped.length > 0) {
 			this.classSubjects = mergeById(this.classSubjects, mapped);
 		}
 	}
 
 	queryListPage() {
-		return querySchoolTeacherAssignmentsPage(this);
+		return this.ports.querySchoolTeacherAssignmentsPage(this);
 	}
 
 	async refreshSlice() {
@@ -113,7 +107,7 @@ export class TeacherAssignmentsPageState {
 			this.seed([], [], []);
 			return;
 		}
-		const data = await fetchTeacherAssignmentsHubData(getBrowserSchoolClient(), scope);
+		const data = await this.ports.fetchTeacherAssignmentsHubData(scope);
 		this.seed(data.teachers, data.assignments, data.classSubjects);
 	}
 
@@ -135,14 +129,14 @@ export class TeacherAssignmentsPageState {
 		assignment: TeacherAssignment;
 		successMessage?: string;
 	}) {
-		return saveTeacherAssignmentOnHub(this, input);
+		return this.ports.saveTeacherAssignmentOnHub(this, input);
 	}
 
 	deleteAssignment(input: {
 		id: string;
 		successMessage?: string;
 	}) {
-		return deleteTeacherAssignmentOnHub(this, input);
+		return this.ports.deleteTeacherAssignmentOnHub(this, input);
 	}
 }
 

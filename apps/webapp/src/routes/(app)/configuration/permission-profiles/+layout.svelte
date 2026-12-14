@@ -8,7 +8,9 @@
 	import { readPermissionProfileListFilters } from '$lib/list/list-url-filters';
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import PermissionProfilesList from './components/PermissionProfilesList.svelte';
+	import { composePermissionProfiles } from './composition/permission-profiles';
 	import {
 		PermissionProfilesPageState,
 		setPermissionProfilesPageState,
@@ -16,8 +18,9 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const permissionProfilesPage = new PermissionProfilesPageState(() => $page.url);
+	const permissionProfilesPage = new PermissionProfilesPageState(composePermissionProfiles(), () => $page.url);
 	setPermissionProfilesPageState(permissionProfilesPage);
+	onDestroy(() => permissionProfilesPage.filters.dispose());
 	registerVersionInvalidation(permissionProfilesPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);
 

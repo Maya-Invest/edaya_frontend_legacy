@@ -1,22 +1,24 @@
-import type { components } from '$lib/api/schema';
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { GradeScale } from '$lib/types/report-cards';
+import type { ConfigureScale, gradeScaleService } from './application/scales';
 import type { GradeScalesPageSlice } from './lib/grade-scales-helpers';
-import { mapGradeScales } from '$lib/api/report-cards-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readGradeScaleListFilters, writeGradeScaleListFilters } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
-import { loadGradeScalesSlice, queryGradeScalesListPage } from './lib/grade-scales-queries';
-import { runGradeScalesRouteMutation } from './lib/grade-scales-route-mutation';
+import { queryGradeScalesListPage } from './lib/grade-scales-queries';
 
 const GRADE_SCALES_VERSION_FAMILIES = ['reportCards'] as const satisfies readonly EntityVersionKey[];
 
 const GRADE_SCALES_PAGE_STATE_KEY = Symbol('grade-scales-page-state');
 
 export type { GradeScalesPageSlice };
+
+export interface ScalesDependencies {
+  identity: () => string;
+  replace: (href: string) => void;
+  service: ReturnType<typeof gradeScaleService>;
+}
 
 export class GradeScalesPageState {
   slice = $state<GradeScalesPageSlice | null>(null);
@@ -25,23 +27,39 @@ export class GradeScalesPageState {
 
   private readonly versions = new RouteVersionSnapshot(GRADE_SCALES_VERSION_FAMILIES);
 
-  constructor(private readonly getUrl: () => URL) {
+  private revision = 0;
+  private lifecycle = 0;
+
+  constructor(private readonly getUrl: () => URL, private readonly dependencies: ScalesDependencies) {
     this.filters = new ListFiltersState(
       {
         getUrl,
+        manualDisposal: true,
         write: writeGradeScaleListFilters,
-        goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+        goto: dependencies.replace,
       },
       () => readGradeScaleListFilters(getUrl()),
     );
   }
 
   applySlice(data: GradeScalesPageSlice) {
+    this.revision++;
     this.slice = data;
     this.versions.markLoaded();
   }
 
+  load() {
+    return this.dependencies.service.load();
+  }
+
+  dispose() {
+    this.filters.dispose();
+    this.clear();
+  }
+
   clear() {
+    this.revision++;
+    this.lifecycle++;
     this.slice = null;
   }
 
@@ -79,7 +97,11 @@ export class GradeScalesPageState {
 
   async refreshSlice(options?: { keepCurrentOnEmpty?: boolean }) {
     try {
-      const data = await loadGradeScalesSlice();
+      const revision = ++this.revision;
+      const identity = this.dependencies.identity();
+      const data = await this.load();
+      if (revision !== this.revision || identity !== this.dependencies.identity())
+        return;
       if (options?.keepCurrentOnEmpty && data.scales.length === 0 && this.scales.length > 0) {
         return;
       }
@@ -97,12 +119,16 @@ export class GradeScalesPageState {
     await this.refreshSlice();
   }
 
-  async configureScale(input: Omit<components['schemas']['ConfigureGradeScaleCommand'], 'requestId'>): Promise<boolean> {
-    const result = await runGradeScalesRouteMutation({
-      request: () => getBrowserSchoolClient().commands.configureGradeScale({ ...input, requestId: crypto.randomUUID() }),
-      onSuccess: saved => input.action === 'delete' ? this.removeScale(input.id) : this.upsertScale(mapGradeScales([saved])[0]),
+  configureScale(input: ConfigureScale) {
+    const lifecycle = this.lifecycle;
+    const identity = this.dependencies.identity();
+    return this.dependencies.service.configure(input, () => lifecycle === this.lifecycle && identity === this.dependencies.identity(), (saved) => {
+      this.revision++;
+      if (saved)
+        this.upsertScale(saved);
+      else
+        this.removeScale(input.id);
     });
-    return result !== null;
   }
 }
 

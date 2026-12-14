@@ -22,7 +22,7 @@
 	} from '$lib/scheduling/planning-calendar';
 	import { cn } from '$lib/utils';
 	import { Calendar, Willow } from '@svar-ui/svelte-calendar';
-	import { getPlanningTimetableState, PlanningTimetableState, setPlanningTimetableState } from '../planning-timetable-state.svelte';
+	import { getPlanningTimetableState } from '../planning-timetable-state.svelte';
 	import PlanningEventContent from './PlanningEventContent.svelte';
 	import PlanningRescheduleConfirmModal from './PlanningRescheduleConfirmModal.svelte';
 
@@ -60,8 +60,7 @@
 		onChanged?: () => Promise<void>;
 	} = $props();
 
-	const timetable = getPlanningTimetableState() ?? new PlanningTimetableState();
-	setPlanningTimetableState(timetable);
+	const timetable = getPlanningTimetableState();
 
 	const anchorDate = $derived(mondayOfWeek(weekStart));
 	const weekEvents = $derived(events);

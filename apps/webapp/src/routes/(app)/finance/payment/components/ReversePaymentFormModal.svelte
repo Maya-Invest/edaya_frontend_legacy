@@ -1,7 +1,6 @@
 <script lang="ts">
 
 	import type { FinancePayment } from '$lib/api/finance-data';
-	import { financeReadKey, readPaymentsPage } from '$lib/api/finance-workspace';
 	import FormModal from '$lib/components/ui/FormModal.svelte';
 	import { t } from '$lib/i18n';
 	import { hasPermission } from '$lib/permissions';
@@ -17,6 +16,8 @@
 	} = $props();
 
 	const paymentPage = getPaymentPageState();
+	const financeReadKey = paymentPage.financeReadKey;
+	const readPaymentsPage = paymentPage.readPaymentsPage;
 	let busy = $state(false);
 	let payment = $state<FinancePayment | null>(null);
 	let loading = $state(false);

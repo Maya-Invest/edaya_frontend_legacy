@@ -299,8 +299,8 @@ export async function acceptInvitationCodeWithRetry(
 		if (replacement)
 			review = await verify(replacement);
 	}
-	if (!review.body?.claim)
-		return { ok: false, detail: 'Invitation verification failed' };
+	if (!review.response.ok || !review.body?.claim)
+		return { ok: false, detail: `Invitation verification failed (HTTP ${review.response.status})` };
 	let termsAcceptance;
 	if (review.body.action === 'sign_in') {
 		client = await signInAccount(apiUrl, origin, email, password);

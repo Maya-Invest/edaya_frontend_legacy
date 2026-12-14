@@ -1,23 +1,21 @@
-import { goto } from '$app/navigation';
-import { resolve } from '$app/paths';
-import { page } from '$app/state';
-import { adminSession } from '$lib/api/client';
-import { restoreLocale, t } from '$lib/ui.svelte';
+import type { Administration } from '$lib/composition/context';
+import { t } from '$lib/ui.svelte';
 import { onMount } from 'svelte';
 import { fromStore } from 'svelte/store';
 
-export function createShellState() {
+export function createShellState(dependencies: Pick<Administration, 'navigation' | 'adminSession' | 'restoreLocale'>) {
+	const { adminSession } = dependencies;
 	const admission = fromStore(adminSession);
 	let logoutError = $state('');
 	let menu = $state(false);
 	onMount(() => {
-		restoreLocale();
+		dependencies.restoreLocale();
 		void adminSession.restore();
 	});
 	$effect(() => {
 		if (admission.current.status === 'anonymous'
-			&& page.url.pathname !== '/login') {
-			void goto(resolve(`/login?returnTo=${encodeURIComponent(page.url.pathname + page.url.search)}` as '/login'), { replaceState: true });
+			&& dependencies.navigation.url.pathname !== '/login') {
+			void dependencies.navigation.go(`/login?returnTo=${encodeURIComponent(dependencies.navigation.url.pathname + dependencies.navigation.url.search)}`, { replaceState: true });
 		}
 	});
 	async function signOut() {

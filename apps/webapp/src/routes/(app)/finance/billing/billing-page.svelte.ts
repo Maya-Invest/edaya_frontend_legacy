@@ -1,44 +1,86 @@
 import type { AllocationPlan, PaymentMethod } from '$lib/api/finance-types';
 import type { components } from '$lib/api/schema';
+import type { PaymentService } from '$lib/application/payment';
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { PageQueryRequest } from '$lib/queries/page-status';
 import type { StudentBilling } from '$lib/types/school';
+import type { BillingPort } from '../application/finance';
 import type { BillingPageSlice } from './lib/billing-helpers';
-import { academicContext } from '$lib/academic/context.svelte';
-import { loadPaymentSettlementHistory } from '$lib/api/finance-data';
-import { readBillingDetail, financeReadKey, readBillingPage, billingFilters } from '$lib/api/finance-workspace';
-import { waiveStudentChargeMutation, cancelStudentChargeMutation, adjustStudentChargeMutation, previewAccountAllocationQuery, allocateAccountBalanceMutation, reverseAllocationMutation } from '$lib/api/mutations/billing-ops.mutations';
-import { enrollStudentInServiceMutation, enrollStudentsInServiceMutation, recordPaymentMutation } from '$lib/api/mutations/billing.mutations';
-import { requestDocumentIssuanceMutation, requestDocumentIssuanceBatchMutation } from '$lib/api/mutations/documents.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
+import { billingFilters } from '$lib/finance/filters';
 import { FinancePaymentDraft } from '$lib/finance/payment-draft.svelte';
-import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { resolvePageLoad } from '$lib/queries/page-status';
 import { getContext, setContext } from 'svelte';
+import { appendUnique, billingList, billDetails } from '../application/finance';
 import { billingDetailIdFromUrl } from './lib/billing-helpers';
-import { loadBillingSlice, queryBillingListPage } from './lib/billing-queries';
+import { queryBillingListPage } from './lib/billing-queries';
 
 const BILLING_VERSION_FAMILIES = ['fees', 'billing', 'students', 'payments'] as const satisfies readonly EntityVersionKey[];
 const BILLING_PAGE_STATE_KEY = Symbol('billing-page-state');
 export type { BillingPageSlice };
 export class BillingPageState {
-    paymentDraft = new FinancePaymentDraft();
-    loadSettlementHistory = (...args: Parameters<typeof loadPaymentSettlementHistory> extends [
-        unknown,
-        ...infer Rest,
-    ] ? Rest : never) => loadPaymentSettlementHistory(getBrowserSchoolClient(), ...args);
+    private disposed = false;
+    private generation = 0;
+    private listRequest = 0;
+    financeReadKey = (part: string) => this.port.key(part);
 
-    performRequestDocumentIssuance = (...args: Parameters<typeof requestDocumentIssuanceMutation>) => requestDocumentIssuanceMutation(...args);
-    performWaiveStudentCharge = (...args: Parameters<typeof waiveStudentChargeMutation>) => waiveStudentChargeMutation(...args);
-    performCancelStudentCharge = (...args: Parameters<typeof cancelStudentChargeMutation>) => cancelStudentChargeMutation(...args);
-    performAdjustStudentCharge = (...args: Parameters<typeof adjustStudentChargeMutation>) => adjustStudentChargeMutation(...args);
-    performPreviewAccountAllocationQuery = (...args: Parameters<typeof previewAccountAllocationQuery>) => previewAccountAllocationQuery(...args);
-    performAllocateAccountBalance = (...args: Parameters<typeof allocateAccountBalanceMutation>) => allocateAccountBalanceMutation(...args);
-    performReverseAllocation = (...args: Parameters<typeof reverseAllocationMutation>) => reverseAllocationMutation(...args);
-    performRequestDocumentIssuanceBatch = (...args: Parameters<typeof requestDocumentIssuanceBatchMutation>) => requestDocumentIssuanceBatchMutation(...args);
-    slice = $state<BillingPageSlice | null>(null);
-    detail = $state<StudentBilling | null>(null);
-    serviceEnrollment = $state<components['schemas']['StudentServiceEnrollment'] | null>(null);
+    private current() {
+        const generation = this.generation;
+        const identity = this.port.identity();
+        return () => !this.disposed && generation === this.generation && identity === this.port.identity();
+    }
+
+    async loadList(url: URL, signal?: AbortSignal) {
+        const current = this.current();
+        const key = this.financeReadKey('list');
+        const data = await billingList(this.port, billingFilters(url));
+        signal?.throwIfAborted();
+        if (signal && (!current() || key !== this.financeReadKey('list')))
+            throw new DOMException('Scope changed', 'AbortError');
+        return data;
+    }
+
+    readonly paymentDraft: FinancePaymentDraft;
+    performRequestDocumentIssuance = (...args: Parameters<BillingPort['issue']>) => this.port.issue(...args);
+    loadSettlementHistory = (...args: Parameters<BillingPort['history']>) => this.port.history(...args);
+    performWaiveStudentCharge = (...args: Parameters<BillingPort['waive']>) => this.port.waive(...args);
+    performCancelStudentCharge = (...args: Parameters<BillingPort['cancel']>) => this.port.cancel(...args);
+    performAdjustStudentCharge = (...args: Parameters<BillingPort['adjust']>) => this.port.adjust(...args);
+    performPreviewAccountAllocationQuery = (...args: Parameters<BillingPort['preview']>) => this.port.preview(...args);
+    performAllocateAccountBalance = (...args: Parameters<BillingPort['allocate']>) => this.port.allocate(...args);
+    performReverseAllocation = (...args: Parameters<BillingPort['reverseAllocation']>) => this.port.reverseAllocation(...args);
+    performRequestDocumentIssuanceBatch = (...args: Parameters<BillingPort['issueBatch']>) => this.port.issueBatch(...args);
+    readAllBilling = (...args: Parameters<BillingPort['exportBills']>) => this.port.exportBills(...args);
+
+    private sliceValue = $state<{ scope: string; value: BillingPageSlice } | null>(null);
+    get slice() {
+        const current = this.sliceValue;
+        return current && current.scope === this.port.identity() ? current.value : null;
+    }
+
+    private set slice(value: BillingPageSlice | null) {
+        this.sliceValue = value ? { scope: this.port.identity(), value } : null;
+    }
+
+    private detailValue = $state<{ scope: string; value: StudentBilling } | null>(null);
+    get detail() {
+        const current = this.detailValue;
+        return current && current.scope === this.port.identity() ? current.value : null;
+    }
+
+    private set detail(value: StudentBilling | null) {
+        this.detailValue = value ? { scope: this.port.identity(), value } : null;
+    }
+
+    private serviceEnrollmentValue = $state<{ scope: string; value: components['schemas']['StudentServiceEnrollment'] } | null>(null);
+    get serviceEnrollment() {
+        const current = this.serviceEnrollmentValue;
+        return current && current.scope === this.port.identity() ? current.value : null;
+    }
+
+    private set serviceEnrollment(value: components['schemas']['StudentServiceEnrollment'] | null) {
+        this.serviceEnrollmentValue = value ? { scope: this.port.identity(), value } : null;
+    }
+
     enrollmentFor(id: string) {
         return this.serviceEnrollment?.id === id ? this.serviceEnrollment : null;
     }
@@ -47,15 +89,12 @@ export class BillingPageState {
         return (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
             empty: () => ({ billing: null as StudentBilling | null }),
             load: async (signal) => {
-                const key = financeReadKey('detail');
-                const billing = await readBillingDetail(billingDetailIdFromUrl(url) ?? '');
-                const enrollment = billing?.enrollmentId ? await getBrowserSchoolClient().entities.studentServiceEnrollments.get(billing.enrollmentId) : null;
-                if (billing) {
-                    const account = await readBillingPage({ studentId: billing.studentId, due: 'outstanding' });
-                    billing.accountHasOpenCharges = account.total > 0;
-                }
+                const key = this.financeReadKey('detail');
+                const active = this.current();
+                const current = () => active() && !signal.aborted && key === this.financeReadKey('detail');
+                const { billing, enrollment } = await billDetails(this.port, billingDetailIdFromUrl(url) ?? '', current);
                 signal.throwIfAborted();
-                if (key === financeReadKey('detail')) {
+                if (current()) {
                     this.detail = billing;
                     this.serviceEnrollment = enrollment;
                 }
@@ -67,22 +106,23 @@ export class BillingPageState {
 
     private historyCache: {
         key: string;
-        history: Awaited<ReturnType<typeof loadPaymentSettlementHistory>>;
+        history: Awaited<ReturnType<BillingPort['history']>>;
     } | null = null;
 
     queryHistory(accountId: () => string) {
         return (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
-            empty: () => ({ history: null as Awaited<ReturnType<typeof loadPaymentSettlementHistory>> }),
+            empty: () => ({ history: null as Awaited<ReturnType<BillingPort['history']>> }),
             load: async (signal) => {
                 const id = accountId();
-                const key = financeReadKey(`history:${id}`);
+                const active = this.current();
+                const key = this.financeReadKey(`history:${id}`);
                 if (this.historyCache?.key === key)
                     return { history: this.historyCache.history };
                 const history = id ? await this.loadSettlementHistory({ accountId: id }) : null;
                 signal.throwIfAborted();
                 if (id && !history)
                     throw new Error('History unavailable');
-                if (id === accountId() && key === financeReadKey(`history:${id}`))
+                if (active() && id === accountId() && key === this.financeReadKey(`history:${id}`))
                     this.historyCache = { key, history };
                 return { history };
             },
@@ -90,18 +130,38 @@ export class BillingPageState {
         }, request);
     }
 
-    private readonly versions = new RouteVersionSnapshot(BILLING_VERSION_FAMILIES);
-    constructor(private readonly getUrl: () => URL) {
+    private readonly versions;
+    constructor(private readonly getUrl: () => URL, service: PaymentService, private readonly port: BillingPort) {
+        this.versions = port.versions(BILLING_VERSION_FAMILIES);
+        this.paymentDraft = new FinancePaymentDraft(service);
+    }
+
+    dispose() {
+        this.disposed = true;
+        this.paymentDraft.dispose();
+        this.clear();
     }
 
     applySlice(data: BillingPageSlice) {
+        if (this.disposed)
+            return;
         this.slice = data;
+        this.offset = data.billing.length;
+        this.moreError = false;
+        this.loadingMore = false;
+        this.listRequest++;
         this.versions.markLoaded();
     }
 
     clear() {
         this.slice = null;
+        this.loadingMore = false;
+        this.moreError = false;
+        this.offset = 0;
+        this.generation++;
+        this.listRequest++;
         this.detail = null;
+        this.serviceEnrollment = null;
         this.historyCache = null;
     }
 
@@ -167,29 +227,47 @@ export class BillingPageState {
 
     loadingMore = $state(false);
     moreError = $state(false);
+    private moreRequest = 0;
+    private offset = 0;
+
     async loadMore() {
-        if (this.loadingMore || !this.slice || this.billing.length >= (this.slice.total ?? 0))
+        if (this.disposed || this.loadingMore || !this.slice || this.billing.length >= (this.slice.total ?? 0))
             return;
-        const key = financeReadKey(JSON.stringify(billingFilters(this.getUrl())));
+        const filters = billingFilters(this.getUrl());
+        const key = this.financeReadKey(JSON.stringify(filters));
+        const active = this.current();
+        const initial = this.slice;
+        const request = ++this.moreRequest;
+        const current = () => active() && initial === this.slice && key === this.financeReadKey(JSON.stringify(billingFilters(this.getUrl())));
         this.loadingMore = true;
         this.moreError = false;
         try {
-            const next = await readBillingPage(billingFilters(this.getUrl()), this.billing.length);
-            if (key === financeReadKey(JSON.stringify(billingFilters(this.getUrl()))) && this.slice)
-                this.slice = { ...this.slice, billing: [...this.billing, ...next.rows], total: next.total };
+            const next = await this.port.bills(filters, this.offset);
+            if (!current())
+                return;
+            const billing = appendUnique(initial.billing, next.rows);
+            this.offset += next.rows.length;
+            const remaining = next.rows.length ? Math.max(0, next.total - this.offset) : 0;
+            this.slice = { ...initial, billing, total: billing.length + remaining };
         }
         catch {
-            this.moreError = true;
+            if (current())
+                this.moreError = true;
         }
         finally {
-            this.loadingMore = false;
+            if (request === this.moreRequest)
+                this.loadingMore = false;
         }
     }
 
     async refreshSlice() {
-        const key = financeReadKey(JSON.stringify(billingFilters(this.getUrl())));
-        const data = await loadBillingSlice(this.getUrl());
-        if (key === financeReadKey(JSON.stringify(billingFilters(this.getUrl()))))
+        if (this.disposed)
+            return;
+        const key = this.financeReadKey(JSON.stringify(billingFilters(this.getUrl())));
+        const current = this.current();
+        const request = ++this.listRequest;
+        const data = await this.loadList(this.getUrl());
+        if (current() && request === this.listRequest && key === this.financeReadKey(JSON.stringify(billingFilters(this.getUrl()))))
             this.applySlice(data);
     }
 
@@ -207,13 +285,16 @@ export class BillingPageState {
         dueDate?: string;
         successMessage?: string;
     }): Promise<string | null> {
-        const id = await enrollStudentInServiceMutation({
+        const current = this.current();
+        const id = await this.port.enroll({
             studentId: input.studentId,
             catalogServiceId: input.catalogServiceId,
             priceOverride: input.priceOverride,
             dueDate: input.dueDate,
             successMessage: input.successMessage,
         });
+        if (!current())
+            return null;
         if (id) {
             await this.refreshSlice();
         }
@@ -227,13 +308,16 @@ export class BillingPageState {
         dueDate?: string;
         successMessage?: string;
     }): Promise<boolean> {
-        const ok = await enrollStudentsInServiceMutation({
+        const current = this.current();
+        const ok = await this.port.enrollMany({
             catalogServiceId: input.catalogServiceId,
             studentIds: input.studentIds,
             priceOverride: input.priceOverride,
             dueDate: input.dueDate,
             successMessage: input.successMessage,
         });
+        if (!current())
+            return false;
         if (ok) {
             await this.refreshSlice();
         }
@@ -251,10 +335,11 @@ export class BillingPageState {
         allocation?: AllocationPlan;
         successMessage?: string;
     }): Promise<boolean> {
-        const ok = await recordPaymentMutation({
+        const current = this.current();
+        const ok = await this.port.record({
             studentId: input.studentId,
             accountId: input.accountId,
-            academicYearId: academicContext.yearId || undefined,
+            academicYearId: this.port.scope().academicYearId || undefined,
             amount: input.amount,
             paymentDate: input.paymentDate,
             method: input.method,
@@ -263,6 +348,8 @@ export class BillingPageState {
             allocation: input.allocation,
             successMessage: input.successMessage,
         });
+        if (!current())
+            return false;
         if (ok) {
             await this.refreshSlice();
         }

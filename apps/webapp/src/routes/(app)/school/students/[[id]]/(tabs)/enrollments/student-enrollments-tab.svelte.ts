@@ -1,21 +1,14 @@
 import type { components } from '$lib/api/schema';
 import type { PageLoadMeta } from '$lib/page/load-state';
 import type { StudentEnrollmentHistoryItem } from '$lib/types/school';
+import type { EnrollmentDependencies, TransferDraft } from '../../../application/enrollment';
 import type { StudentDetailHost } from '../../../lib/student-detail-host';
 import type { PageQueryRequest } from '../../../lib/student-page-status';
-import { academicContext } from '$lib/academic/context.svelte';
-import { listAllEntityPages } from '$lib/api/entity-list-filters';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { studentDetailIdFromPathname } from '$lib/api/student-detail-url';
-import { loadStudentEnrollmentHistory } from '$lib/api/student-drawer-data';
-import { authSession } from '$lib/auth/session.svelte';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { VersionedRouteQuery } from '$lib/navigation/versioned-route-query';
-import { hasPermission } from '$lib/permissions';
 import { getContext, setContext } from 'svelte';
-import { SvelteDate, SvelteSet } from 'svelte/reactivity';
 import { resolveStudentPageLoad } from '../../../lib/student-page-status';
-import { runStudentRouteMutation } from '../../../lib/student-route-mutation';
 
 const STUDENT_ENROLLMENTS_TAB_KEY = Symbol('student-enrollments-tab');
 export interface StudentEnrollmentsTabSlice {
@@ -34,7 +27,7 @@ export class StudentEnrollmentsTabState {
 	private historyLoad = $state<({ identity: string } & PageLoadMeta) | null>(null);
 	private historyUrl?: URL;
 	historyStatusFor(studentId: string): PageLoadMeta {
-		if (!hasPermission('ENROLLMENT_READ', { studentId, classId: this.getPage().findStudent(studentId)?.classId }))
+		if (!this.dependencies.canRead({ studentId, classId: this.getPage().findStudent(studentId)?.classId }))
 			return { status: 'denied' };
 		return this.historyLoad?.identity === this.identity(studentId) ? this.historyLoad : { status: 'loading' };
 	}
@@ -47,20 +40,20 @@ export class StudentEnrollmentsTabState {
 	activePlacementFor(studentId: string) {
 		if (this.historyStatusFor(studentId).status !== 'ready')
 			return undefined;
-		return this.enrollmentsFor(studentId).find(row => row.academicYearId === academicContext.yearId && row.status === 'active');
+		return this.enrollmentsFor(studentId).find(row => row.academicYearId === this.dependencies.context.yearId && row.status === 'active');
 	}
 
 	hasPreviousPlacements(studentId: string) {
 		if (this.historyStatusFor(studentId).status !== 'ready')
 			return false;
-		const year = academicContext.years.find(row => row.id === academicContext.yearId);
+		const year = this.dependencies.context.years.find(row => row.id === this.dependencies.context.yearId);
 		return this.enrollmentsFor(studentId).some(row => row.status === 'closed'
 			|| (year && row.academicYearId !== year.id && row.enrolledAt < year.startDate));
 	}
 
-	private identity(studentId: string) { return JSON.stringify([this.generation, authSession.authUserId, authSession.schoolId, academicContext.yearId, studentId, authSession.grants]); }
+	private identity(studentId: string) { return JSON.stringify([this.generation, ...this.dependencies.scope(), studentId]); }
 	slice = $state<StudentEnrollmentsTabSlice | null>(null);
-	constructor(private readonly getPage: () => StudentDetailHost) {
+	constructor(private readonly getPage: () => StudentDetailHost, private readonly dependencies: EnrollmentDependencies) {
 	}
 
 	clear() {
@@ -95,7 +88,7 @@ export class StudentEnrollmentsTabState {
 				this.historyUrl = url;
 				this.historyLoad = { identity: capturedIdentity, status: 'loading' };
 			}
-			if (!hasPermission('ENROLLMENT_READ', { studentId: id ?? undefined, classId: id ? this.getPage().findStudent(id)?.classId : undefined }))
+			if (!this.dependencies.canRead({ studentId: id ?? undefined, classId: id ? this.getPage().findStudent(id)?.classId : undefined }))
 				return Promise.resolve({ status: 'denied' as const });
 			const result = await resolveStudentPageLoad(url, {
 			empty: () => ({}),
@@ -106,15 +99,15 @@ export class StudentEnrollmentsTabState {
 				}
 				const captured = this.identity(studentId);
 				const student = this.getPage().findStudent(studentId);
-				if (!hasPermission('ENROLLMENT_READ', { studentId, classId: student?.classId }))
+				if (!this.dependencies.canRead({ studentId, classId: student?.classId }))
 					return { denied: true };
-				const data = section === 'history' ? { enrollments: await loadStudentEnrollmentHistory(getBrowserSchoolClient(), studentId) } : { participation: await getBrowserSchoolClient().queries.getStudentSubjectEnrollments({ studentId, academicYearId: academicContext.yearId || undefined }) };
+				const data = section === 'history' ? { enrollments: await this.dependencies.service.placements(studentId) } : { participation: await this.dependencies.service.subjects(studentId, this.dependencies.context.yearId) };
 				signal.throwIfAborted();
 				if (captured !== this.identity(studentId))
 					throw new DOMException('Context changed', 'AbortError');
 				this.seed(studentId, data);
 				if ('enrollments' in data) {
-					const active = data.enrollments?.find(row => row.academicYearId === academicContext.yearId && row.status === 'active');
+					const active = data.enrollments?.find(row => row.academicYearId === this.dependencies.context.yearId && row.status === 'active');
 					if (active && (student?.classId !== active.classGroupId || student.enrollmentId !== active.id))
 						this.getPage().patchStudent(studentId, { classId: active.classGroupId, enrollmentId: active.id });
 				}
@@ -130,8 +123,8 @@ export class StudentEnrollmentsTabState {
 
 	async readPlacement(studentId: string, yearId: string) {
 		const captured = this.identity(studentId);
-		const rows = await loadStudentEnrollmentHistory(getBrowserSchoolClient(), studentId);
-		if (captured !== this.identity(studentId) || academicContext.yearId !== yearId || (this.historyUrl && studentDetailIdFromPathname(this.historyUrl.pathname) !== studentId))
+		const rows = await this.dependencies.service.placements(studentId);
+		if (captured !== this.identity(studentId) || this.dependencies.context.yearId !== yearId || (this.historyUrl && studentDetailIdFromPathname(this.historyUrl.pathname) !== studentId))
 			throw new DOMException('Context changed', 'AbortError');
 		this.seed(studentId, { enrollments: rows });
 		this.historyLoad = { identity: captured, status: 'ready' };
@@ -144,8 +137,9 @@ export class StudentEnrollmentsTabState {
 
 	async assignClass(studentId: string, classGroupId: string, enrollmentId: string, options?: { onRequestError?: (message: string) => void }) {
 		const captured = this.identity(studentId);
-		const result = await runStudentRouteMutation({
-			request: () => getBrowserSchoolClient().commands.enrollStudent({ id: enrollmentId, studentId, classGroupId, createdAt: new SvelteDate().toISOString() }),
+		const result = await this.dependencies.mutate({
+			request: () => this.dependencies.service.assign(studentId, classGroupId, enrollmentId),
+			current: () => captured === this.identity(studentId),
 			onRequestError: options?.onRequestError,
 			versionKeys: ['students', 'enrollments', 'subjectEnrollments'],
 		});
@@ -157,37 +151,18 @@ export class StudentEnrollmentsTabState {
 	}
 
 	async previewTransfer(studentId: string, enrollmentId: string, nextClassGroupId: string) {
-		const client = getBrowserSchoolClient();
-		const [data, destination] = await Promise.all([
-			client.queries.getStudentSubjectEnrollments({ studentId }),
-			listAllEntityPages(query => client.entities.classSubjects.list(query), { baseQuery: { classGroupId: nextClassGroupId } }),
-		]);
-		const now = new SvelteDate().toISOString();
-		const choices = new SvelteSet(data.enrollments.filter(row => row.studentClassEnrollmentId === enrollmentId && !row.deletedAt && (!row.endedAt || row.endedAt > now) && (row.scope === 'annual' || row.periods.some(period => period.endsAt > now))).map(row => row.classSubjectId));
-		return data.offerings.filter(row => choices.has(row.id) && row.isOptional && !destination.some(target => target.subjectId === row.subjectId && target.isOffered)).map(row => ({ subjectId: row.subjectId, name: row.name }));
+		return this.dependencies.service.preview(studentId, enrollmentId, nextClassGroupId);
 	}
 
-	async transferClass(input: {
-		enrollmentId: string;
-		studentId: string;
-		nextClassGroupId: string;
-		effectiveAt?: string;
-		successMessage?: string;
-		acknowledgedDroppedSubjectIds?: string[];
-		onRequestError?: (message: string) => void;
-	}): Promise<boolean> {
+	async transferClass(input: TransferDraft): Promise<boolean> {
 		const page = this.getPage();
-		const client = getBrowserSchoolClient();
-		const previous = page.findStudent(input.studentId);
-		const nextEnrollmentId = `enr-${input.studentId}-${crypto.randomUUID()}`;
-		const result = await runStudentRouteMutation({
-			request: () => client.commands.transferStudent({
-				enrollmentId: input.enrollmentId,
-				nextEnrollmentId,
-				nextClassGroupId: input.nextClassGroupId,
-				acknowledgedDroppedSubjectIds: input.acknowledgedDroppedSubjectIds,
-				effectiveAt: input.effectiveAt ?? new SvelteDate().toISOString(),
-			}),
+		const captured = this.identity(input.studentId);
+		const student = page.findStudent(input.studentId);
+		const previous = student && { classId: student.classId, enrollmentId: student.enrollmentId };
+		const { nextEnrollmentId, request } = this.dependencies.service.prepareTransfer(input);
+		const result = await this.dependencies.mutate({
+			request,
+			current: () => captured === this.identity(input.studentId),
 			successMessage: input.successMessage,
 			onRequestError: input.onRequestError,
 			versionKeys: ['students', 'enrollments', 'subjectEnrollments', 'subjects', 'attendance', 'evaluations', 'reportCards', 'planning'],
@@ -198,12 +173,12 @@ export class StudentEnrollmentsTabState {
 				});
 			},
 			rollback: () => {
-				if (previous) {
+				if (previous && captured === this.identity(input.studentId) && page.findStudent(input.studentId)?.enrollmentId === nextEnrollmentId) {
 					page.patchStudent(input.studentId, previous);
 				}
 			},
 		});
-		if (result !== null)
+		if (result !== null && captured === this.identity(input.studentId))
 			await this.invalidateIfStale();
 		return result !== null;
 	}

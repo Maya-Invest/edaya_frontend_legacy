@@ -1,35 +1,36 @@
 import type { PlatformPermission } from '$lib/auth/platform-session';
-import { goto } from '$app/navigation';
-import { resolve } from '$app/paths';
-import { page } from '$app/state';
-import { adminSession, errorMessage } from '$lib/api/client';
+import type { Administration } from '$lib/composition/context';
+import { errorMessage } from '$lib/application/errors';
+import { createMutation } from '$lib/application/mutation';
 import { can } from '$lib/auth/platform-session';
 import { navigationReady } from '@edaya/web-auth/performance';
+import { onDestroy } from 'svelte';
 import { SvelteURL, SvelteURLSearchParams } from 'svelte/reactivity';
 import { fromStore, get } from 'svelte/store';
 
 // Opening a detail must preserve the list DOM and its keyboard focus target.
-export function listQuery() {
-	const filters = Array.from(page.url.searchParams).filter(([key]) => key !== 'detail' && key !== 'delivery');
+export function listQuery(url: URL) {
+	const filters = Array.from(url.searchParams).filter(([key]) => key !== 'detail' && key !== 'delivery');
 	return new SvelteURLSearchParams(filters).toString();
 }
 
 export function createAdministrationList<T extends {
 	id: string;
-}>(permission: PlatformPermission, load: (input: { offset: number; limit: number; search?: string }, params: URLSearchParams) => Promise<{
+}>(dependencies: Pick<Administration, 'navigation' | 'adminSession'>, permission: PlatformPermission, load: (input: { offset: number; limit: number; search?: string }, params: URLSearchParams) => Promise<{
 	items: T[];
 	total?: number;
 }>, active: () => boolean = () => true) {
+	const { adminSession } = dependencies;
 	const admission = fromStore(adminSession);
 	let rows = $state<T[]>([]);
 	let total = $state<number>();
 	let loading = $state(false);
 	let error = $state('');
 	let generation = $state(0);
-	const search = $derived(page.url.searchParams.get('q') ?? '');
-	const offset = $derived(Math.max(0, Number(page.url.searchParams.get('offset')) || 0));
-	const query = $derived(listQuery());
-	const selected = $derived(rows.find(row => row.id === page.url.searchParams.get('detail')));
+	const search = $derived(dependencies.navigation.url.searchParams.get('q') ?? '');
+	const offset = $derived(Math.max(0, Number(dependencies.navigation.url.searchParams.get('offset')) || 0));
+	const query = $derived(listQuery(dependencies.navigation.url));
+	const selected = $derived(rows.find(row => row.id === dependencies.navigation.url.searchParams.get('detail')));
 	$effect(() => {
 		const me = admission.current.me;
 		const input = { offset, limit: 25, ...(search ? { search } : {}) };
@@ -61,14 +62,14 @@ export function createAdministrationList<T extends {
 		};
 	});
 	function navigate(changes: Record<string, string | undefined>) {
-		const url = new SvelteURL(page.url);
+		const url = new SvelteURL(dependencies.navigation.url);
 		for (const [key, value] of Object.entries(changes)) {
 			if (value === undefined)
 				url.searchParams.delete(key);
 			else
 				url.searchParams.set(key, value);
 		}
-		void goto(resolve((url.pathname + url.search) as '/'), { noScroll: true, keepFocus: true });
+		void dependencies.navigation.go(url.pathname + url.search, { noScroll: true, keepFocus: true });
 	}
 	return {
 		get admission() { return admission.current; },
@@ -85,48 +86,16 @@ export function createAdministrationList<T extends {
 		refresh: () => { generation++; },
 	};
 }
-export function createAdministrationMutation(refresh: () => void) {
-	let saving = $state(false);
-	let error = $state('');
-	let succeeded = $state(false);
-	let intent = { fingerprint: '', requestId: '' };
+export function createAdministrationMutation(dependencies: Pick<Administration, 'adminSession' | 'id'>, refresh: () => void) {
+	const { adminSession, id } = dependencies;
+	const state = $state({ saving: false, error: '', succeeded: false });
+	const mutation = createMutation(state, { actor: () => get(adminSession).me, describe: errorMessage, refresh, id });
+	onDestroy(mutation.dispose);
 	return {
-		get saving() { return saving; },
-		get error() { return error; },
-		get succeeded() { return succeeded; },
-		reset() {
-			error = '';
-			succeeded = false;
-			intent = { fingerprint: '', requestId: '' };
-		},
-		async run<T, R>(action: string, body: T, command: (input: T & {
-			requestId: string;
-		}) => Promise<R>): Promise<R | undefined> {
-			if (saving)
-				return;
-			const authority = get(adminSession).me;
-			const fingerprint = JSON.stringify([authority?.actorId, action, body]);
-			if (intent.fingerprint !== fingerprint)
-				intent = { fingerprint, requestId: crypto.randomUUID() };
-			saving = true;
-			error = '';
-			succeeded = false;
-			try {
-				const result = await command({ ...body, requestId: intent.requestId });
-				if (get(adminSession).me !== authority)
-					return undefined;
-				succeeded = true;
-				refresh();
-				return result;
-			}
-			catch (reason) {
-				if (get(adminSession).me === authority)
-					error = errorMessage(reason);
-				return undefined;
-			}
-			finally {
-				saving = false;
-			}
-		},
+		get saving() { return state.saving; },
+		get error() { return state.error; },
+		get succeeded() { return state.succeeded; },
+		run: mutation.run,
+		reset: mutation.reset,
 	};
 }

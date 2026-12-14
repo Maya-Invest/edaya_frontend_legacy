@@ -1,3 +1,4 @@
+import type { FinancePageFilters } from '$lib/finance/filters';
 import type { FinanceOverview, StudentChargeRecord } from './finance-types';
 import { academicContext } from '$lib/academic/context.svelte';
 import { authSession } from '$lib/auth/session.svelte';
@@ -20,14 +21,8 @@ export async function readBillingDetail(chargeId: string) {
 	return row ? mapStudentBilling([row])[0] ?? null : null;
 }
 
-export interface FinancePageFilters { dueFrom?: string; dueTo?: string; paymentId?: string; search?: string; classGroupId?: string; studentId?: string; feeId?: string; status?: string; due?: string; sort?: string; direction?: string }
-export function billingFilters(url: URL): FinancePageFilters {
-	const get = (key: string) => {
-		const value = url.searchParams.get(key);
-		return value && value !== 'all' ? value : undefined;
-	};
-	return { search: get('q'), classGroupId: get('class'), feeId: get('fee'), status: get('status'), due: get('due'), dueFrom: get('dueFrom'), dueTo: get('dueTo'), sort: get('sort'), direction: get('direction') };
-}
+export type { FinancePageFilters } from '$lib/finance/filters';
+export { billingFilters } from '$lib/finance/filters';
 export async function readBillingPage(filters: FinancePageFilters = {}, offset = 0) {
 	const result = await financeQuery<{ rows: StudentChargeRecord[]; total: number }>(getBrowserSchoolClient(), 'getFinanceBillingPage', 'get-finance-billing-page', { ...financeScope(), ...filters, offset, limit: 50 });
 	return { rows: result.rows.flatMap(row => mapStudentBilling([row])), total: result.total };

@@ -1,13 +1,11 @@
 import type { PageQueryRequest } from '$lib/queries/page-status';
+import type { AttendanceDirectory } from '../application/directory';
 import type { AttendancePageState } from '../attendance-page.svelte';
-import { loadClassAttendancePageData } from '$lib/api/attendance-data';
-import { routeReadClient } from '$lib/api/school-client';
 import { listPageHasItems, resolvePageLoad } from '$lib/queries/page-status';
 import { emptyAttendanceSlice } from './attendance-helpers';
 
-export async function loadAttendanceSlice(classId: string, signal?: AbortSignal) {
-	const client = routeReadClient(signal);
-	const { attendanceDays } = await loadClassAttendancePageData(client, classId);
+export async function loadAttendanceSlice(directory: AttendanceDirectory, classId: string, signal?: AbortSignal) {
+	const { attendanceDays } = await directory.days(classId, signal);
 	return {
 		...emptyAttendanceSlice(classId),
 		attendanceDays,
@@ -18,8 +16,11 @@ export function queryAttendanceListPage(classId: string, state: AttendancePageSt
 	return (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
 		empty: () => emptyAttendanceSlice(classId),
 		load: async (signal) => {
-			const data = await loadAttendanceSlice(classId, signal);
+			const scope = state.scope;
+			const data = await loadAttendanceSlice(state.directory, classId, signal);
 			signal.throwIfAborted();
+			if (scope !== state.scope)
+				throw new DOMException('Scope changed', 'AbortError');
 			state.applySlice(classId, data);
 			return data;
 		},

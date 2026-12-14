@@ -3,6 +3,8 @@ import { ApiError } from '@maya-invest/edaya-api-client';
 
 export interface MutationOptions<T> {
 	request: () => Promise<T>;
+	/** Ignore UI effects once a different actor or route owns this operation. */
+	current?: () => boolean;
 	apply?: () => void;
 	rollback?: () => void;
 	onSuccess?: (result: T) => void | Promise<void>;
@@ -95,12 +97,17 @@ export function mutationErrorMessage(error: unknown, fallback: string | undefine
 
 /** One request only. A failed refresh cannot undo a confirmed server commit. */
 export async function executeMutation<T>(options: MutationOptions<T>, feedback: MutationFeedback): Promise<T | null> {
+	const active = () => !options.current || options.current();
+	if (!active())
+		return null;
 	let result: T;
 	try {
 		options.apply?.();
 		result = await options.request();
 	}
 	catch (error) {
+		if (!active())
+			return null;
 		try {
 			options.rollback?.();
 		}
@@ -111,6 +118,8 @@ export async function executeMutation<T>(options: MutationOptions<T>, feedback: 
 		return null;
 	}
 
+	if (!active())
+		return null;
 	let refreshFailed = false;
 	try {
 		await options.onSuccess?.(result);
@@ -118,6 +127,8 @@ export async function executeMutation<T>(options: MutationOptions<T>, feedback: 
 	catch {
 		refreshFailed = true;
 	}
+	if (!active())
+		return null;
 	for (const key of options.versionKeys ?? []) {
 		feedback.bump(key);
 	}

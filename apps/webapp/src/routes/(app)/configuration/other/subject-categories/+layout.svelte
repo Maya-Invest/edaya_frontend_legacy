@@ -8,7 +8,9 @@
 	import { readSubjectCategoryListFilters } from '$lib/list/list-url-filters';
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import SubjectCategoriesList from './components/SubjectCategoriesList.svelte';
+	import { composeSubjectCategories } from './composition/subject-categories';
 	import {
 		setSubjectCategoriesPageState,
 		SubjectCategoriesPageState,
@@ -16,8 +18,9 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const subjectCategoriesPage = new SubjectCategoriesPageState(() => $page.url);
+	const subjectCategoriesPage = new SubjectCategoriesPageState(composeSubjectCategories(), () => $page.url);
 	setSubjectCategoriesPageState(subjectCategoriesPage);
+	onDestroy(() => subjectCategoriesPage.filters.dispose());
 	registerVersionInvalidation(subjectCategoriesPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);
 

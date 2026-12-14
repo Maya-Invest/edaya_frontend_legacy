@@ -83,6 +83,11 @@ export async function captureVisualCheckpoint(
   scenario: ScenarioDefinition<BrowserScenarioContext>, device: string, directory: string, ordinal = 0,
 ): Promise<VisualCapture> {
   await settleVisualPage(context.page);
+  // A drawer can settle on the requested URL even when its data failed to load.
+  if (scenario.id.startsWith('view.') && scenario.id !== 'view.school.students.error') {
+    const error = context.page.getByRole('alert').filter({ has: context.page.getByRole('button', { name: /retry|try again|réessayer/i }) });
+    if (await error.count()) throw new Error('Checkpoint settled on a load-error state');
+  }
   const expectedPath = checkpoint.surface.split('?')[0]!.replace(/\[[^\]]+\]/g, '__RECORD__');
   const pathPattern = new RegExp(`^${expectedPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll('__RECORD__', '[^/]+')}/?$`);
   if (!pathPattern.test(decodeURIComponent(new URL(context.page.url()).pathname))) throw new Error('Checkpoint redirected or its drawer closed before capture');

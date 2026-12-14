@@ -1,13 +1,9 @@
 import type { components } from '$lib/api/schema';
 import type { PageQueryRequest } from '$lib/queries/page-status';
 import type { AssessmentResultRow, Student } from '$lib/types/school';
-import { academicContext } from '$lib/academic/context.svelte';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
-import { locale, t } from '$lib/i18n';
+import type { MarksPort } from '../../../application/directory';
 import { resolvePageLoad } from '$lib/queries/page-status';
 import { getContext, setContext } from 'svelte';
-import { get } from 'svelte/store';
 import { evaluationDetailIdFromUrl, evaluationsClassIdFromUrl } from '../../../lib/evaluation-helpers';
 
 const EVALUATION_GRADING_TAB_KEY = Symbol('evaluation-grading-tab');
@@ -23,7 +19,8 @@ export class EvaluationGradingTabState {
 	review = $state<components['schemas']['AssessmentMarksReviewResponse'] | null>(null);
 
 	private epoch = 0;
-	get scope() { return `${authSession.userId}|${academicContext.schoolScopeId}|${academicContext.yearId}|${academicContext.scopeGeneration}`; }
+	constructor(private readonly port: MarksPort) {}
+	get scope() { return this.port.identity(); }
 	get generation() { return this.epoch; }
 	beginRead() { return ++this.epoch; }
 
@@ -50,7 +47,7 @@ return false;
 		if (this.slice?.classId !== classId) {
 			return [];
 		}
-		return [...this.slice.students].sort((left, right) => left.name.localeCompare(right.name, get(locale)));
+		return [...this.slice.students].sort((left, right) => left.name.localeCompare(right.name, this.port.locale()));
 	}
 
 	scoreFor(assessmentId: string, studentId: string): number | null {
@@ -103,17 +100,17 @@ return false;
 					const resolvedClassId = evaluationsClassIdFromUrl(url) ?? classId;
 					const assessmentId = evaluationDetailIdFromUrl(url);
 					if (!assessmentId)
-throw new Error(get(t)('form.targetUnavailable'));
-					const review = await getBrowserSchoolClient().queries.getAssessmentMarksReview({ assessmentId }, { signal });
+throw new Error(this.port.message('form.targetUnavailable'));
+					const review = await this.port.review(assessmentId, signal);
 					signal.throwIfAborted();
 					if (epoch !== this.epoch || scope !== this.scope)
 throw new DOMException('Stale grading read', 'AbortError');
 					if (review.assessment.id !== assessmentId || !this.adopt(resolvedClassId, review))
-throw new Error(get(t)('form.targetUnavailable'));
+throw new Error(this.port.message('form.targetUnavailable'));
 					return {};
 				},
 				hasItems: () => true,
-				errorMessage: get(t)('dataState.error'),
+				errorMessage: this.port.message('dataState.error'),
 			}, request);
 		};
 	}

@@ -5,6 +5,7 @@
 	import PersonAvatar from '$lib/components/school/shared/PersonAvatar.svelte';
 	import FilterSelect from '$lib/components/ui/filter-select.svelte';
 	import ListSearchField from '$lib/components/ui/ListSearchField.svelte';
+	import { composeStudentPicker } from '$lib/composition/people-picker';
 	import { t } from '$lib/i18n';
 	import { Check, LoaderCircle } from '$lib/icons';
 	import { filterPersonPickerItems } from '$lib/smart-components/person-picker/filter-person-picker-items';
@@ -59,7 +60,7 @@
 		onValueChange?: (next: string, student?: Pick<Student, 'id' | 'classId'>) => void;
 	} = $props();
 
-	const pickerState = new StudentPickerState();
+	const pickerState = new StudentPickerState(composeStudentPicker());
 
 	$effect(() => {
 		if (students === undefined && (active || variant === 'panel')) {

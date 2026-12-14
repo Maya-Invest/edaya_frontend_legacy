@@ -4,12 +4,13 @@
 	import { resolve } from '$app/paths';
 	import { can } from '$lib/auth/platform-session';
 	import RecordCell from '$lib/components/RecordCell.svelte';
+	import { administration } from '$lib/composition/context';
 	import { chart, design } from '$lib/design';
 	import { t } from '$lib/ui.svelte';
 	import { operationalInsights } from './state.svelte';
 
 	const { me, refresh, current }: { me: PlatformMe; refresh: () => void; current: ReturnType<typeof createOverviewState>['current'] } = $props();
-	const state = operationalInsights();
+	const state = operationalInsights(administration());
 	const trend = $derived(state.trend.data);
 	const counts = $derived(current.data);
 	const deliveries = $derived(can(me, 'PLATFORM_NOTIFICATION_LOG_READ'));

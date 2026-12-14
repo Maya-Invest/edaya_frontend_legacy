@@ -1,19 +1,10 @@
-import { readFile } from 'node:fs/promises';
-import { plugin } from 'bun';
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { createRecordingSchoolClient, queryRequests } from '$tests/support/recording-school-client';
 import { ApiError } from '@maya-invest/edaya-api-client';
 
-plugin({ name: 'notification-log-runes', setup(builder) {
-	builder.onLoad({ filter: /configuration\/notification-log\/notification-log-page\.svelte\.ts$/ }, async ({ path }) => ({ contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await readFile(path, 'utf8')), { filename: path, generate: 'client' }).js.code, loader: 'js' }));
-} });
 
-const session = { schoolId: 'school' as string | null, userId: 'staff', grants: [] as unknown[] };
+const session = { schoolId: 'school' as string | null, userId: 'staff', grants: [] };
 let recording: ReturnType<typeof createRecordingSchoolClient>;
-mock.module('$lib/auth/session.svelte', () => ({ authSession: session }));
-mock.module('$lib/api/school-client', () => ({ getBrowserSchoolClient: () => recording.client }));
-
 const { NotificationLogPageState } = await import('../../src/routes/(app)/configuration/notification-log/notification-log-page.svelte');
 const { queryNotificationLogPage } = await import('../../src/routes/(app)/configuration/notification-log/lib/notification-log-queries');
 const { activeNotificationLogFacetCount, dayBoundary, notificationLogFilters, notificationLogRequest } = await import('../../src/routes/(app)/configuration/notification-log/lib/notification-log-filters');
@@ -30,7 +21,12 @@ function row(id: string) {
 
 function stateAt(href: string, pageSize = 2) {
 	let url = new URL(href);
-	const state = new NotificationLogPageState(() => url, pageSize);
+	const state = new NotificationLogPageState({
+		authSession: session,
+		status: error => error instanceof ApiError ? error.status : undefined,
+		listNotificationDeliveries: (...args) => recording.client.queries.listNotificationDeliveries(...args),
+		getNotificationDeliveryInspection: (...args) => recording.client.queries.getNotificationDeliveryInspection(...args),
+	}, () => url, pageSize);
 	return { state, go: (next: string) => { url = new URL(next); } };
 }
 

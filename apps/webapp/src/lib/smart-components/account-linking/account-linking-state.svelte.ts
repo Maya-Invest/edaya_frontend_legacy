@@ -1,22 +1,6 @@
 import type { InvitationHistoryEntry } from '$lib/api/invitation-data';
-import type { components } from '$lib/api/schema';
-import { readPendingInvitation } from '$lib/api/invitation-cache';
-import { fetchPendingAccountInvitation, fetchAccountInvitationHistory } from '$lib/api/invitation-data';
-import { resendAccountInvitationMutation, revokeAccountInvitationMutation, sendAccountInvitationMutation } from '$lib/api/mutations/invitation.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { t } from '$lib/i18n';
-import { hasPermission } from '$lib/permissions';
-import { get } from 'svelte/store';
+import type { createLinkService, LinkTarget } from '$lib/application/account-linking';
 
-type Kind = components['schemas']['SendAccountInvitationCommand']['kind'];
-interface Target {
-    kind: Kind;
-    targetId: string;
-    subjectId: string | null;
-    contactEmail: string;
-    contactPhone?: string;
-    displayName: string;
-}
 /** Self-contained invitation workflow, scoped to the currently displayed actor. */
 export class AccountLinkingState {
     busy = $state(false);
@@ -84,7 +68,7 @@ export class AccountLinkingState {
         }
         this.validating = true;
         try {
-            const options = await getBrowserSchoolClient().queries.getInvitationPhoneOptions({ destination: address });
+            const options = await this.service.options(address);
             if (request === this.lookup && generation === this.generation && address === this.address.trim() && method === this.method)
                 this.eligible = options.methods.includes(method);
         }
@@ -110,12 +94,12 @@ export class AccountLinkingState {
     pendingOverride = $state<string | null | undefined>(undefined);
     serverPendingId = $state<string | null>(null);
     private generation = 0;
-    constructor(private readonly target: () => Target) {
+    constructor(private readonly target: () => LinkTarget, private readonly service: ReturnType<typeof createLinkService>) {
     }
 
     private async loadMethods(generation: number) {
         try {
-            const options = await getBrowserSchoolClient().queries.getInvitationPhoneOptions({});
+            const options = await this.service.options();
             if (generation !== this.generation)
                 return;
             this.emailEnabled = options.email ?? true;
@@ -133,7 +117,7 @@ export class AccountLinkingState {
 
     get pendingInvitationId() {
         const { kind, targetId } = this.target();
-        return this.pendingOverride !== undefined ? this.pendingOverride : this.serverPendingId ?? readPendingInvitation(kind, targetId);
+        return this.pendingOverride !== undefined ? this.pendingOverride : this.serverPendingId ?? this.service.cached(kind, targetId);
     }
 
     get linkStatus() {
@@ -162,13 +146,13 @@ export class AccountLinkingState {
         if (subjectId)
             return;
         this.pendingLoading = true;
-        if (hasPermission('ACCESS_CONTROL_MANAGE')) {
+        if (this.service.allowed()) {
             this.methodsLoading = true;
             this.methodsError = false;
             void this.loadMethods(generation);
         }
         try {
-            const invitation = await fetchPendingAccountInvitation(kind, targetId);
+            const invitation = await this.service.pending(kind, targetId);
             if (generation === this.generation) {
                 this.serverPendingId = invitation?.id ?? null;
                 this.requiresReissue = invitation?.status === 'reissue_required';
@@ -184,7 +168,7 @@ export class AccountLinkingState {
     }
 
     async loadHistory() {
-        if (!hasPermission('ACCESS_CONTROL_MANAGE'))
+        if (!this.service.allowed())
             return;
         const generation = this.generation;
         const request = ++this.historyRequest;
@@ -192,7 +176,7 @@ export class AccountLinkingState {
         this.historyLoading = true;
         this.historyError = false;
         try {
-            const entries = await fetchAccountInvitationHistory(kind, targetId);
+            const entries = await this.service.entries(kind, targetId);
             if (generation === this.generation && request === this.historyRequest)
                 this.history = entries;
         }
@@ -218,23 +202,16 @@ export class AccountLinkingState {
             return;
         this.busy = true;
         try {
-            const base = { kind: target.kind, targetId: target.targetId };
-            const delivery = useDraft
-                ? { contactChannel: this.method === 'email' ? 'email' as const : 'phone' as const, phoneMethod: this.method === 'email' ? undefined : this.method, contactValue: this.address.trim() || undefined }
-                : {};
-            const result = kind === 'send'
-                ? await sendAccountInvitationMutation({ ...base, ...delivery, contactValue: useDraft ? this.address.trim() : target.contactEmail, successMessage: get(t)('invitation.sendSuccess', { name: target.displayName }) })
-                : kind === 'resend'
-                    ? await resendAccountInvitationMutation({ ...base, invitationId: invitationId!, ...delivery, successMessage: get(t)('invitation.resendSuccess', { name: target.displayName }) })
-                    : await revokeAccountInvitationMutation({ ...base, invitationId: invitationId!, onRequestError: (message) => {
-                        if (generation === this.generation)
-                            this.revokeError = message;
-                    }, successMessage: get(t)('invitation.revokeSuccess', { name: target.displayName }) });
+            const draft = useDraft ? { method: this.method, address: this.address } : undefined;
+            const result = await this.service.submit(kind, target, invitationId, draft, (message) => {
+                if (generation === this.generation)
+                    this.revokeError = message;
+            });
             if (generation !== this.generation)
                 return;
             if (!result) {
                 if (kind === 'revoke' && !this.revokeError)
-                    this.revokeError = get(t)('confirmation.failed');
+                    this.revokeError = this.service.failure();
                 return;
             }
             this.requiresReissue = false;

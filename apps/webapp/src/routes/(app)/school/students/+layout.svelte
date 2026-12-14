@@ -17,6 +17,7 @@
 	import { onDestroy, untrack } from 'svelte';
 	import StudentCreateModal from './components/StudentCreateModal.svelte';
 	import StudentsList from './components/StudentsList.svelte';
+	import { studentDirectory } from './composition/directory';
 	import {
 		StudentsPageState,
 		setStudentsPageState,
@@ -24,7 +25,7 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const studentsPage = new StudentsPageState(() => $page.url);
+	const studentsPage = new StudentsPageState(() => $page.url, studentDirectory('school'));
 	setStudentsPageState(studentsPage);
 	registerVersionInvalidation(studentsPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

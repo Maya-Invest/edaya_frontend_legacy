@@ -1,10 +1,6 @@
+import type { IdentifierCorrectionPort } from '$lib/application/identifier-correction';
 import type { PersonKind } from '$lib/people-profile-fields';
-import { runMutation } from '$lib/api/mutations/run-mutation';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
-import { t } from '$lib/i18n';
-import { get } from 'svelte/store';
-import { identifierCaller, identifierGroups } from './identifier-groups';
+import { identifierGroups } from './identifier-groups';
 
 interface Context { kind: PersonKind; entityId: string; identifier: string; onCorrected: (value: string) => void }
 export class IdentifierCorrectionState {
@@ -14,15 +10,15 @@ export class IdentifierCorrectionState {
  expected = $state('');
  private contextKey = '';
  private attempt = '';
- constructor(private context: () => Context) {}
- private key = () => JSON.stringify([authSession.schoolId, identifierCaller(), this.context().kind, this.context().entityId]);
+ constructor(private readonly ports: IdentifierCorrectionPort, private context: () => Context) {}
+ private key = () => JSON.stringify([this.ports.authSession.schoolId, this.ports.caller(), this.context().kind, this.context().entityId]);
  get normalized() { return this.proposed.normalize('NFKC').trim().replace(/[a-z]/g, letter => letter.toUpperCase()); }
  get valid() { return this.normalized.length <= 20 && (!this.normalized || /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(this.normalized)) && this.normalized !== this.expected && this.contextKey === this.key(); }
  begin = () => {
  this.expected = this.context().identifier;
   this.proposed = this.expected;
   this.contextKey = this.key();
-  this.attempt = crypto.randomUUID();
+  this.attempt = this.ports.newId();
   this.open = true;
 };
 
@@ -33,7 +29,7 @@ return;
   const context = this.context();
   const key = this.contextKey;
   try {
-   const result = await runMutation(() => getBrowserSchoolClient().commands.correctHumanIdentifier({ group: identifierGroups[context.kind], entityId: context.entityId, expectedIdentifier: this.expected || null, identifier: this.normalized || null, requestId: this.attempt }), { successMessage: get(t)('identifier.corrected'), versionKeys: ['students', 'teachers', 'guardians', 'staff'] });
+   const result = await this.ports.runMutation(() => this.ports.correctHumanIdentifier({ group: identifierGroups[context.kind], entityId: context.entityId, expectedIdentifier: this.expected || null, identifier: this.normalized || null, requestId: this.attempt }), { successMessage: this.ports.translate('identifier.corrected'), versionKeys: ['students', 'teachers', 'guardians', 'staff'] });
    if (result && key === this.key()) {
  context.onCorrected(result.identifier ?? '');
   this.open = false;

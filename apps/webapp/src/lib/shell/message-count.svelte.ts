@@ -1,6 +1,4 @@
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
-import { hasPermission } from '$lib/permissions';
+import type { MessageCounter } from '$lib/application/message-count';
 import { getContext, setContext } from 'svelte';
 
 const contextKey = Symbol('message-count');
@@ -12,12 +10,9 @@ export class MessageCountState {
 	private generation = 0;
 	private pending = false;
 
+	constructor(private readonly service: MessageCounter) {}
 	get scope() {
-		const school = hasPermission('SCHOOL_MESSAGES_READ');
-		const oversight = hasPermission('TEACHER_MESSAGES_REVIEW');
-		return authSession.ready && authSession.isLoggedIn && authSession.sessionKind === 'staff' && (school || oversight)
-			? `${authSession.subjectId}|${authSession.schoolId}|${authSession.userId}|${school}|${oversight}`
-			: '';
+		return this.service.scope();
 	}
 
 	get count() {
@@ -31,8 +26,7 @@ export class MessageCountState {
 		const generation = this.generation;
 		this.pending = true;
 		try {
-			const client = getBrowserSchoolClient();
-			const { count } = await client.queries.getUnresolvedConversationCount({}, { signal });
+			const count = await this.service.unresolved(signal);
 			if (generation === this.generation && scope === this.scope) {
 				this.value = count;
 				this.loadedScope = scope;
@@ -50,30 +44,30 @@ export class MessageCountState {
 
 	start() {
 		const controller = new AbortController();
-		let timer: ReturnType<typeof setTimeout> | undefined;
+		let cancel: (() => void) | undefined;
 		let interval = 15_000;
 		const poll = async () => {
-			if (document.hidden || controller.signal.aborted)
+			if (this.service.hidden() || controller.signal.aborted)
 				return;
 			const previous = this.count;
 			await this.refresh(controller.signal);
-			if (controller.signal.aborted || document.hidden)
+			if (controller.signal.aborted || this.service.hidden())
 				return;
 			interval = previous !== null && this.count === previous ? Math.min(interval * 2, 60_000) : 15_000;
-			timer = setTimeout(poll, interval);
+			cancel = this.service.schedule(poll, interval);
 		};
 		const onVisibility = () => {
-			clearTimeout(timer);
+			cancel?.();
 			interval = 15_000;
-			if (!document.hidden && !this.pending)
+			if (!this.service.hidden() && !this.pending)
 				void poll();
 		};
 		void poll();
-		document.addEventListener('visibilitychange', onVisibility);
+		const unsubscribe = this.service.onVisibility(onVisibility);
 		return () => {
 			controller.abort();
-			clearTimeout(timer);
-			document.removeEventListener('visibilitychange', onVisibility);
+			cancel?.();
+			unsubscribe();
 			this.generation++;
 			this.pending = false;
 		};

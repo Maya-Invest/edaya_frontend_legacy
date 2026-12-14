@@ -8,11 +8,13 @@
 	import ListPageHeader from '$lib/components/ui/ListPageHeader.svelte';
 	import PageQuery from '$lib/components/ui/PageQuery.svelte';
 	import { lang, t } from '$lib/i18n';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { administrationRoute, schoolAdministration } from './composition';
 	import { channels, SchoolAdministrationState } from './state.svelte';
 
 	const { minimal = false } = $props<{ minimal?: boolean }>();
-	const state = new SchoolAdministrationState(untrack(() => minimal));
+	const state = new SchoolAdministrationState(schoolAdministration(), administrationRoute, untrack(() => minimal));
+	onDestroy(() => state.dispose());
 	function tr(en: string, fr: string) {
 		return $lang === 'fr' ? fr : en;
 	}

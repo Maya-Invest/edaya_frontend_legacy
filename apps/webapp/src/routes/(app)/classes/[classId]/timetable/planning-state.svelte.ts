@@ -1,4 +1,5 @@
 import type { PlanningEvent } from '$lib/types/school';
+import type { PlanningAccess } from './application/timetable';
 import type {
 	NewSessionStep,
 	PlanningModal,
@@ -6,15 +7,10 @@ import type {
 	PlanningSurface,
 	PlanningSurfaceEvent,
 } from './planning-surface';
-import { academicContext } from '$lib/academic/context.svelte';
-import { requestDocumentIssuanceMutation } from '$lib/api/mutations/documents.mutations';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readPlanningListFilters, writePlanningListFilters } from '$lib/list/list-url-filters';
 import { createUrlSyncedModals } from '$lib/modal/modal-state.svelte';
-import { appGoto, appPath } from '$lib/navigation/app-navigation';
 import { detailNavigationSearch } from '$lib/navigation/detail-navigation';
-import { currentRouteSurfaceHref, openRouteSurface, replaceRouteSurface } from '$lib/navigation/route-surface-navigation';
-import { hasPermission } from '$lib/permissions';
 import {
 	formatWeekAnchor,
 	isCurrentWeek,
@@ -35,7 +31,7 @@ import {
 const PLANNING_STATE_KEY = Symbol('planning-state');
 
 export class PlanningState {
-	performRequestDocumentIssuance = (...args: Parameters<typeof requestDocumentIssuanceMutation>) => requestDocumentIssuanceMutation(...args);
+	get performRequestDocumentIssuance() { return this.access.issue; }
 
 	readonly filters: ListFiltersState<{ q: string; week: string }>;
 	readonly modals;
@@ -45,12 +41,13 @@ export class PlanningState {
 	constructor(
 		private readonly getUrl: () => URL,
 		private readonly getClassId: () => string,
+		private readonly access: PlanningAccess,
 	) {
 		this.filters = new ListFiltersState(
 			{
 				getUrl: () => this.getUrl(),
 				write: writePlanningListFilters,
-				goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+				goto: href => this.access.navigate(href, { replaceState: true, keepFocus: true, noScroll: true }),
 			},
 			() => readPlanningListFilters(this.getUrl()),
 		);
@@ -100,13 +97,13 @@ export class PlanningState {
 		const surface = resolvePlanningSurface(url, {
 			...options,
 			classId,
-			validatePermissions: academicContext.shellReady,
+			validatePermissions: this.access.ready(),
 			hasPermission: (permission, scopedClassId) =>
-				hasPermission(permission, { classId: scopedClassId }),
+				this.access.allowed(permission, scopedClassId),
 		});
-		if (surface.modal === 'attendance' && surface.target && options.validateEventTargets && academicContext.shellReady) {
-			const daily = academicContext.classes.find(row => row.id === classId)?.attendanceMode === 'daily';
-			replaceRouteSurface(daily ? `${appPath('/(app)/classes/[classId]/attendance', { classId })}${detailNavigationSearch(url)}` : sessionAttendanceTaskHref(url, classId, surface.target));
+		if (surface.modal === 'attendance' && surface.target && options.validateEventTargets && this.access.ready()) {
+			const daily = this.access.mode(classId) === 'daily';
+			this.access.replace(daily ? `${this.access.attendancePath(classId)}${detailNavigationSearch(url)}` : sessionAttendanceTaskHref(url, classId, surface.target));
 			return;
 		}
 		// Local open/close state must not retrigger URL hydration before navigation settles.
@@ -121,7 +118,7 @@ export class PlanningState {
 		const currentHref = `${url.pathname}${url.search}`;
 		if (canonicalHref !== currentHref) {
 			this.applySurface(surface);
-			replaceRouteSurface(canonicalHref);
+			this.access.replace(canonicalHref);
 			return;
 		}
 		this.modals.hydrate();
@@ -132,7 +129,7 @@ export class PlanningState {
 			q: this.filters.values.q,
 			week: isCurrentWeek(nextWeekStart) ? '' : formatWeekAnchor(nextWeekStart),
 		});
-		appGoto(href, { keepFocus: true, noScroll: true });
+		this.access.navigate(href, { keepFocus: true, noScroll: true });
 	}
 
 	goToPreviousWeek() {
@@ -152,9 +149,9 @@ export class PlanningState {
 	}
 
 	openAttendance = (event: PlanningEvent) => {
-		if (event.classId !== this.getClassId() || academicContext.classes.find(row => row.id === event.classId)?.attendanceMode !== 'session' || !hasPermission('ATTENDANCE_RECORD', { classId: event.classId }))
+		if (event.classId !== this.getClassId() || this.access.mode(event.classId) !== 'session' || !this.access.allowed('ATTENDANCE_RECORD', event.classId))
 return;
-		openRouteSurface(sessionAttendanceTaskHref(this.getUrl(), event.classId, event.id), currentRouteSurfaceHref(this.getUrl()));
+		this.access.open(sessionAttendanceTaskHref(this.getUrl(), event.classId, event.id), this.access.currentHref(this.getUrl()));
 	};
 
 	openScheduleCreate() {
@@ -177,7 +174,7 @@ return;
 			logbookExists,
 			validatePermissions: true,
 			hasPermission: (permission, scopedClassId) =>
-				hasPermission(permission, { classId: scopedClassId }),
+				this.access.allowed(permission, scopedClassId),
 		});
 	}
 
@@ -211,7 +208,7 @@ return;
 
 	private replaceSurface(surface: PlanningSurface) {
 		this.applySurface(surface);
-		replaceRouteSurface(planningSurfaceHref(this.getUrl(), surface));
+		this.access.replace(planningSurfaceHref(this.getUrl(), surface));
 	}
 
 	private applySurface(surface: PlanningSurface) {

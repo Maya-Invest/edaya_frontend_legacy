@@ -1,11 +1,10 @@
 import { apiBaseUrl } from '$lib/env/api-target';
-import { createAccountClient } from '@edaya/web-auth';
+import { identity } from '../composition/identity';
 import { hasAuthGatePassed } from './auth-gate';
 import { accessTokens } from './bearer-fetch';
-import { authTransport } from './transport';
 
 export type { AccountIdentifier, AccountUser, AuthFailure, AuthOutcome, AuthSnapshot, AuthTerms, NotificationLanguage, OtpStart, PrimaryStatus } from '@edaya/web-auth';
-export const { authClient, authRequest } = createAccountClient(authTransport, () => accessTokens.clear());
+export const { authClient, authRequest } = identity;
 
 let firstVisit = true;
 

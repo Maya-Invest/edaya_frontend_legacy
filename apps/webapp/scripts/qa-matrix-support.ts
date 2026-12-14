@@ -44,6 +44,7 @@ export interface MatrixEntities {
 	teacherId: string | null;
 	announcementId: string | null;
 	conversationId?: string | null;
+	permissionProfileId?: string | null;
 	eventId: string | null;
 	calendarEventId: string | null;
 	notificationTemplateKey: string | null;
@@ -344,6 +345,9 @@ export function resolveEndpoint(endpoint: string, base: string, entities: Matrix
 	}
 	if (path.includes('/school/events/')) {
 		map['[id]'] = entities.eventId;
+	}
+	if (path.includes('/configuration/permission-profiles/')) {
+		map['[id]'] = entities.permissionProfileId ?? null;
 	}
 	if (path.includes('/configuration/structure/classes/')) {
 		map['[id]'] = entities.configClassId;

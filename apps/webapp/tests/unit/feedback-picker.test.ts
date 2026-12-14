@@ -1,19 +1,17 @@
 import type { StaffFeedbackOptions } from '../../src/lib/api/family-feedback-types';
-import { plugin } from 'bun';
 import { expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
-
-plugin({
-	name: 'feedback-picker-runes',
-	setup(build) {
-		build.onLoad({ filter: /feedback-picker\.svelte\.ts$/ }, async ({ path }) => ({
-			contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await Bun.file(path).text()), { filename: path, generate: 'client' }).js.code,
-			loader: 'js',
-		}));
-	},
-});
 
 const { FeedbackPickerState } = await import('../../src/routes/(app)/school/family-feedback/lib/feedback-picker.svelte');
+
+function schedule(run: () => void, delay: number) {
+	expect(delay).toBe(200);
+	let cancelled = false;
+	queueMicrotask(() => {
+		if (!cancelled)
+			run();
+	});
+	return () => { cancelled = true; };
+}
 
 const baseOptions: StaffFeedbackOptions = {
 	templates: [
@@ -39,7 +37,7 @@ test('a superseded search cannot replace the choices for the current query', asy
 			classGroups: [{ id: 'cls-2', name: '5e B', gradeLevelId: 'gl-5', subjectTeacherCount: 4, activeStudentCount: 24 }],
 		};
 	});
-	const picker = new FeedbackPickerState({ options: baseOptions, optionScope: 'year', readOptions: read, handleOptionsDenial: () => false });
+	const picker = new FeedbackPickerState({ options: baseOptions, optionScope: 'year', readOptions: read, handleOptionsDenial: () => false }, schedule);
 	picker.search('old');
 	await firstRead.promise;
 	const oldSignal = read.mock.lastCall![0];
@@ -56,11 +54,11 @@ test('a superseded search cannot replace the choices for the current query', asy
 test('failed search can be retried and cancellation discards pending results', async () => {
 	const read = mock(async (_signal: AbortSignal, _q?: string) => baseOptions);
 	const source = { options: baseOptions, optionScope: 'year', readOptions: read, handleOptionsDenial: () => false };
-	const picker = new FeedbackPickerState(source);
+	const picker = new FeedbackPickerState(source, schedule);
 
 	read.mockRejectedValueOnce(new Error('temporarily unavailable'));
 	picker.search('6e');
-	await new Promise<void>(resolve => setTimeout(resolve, 230));
+	await new Promise<void>(resolve => setImmediate(resolve));
 	expect(picker.status).toBe('error');
 
 	read.mockResolvedValueOnce({

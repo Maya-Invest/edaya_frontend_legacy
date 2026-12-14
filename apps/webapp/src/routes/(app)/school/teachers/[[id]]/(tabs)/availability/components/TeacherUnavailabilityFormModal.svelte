@@ -11,11 +11,7 @@
 	import { t } from '$lib/i18n';
 	import { untrack } from 'svelte';
 	import { get } from 'svelte/store';
-	import { createTeacherUnavailabilityPayload } from '../../../../lib/teacher-detail-mutations';
-	import {
-		utcWallClockDateTimeInput,
-		utcWallClockInstantFromDateTimeInput,
-	} from '../../../../lib/teacher-unavailability';
+	import { buildTeacherUnavailabilityPayload, utcWallClockDateTimeInput, utcWallClockInstantFromDateTimeInput } from '../../../../lib/teacher-unavailability';
 	import { getTeachersPageState } from '../../../../teachers-page.svelte';
 
 	let {
@@ -154,8 +150,9 @@
 		if (!canSubmit)
 			return;
 		busy = true;
-		const payload = createTeacherUnavailabilityPayload({
-			id: rule?.id,
+		const payload = buildTeacherUnavailabilityPayload({
+			academicYearId: teachersPage.teacherScope().academicYearId,
+			id: rule?.id ?? teachersPage.directory.nextId('tu'),
 			teacherId: teacher.id,
 			recurrence,
 			dayOfWeek: dayOfWeek as TeacherUnavailability['dayOfWeek'],

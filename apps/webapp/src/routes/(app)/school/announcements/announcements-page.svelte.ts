@@ -1,208 +1,196 @@
 import type { components } from '$lib/api/schema';
-import type { EntityVersionKey } from '$lib/entity-versions.svelte';
 import type { AnnouncementListFilters } from '$lib/list/list-url-filters';
 import type { PageQueryRequest } from '$lib/queries/page-status';
 import type { Announcement, AnnouncementTarget } from '$lib/types/school';
-import { academicContext } from '$lib/academic/context.svelte';
-import { deliveryRecipientName, emptyAnnouncementPeople, fetchAnnouncementPeople } from '$lib/api/announcements-data';
-import { listAllEntityPages } from '$lib/api/entity-list-filters';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
+import type { AnnouncementService } from './application/announcements';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
 import { readAnnouncementListFilters, writeAnnouncementListFilters } from '$lib/list/list-url-filters';
-import { appGoto } from '$lib/navigation/app-navigation';
-import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { resolvePageLoad } from '$lib/queries/page-status';
 import { getContext, setContext } from 'svelte';
-import { addAnnouncementTargetOnPage, archiveAnnouncementOnPage, createAnnouncementOnPage, deleteAnnouncementOnPage, publishAnnouncementOnPage, removeAnnouncementTargetOnPage, updateAnnouncementOnPage } from './lib/announcement-detail-mutations';
-import { announcementDetailIdFromUrl } from './lib/announcement-selectors';
-import { ensureAnnouncementDrawerSelection, loadAnnouncementsSlice, querySchoolAnnouncementsPage } from './lib/announcements-queries';
+import { emptyPeople } from './application/announcements';
 
-const ANNOUNCEMENTS_VERSION_FAMILIES = ['announcements'] as const satisfies readonly EntityVersionKey[];
+import { announcementDetailIdFromUrl } from './lib/announcement-selectors';
+import { ensureAnnouncementDrawerSelection, querySchoolAnnouncementsPage } from './lib/announcements-queries';
+
+interface Dependencies extends AnnouncementService {
+	versions: { markLoaded: () => void; hasLoaded: () => boolean; isStale: () => boolean };
+}
 const ANNOUNCEMENTS_PAGE_STATE_KEY = Symbol('announcements-page-state');
 export class AnnouncementsPageState {
-    queryDeliveries = (announcementId: string, url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
-        empty: () => ({ deliveries: [] as (components['schemas']['MessageDelivery'] & { recipientName?: string })[] }),
-        hasItems: () => true,
-        load: async (signal) => {
-            const client = getBrowserSchoolClient();
-            const schoolId = authSession.schoolId ?? '';
-            const yearId = academicContext.yearId;
-            const deliveries = await listAllEntityPages(query => client.entities.messageDeliveries.list(query), { baseQuery: { announcementId }, signal });
-            signal.throwIfAborted();
-            const refs = deliveries.map(row => ({ kind: row.recipientKind, id: row.recipientId }));
-            const people = await fetchAnnouncementPeople(client, schoolId, yearId, refs, signal).catch(() => emptyAnnouncementPeople());
-            signal.throwIfAborted();
-            return { deliveries: deliveries.map((row, index) => ({ ...row, recipientName: deliveryRecipientName(refs[index]!, people) })) };
-        },
-    }, request);
+	queryDeliveries = (announcementId: string, url: URL, request?: PageQueryRequest) =>
+		resolvePageLoad(
+			url,
+			{
+				empty: () => ({ deliveries: [] as (components['schemas']['MessageDelivery'] & { recipientName?: string })[] }),
+				hasItems: () => true,
+				load: async signal => ({ deliveries: await this.service.deliveries(announcementId, signal) }),
+			},
+			request,
+		);
 
-    announcements = $state<Announcement[]>([]);
-    targetPeople = $state.raw(emptyAnnouncementPeople());
+	announcements = $state<Announcement[]>([]);
+	targetPeople = $state.raw(emptyPeople());
 
-    watchTargetPeople(targets: readonly AnnouncementTarget[]) {
-        const schoolId = authSession.schoolId ?? '';
-        const yearId = academicContext.yearId;
-        const grants = authSession.grants;
-        const generation = academicContext.scopeGeneration;
-        const actor = authSession.userId;
-        const controller = new AbortController();
-        const refs = targets.map(target => ({ kind: target.targetKind, id: target.targetId }));
-        this.targetPeople = emptyAnnouncementPeople();
-        if (schoolId && grants && actor) {
-            void fetchAnnouncementPeople(getBrowserSchoolClient(), schoolId, yearId, refs, controller.signal).then((people) => {
-                if (!controller.signal.aborted && generation === academicContext.scopeGeneration && grants === authSession.grants && schoolId === authSession.schoolId && actor === authSession.userId) {
-                    this.targetPeople = people;
-                }
-            }).catch(() => { /* Optional labels fall back to the authorized target ID. */ });
-        }
-        return () => controller.abort();
-    }
+	watchTargetPeople(targets: readonly AnnouncementTarget[]) {
+		const { schoolId, year, permitted, actor } = this.service.scope();
+		const active = this.service.current();
+		const controller = new AbortController();
+		const refs = targets.map(target => ({ kind: target.targetKind, id: target.targetId }));
+		this.targetPeople = emptyPeople();
+		if (schoolId && permitted && actor) {
+			void this.service
+				.people(schoolId, year, refs, controller.signal)
+				.then((people) => {
+					if (!controller.signal.aborted && active())
+						this.targetPeople = people;
+				})
+				.catch(() => {
+					/* Target IDs remain visible without optional labels. */
+				});
+		}
+		return () => controller.abort();
+	}
 
-    readonly filters: ListFiltersState<AnnouncementListFilters>;
+	readonly filters: ListFiltersState<AnnouncementListFilters>;
 
-    private readonly versions = new RouteVersionSnapshot(ANNOUNCEMENTS_VERSION_FAMILIES);
-    constructor(private readonly getUrl: () => URL) {
-        this.filters = new ListFiltersState({
-            getUrl,
-            write: writeAnnouncementListFilters,
-            goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
-        }, () => readAnnouncementListFilters(getUrl()));
-    }
+	private request = 0;
+	constructor(
+		private readonly getUrl: () => URL,
+		private readonly service: Dependencies,
+	) {
+		this.filters = new ListFiltersState(
+			{
+				getUrl,
+				write: writeAnnouncementListFilters,
+				manualDisposal: true,
+				goto: service.navigate,
+			},
+			() => readAnnouncementListFilters(getUrl()),
+		);
+	}
 
-    get selectedId() {
-        return announcementDetailIdFromUrl(this.getUrl());
-    }
+	get selectedId() {
+		return announcementDetailIdFromUrl(this.getUrl());
+	}
 
-    get selected() {
-        const id = this.selectedId;
-        if (!id) {
-            return undefined;
-        }
-        return this.findAnnouncement(id);
-    }
+	get selected() {
+		const id = this.selectedId;
+		if (!id) {
+			return undefined;
+		}
+		return this.findAnnouncement(id);
+	}
 
-    findAnnouncement(id: string): Announcement | undefined {
-        return this.announcements.find(announcement => announcement.id === id);
-    }
+	findAnnouncement(id: string): Announcement | undefined {
+		return this.announcements.find(announcement => announcement.id === id);
+	}
 
-    seed(data: { announcements: Announcement[] }) {
-        this.announcements = data.announcements;
-        this.versions.markLoaded();
-    }
+	seed(data: { announcements: Announcement[] }) {
+		this.announcements = data.announcements;
+		this.service.versions.markLoaded();
+	}
 
-    appendAnnouncement(announcement: Announcement) {
-        this.announcements = [announcement, ...this.announcements.filter(entry => entry.id !== announcement.id)];
-    }
+	appendAnnouncement(announcement: Announcement) {
+		this.announcements = [announcement, ...this.announcements.filter(entry => entry.id !== announcement.id)];
+	}
 
-    removeAnnouncement(id: string) {
-        this.announcements = this.announcements.filter(announcement => announcement.id !== id);
-    }
+	removeAnnouncement(id: string) {
+		this.announcements = this.announcements.filter(announcement => announcement.id !== id);
+	}
 
-    patchAnnouncement(id: string, patch: Partial<Announcement>) {
-        this.announcements = this.announcements.map(announcement => announcement.id === id ? { ...announcement, ...patch } : announcement);
-    }
+	patchAnnouncement(id: string, patch: Partial<Announcement>) {
+		this.announcements = this.announcements.map(announcement => (announcement.id === id ? { ...announcement, ...patch } : announcement));
+	}
 
-    appendAnnouncementTarget(announcementId: string, target: AnnouncementTarget) {
-        this.announcements = this.announcements.map((announcement) => {
-            if (announcement.id !== announcementId) {
-                return announcement;
-            }
-            return {
-                ...announcement,
-                targets: [...announcement.targets.filter(entry => entry.id !== target.id), target],
-            };
-        });
-    }
+	appendAnnouncementTarget(announcementId: string, target: AnnouncementTarget) {
+		this.announcements = this.announcements.map((announcement) => {
+			if (announcement.id !== announcementId) {
+				return announcement;
+			}
+			return {
+				...announcement,
+				targets: [...announcement.targets.filter(entry => entry.id !== target.id), target],
+			};
+		});
+	}
 
-    removeAnnouncementTarget(announcementId: string, targetId: string) {
-        this.announcements = this.announcements.map((announcement) => {
-            if (announcement.id !== announcementId) {
-                return announcement;
-            }
-            return {
-                ...announcement,
-                targets: announcement.targets.filter(target => target.id !== targetId),
-            };
-        });
-    }
+	removeAnnouncementTarget(announcementId: string, targetId: string) {
+		this.announcements = this.announcements.map((announcement) => {
+			if (announcement.id !== announcementId) {
+				return announcement;
+			}
+			return {
+				...announcement,
+				targets: announcement.targets.filter(target => target.id !== targetId),
+			};
+		});
+	}
 
-    async refreshSlice() {
-        const data = await loadAnnouncementsSlice();
-        this.seed(data);
-    }
+	dispose() {
+		this.request++;
+		this.filters.dispose();
+		this.service.dispose();
+	}
 
-    async invalidateIfStale() {
-        if (!this.versions.hasLoaded() || !this.versions.isStale()) {
-            return;
-        }
-        await this.refreshSlice();
-    }
+	async refreshSlice(signal?: AbortSignal) {
+		const request = ++this.request;
+		const active = this.service.current();
+		const announcements = await this.service.list(signal);
+		signal?.throwIfAborted();
+		if (active() && request === this.request)
+			this.seed({ announcements });
+	}
 
-    hydrateFiltersFromUrl() {
-        this.filters.hydrate(readAnnouncementListFilters(this.getUrl()));
-    }
+	async invalidateIfStale() {
+		if (!this.service.versions.hasLoaded() || !this.service.versions.isStale()) {
+			return;
+		}
+		await this.refreshSlice();
+	}
 
-    queryListPage() {
-        return querySchoolAnnouncementsPage(this);
-    }
+	hydrateFiltersFromUrl() {
+		this.filters.hydrate(readAnnouncementListFilters(this.getUrl()));
+	}
 
-    ensureDrawerSelection(announcementId: string) {
-        return ensureAnnouncementDrawerSelection(this, announcementId);
-    }
+	queryListPage() {
+		return querySchoolAnnouncementsPage(this);
+	}
 
-    createAnnouncement(...args: Parameters<typeof createAnnouncementOnPage> extends [
-        AnnouncementsPageState,
-        ...infer R,
-    ] ? R : never) {
-        return createAnnouncementOnPage(this, ...args);
-    }
+	ensureDrawerSelection(announcementId: string) {
+		return ensureAnnouncementDrawerSelection(this, announcementId);
+	}
 
-    updateAnnouncement(...args: Parameters<typeof updateAnnouncementOnPage> extends [
-        AnnouncementsPageState,
-        ...infer R,
-    ] ? R : never) {
-        return updateAnnouncementOnPage(this, ...args);
-    }
+	createAnnouncement(input: Parameters<AnnouncementService['createAnnouncementOnPage']>[1]) {
+		return this.service.createAnnouncementOnPage(this, input);
+	}
 
-    addTarget(...args: Parameters<typeof addAnnouncementTargetOnPage> extends [
-        AnnouncementsPageState,
-        ...infer R,
-    ] ? R : never) {
-        return addAnnouncementTargetOnPage(this, ...args);
-    }
+	updateAnnouncement(input: Parameters<AnnouncementService['updateAnnouncementOnPage']>[1]) {
+		return this.service.updateAnnouncementOnPage(this, input);
+	}
 
-    removeTarget(...args: Parameters<typeof removeAnnouncementTargetOnPage> extends [
-        AnnouncementsPageState,
-        ...infer R,
-    ] ? R : never) {
-        return removeAnnouncementTargetOnPage(this, ...args);
-    }
+	addTarget(input: Parameters<AnnouncementService['addAnnouncementTargetOnPage']>[1]) {
+		return this.service.addAnnouncementTargetOnPage(this, input);
+	}
 
-    publishAnnouncement(...args: Parameters<typeof publishAnnouncementOnPage> extends [
-        AnnouncementsPageState,
-        ...infer R,
-    ] ? R : never) {
-        return publishAnnouncementOnPage(this, ...args);
-    }
+	removeTarget(input: Parameters<AnnouncementService['removeAnnouncementTargetOnPage']>[1]) {
+		return this.service.removeAnnouncementTargetOnPage(this, input);
+	}
 
-    archiveAnnouncement(...args: Parameters<typeof archiveAnnouncementOnPage> extends [
-        AnnouncementsPageState,
-        ...infer R,
-    ] ? R : never) {
-        return archiveAnnouncementOnPage(this, ...args);
-    }
+	publishAnnouncement(input: Parameters<AnnouncementService['publishAnnouncementOnPage']>[1]) {
+		return this.service.publishAnnouncementOnPage(this, input);
+	}
 
-    deleteAnnouncement(...args: Parameters<typeof deleteAnnouncementOnPage> extends [
-        AnnouncementsPageState,
-        ...infer R,
-    ] ? R : never) {
-        return deleteAnnouncementOnPage(this, ...args);
-    }
+	archiveAnnouncement(input: Parameters<AnnouncementService['archiveAnnouncementOnPage']>[1]) {
+		return this.service.archiveAnnouncementOnPage(this, input);
+	}
+
+	deleteAnnouncement(id: string, options?: { successMessage?: string }) {
+		return this.service.deleteAnnouncementOnPage(this, id, options);
+	}
 }
 export function setAnnouncementsPageState(state: AnnouncementsPageState) {
-    setContext(ANNOUNCEMENTS_PAGE_STATE_KEY, state);
+	setContext(ANNOUNCEMENTS_PAGE_STATE_KEY, state);
 }
 export function getAnnouncementsPageState(): AnnouncementsPageState {
-    return getContext<AnnouncementsPageState>(ANNOUNCEMENTS_PAGE_STATE_KEY);
+	return getContext<AnnouncementsPageState>(ANNOUNCEMENTS_PAGE_STATE_KEY);
 }

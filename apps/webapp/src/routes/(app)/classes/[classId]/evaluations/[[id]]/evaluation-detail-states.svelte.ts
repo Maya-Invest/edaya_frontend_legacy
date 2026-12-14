@@ -1,3 +1,4 @@
+import type { MarksPort } from '../application/directory';
 import {
 	EvaluationGradingTabState,
 	setEvaluationGradingTabState,
@@ -7,9 +8,9 @@ export interface EvaluationDetailTabStates {
 	grading: EvaluationGradingTabState;
 }
 
-export function createAndRegisterEvaluationDetailStates(): EvaluationDetailTabStates {
+export function createAndRegisterEvaluationDetailStates(marks: MarksPort): EvaluationDetailTabStates {
 	const states: EvaluationDetailTabStates = {
-		grading: new EvaluationGradingTabState(),
+		grading: new EvaluationGradingTabState(marks),
 	};
 
 	setEvaluationGradingTabState(states.grading);

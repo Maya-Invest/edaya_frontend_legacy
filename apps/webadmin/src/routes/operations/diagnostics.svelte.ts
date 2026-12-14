@@ -1,14 +1,15 @@
+import type { Administration } from '$lib/composition/context';
 import type { components } from '@maya-invest/edaya-api-client/schema';
-import { platform } from '$lib/api/client';
 import { can } from '$lib/auth/platform-session';
 import { createAdministrationList, createAdministrationMutation } from '$lib/state/administration.svelte';
 import { jobFilters } from './filters';
 
 type Job = components['schemas']['ListOperationsResponse']['items'][number];
-export function createDiagnosticsState() {
-  const jobs = createAdministrationList('PLATFORM_OPERATIONS_READ', (input, params) => platform.platformUsers.listOperations({ ...input, ...jobFilters(params) }));
-  const mutation = createAdministrationMutation(jobs.refresh);
-  const inspection = createAdministrationMutation(() => {});
+export function createDiagnosticsState(dependencies: Pick<Administration, 'navigation' | 'adminSession' | 'id' | 'operations'>) {
+  const { operations: api } = dependencies;
+  const jobs = createAdministrationList(dependencies, 'PLATFORM_OPERATIONS_READ', (input, params) => api.listOperations({ ...input, ...jobFilters(params) }));
+  const mutation = createAdministrationMutation(dependencies, jobs.refresh);
+  const inspection = createAdministrationMutation(dependencies, () => {});
   let target = $state<Job>();
   let reason = $state('');
   let email = $state('');
@@ -55,17 +56,17 @@ export function createDiagnosticsState() {
     account = undefined;
     inspection.reset();
     projectionPending = false;
-    const result = await inspection.run('account.inspect', { email }, input => platform.platformUsers.inspectAccount(input));
+    const result = await inspection.run('account.inspect', { email }, input => api.inspectAccount(input));
     if (can(jobs.admission.me, 'PLATFORM_ACCOUNT_READ'))
       account = result;
   }, async confirm() {
     if (target?.schoolId) {
-      const result = await mutation.run('operation.retry', { id: target.id, schoolId: target.schoolId, updatedAt: target.updatedAt, reason }, input => platform.platformUsers.retryOperation(input));
+      const result = await mutation.run('operation.retry', { id: target.id, schoolId: target.schoolId, updatedAt: target.updatedAt, reason }, input => api.retryOperation(input));
       if (result)
         target = undefined;
     }
     else if (revoking && account) {
-      const result = await mutation.run('account.revoke', { subjectId: account.subjectId, reason }, input => platform.platformUsers.revokeAccountSessions(input));
+      const result = await mutation.run('account.revoke', { subjectId: account.subjectId, reason }, input => api.revokeAccountSessions(input));
       if (result) {
         revoking = false;
         account = { ...account, activeSessions: 0 };

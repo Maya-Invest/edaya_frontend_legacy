@@ -1,13 +1,8 @@
 import type { GradeScale } from '$lib/types/report-cards';
 import type { GradeLevel } from '$lib/types/school';
+import type { GradeLevelsPort } from './application/grade-levels';
 import type { GradeLevelsPageSlice } from './lib/grade-levels-helpers';
-import { academicContext } from '$lib/academic/context.svelte';
-import { refreshAppShellData } from '$lib/api/mutations/run-mutation';
-import { loadGradeScalesCatalogData } from '$lib/api/report-cards-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { authSession } from '$lib/auth/session.svelte';
 import { ListFiltersState } from '$lib/list/list-filters-state.svelte';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { getContext, setContext } from 'svelte';
 import { gradeLevelIdFromUrl } from './lib/grade-levels-helpers';
@@ -15,18 +10,12 @@ import {
   readGradeLevelsListFilters,
   writeGradeLevelsListFilters,
 } from './lib/grade-levels-list-filters';
-import { loadGradeLevelsSlice, queryGradeLevelsListPage } from './lib/grade-levels-queries';
-import { runGradeLevelsRouteMutation } from './lib/grade-levels-route-mutation';
 
 const GRADE_LEVELS_VERSION_FAMILIES = [] as const;
 
 const GRADE_LEVELS_PAGE_STATE_KEY = Symbol('grade-levels-page-state');
 
 export type { GradeLevelsPageSlice };
-
-function schoolId(): string {
-  return authSession.schoolId ?? academicContext.schools[0]?.id ?? '';
-}
 
 export class GradeLevelsPageState {
   private gradingRequest = 0;
@@ -40,12 +29,13 @@ export class GradeLevelsPageState {
 
   private readonly versions = new RouteVersionSnapshot(GRADE_LEVELS_VERSION_FAMILIES);
 
-  constructor(private readonly getUrl: () => URL) {
+  constructor(private readonly ports: GradeLevelsPort, private readonly getUrl: () => URL) {
     this.filters = new ListFiltersState(
       {
+        manualDisposal: true,
         getUrl,
         write: writeGradeLevelsListFilters,
-        goto: href => appGoto(href, { replaceState: true, keepFocus: true, noScroll: true }),
+        goto: ports.navigate,
       },
       () => readGradeLevelsListFilters(getUrl()),
     );
@@ -73,19 +63,19 @@ export class GradeLevelsPageState {
   }
 
   gradeLevelById(id: string): GradeLevel | undefined {
-    return academicContext.gradeLevelById(id);
+    return this.ports.level(id);
   }
 
   classCountFor(levelId: string): number {
-    return academicContext.classes.filter(entry => entry.gradeLevelId === levelId).length;
+    return this.ports.classCount(levelId);
   }
 
   queryListPage() {
-    return queryGradeLevelsListPage(this);
+    return this.ports.queryGradeLevelsListPage(this);
   }
 
   async refreshSlice() {
-    const data = await loadGradeLevelsSlice();
+    const data = await this.ports.loadGradeLevelsSlice();
     this.applySlice(data);
   }
 
@@ -98,13 +88,12 @@ export class GradeLevelsPageState {
 
   async loadGrading(levelId?: string) {
     const request = ++this.gradingRequest;
-    const generation = academicContext.scopeGeneration;
+    const generation = this.ports.generation();
     this.gradingLoading = true;
     this.gradingError = false;
     try {
-      const client = getBrowserSchoolClient();
-      const [level, scales] = await Promise.all([levelId ? client.entities.gradeLevels.get(levelId) : null, loadGradeScalesCatalogData(client, schoolId())]);
-      if (request !== this.gradingRequest || generation !== academicContext.scopeGeneration)
+      const [level, scales] = await Promise.all([levelId ? this.ports.getGradeLevels(levelId) : null, this.ports.loadGradeScalesCatalogData(this.ports.schoolId())]);
+      if (request !== this.gradingRequest || generation !== this.ports.generation())
         return;
       this.gradingLevel = level ? { ...level, shortName: level.shortName ?? level.name, cycle: level.cycle ?? '' } : null;
       this.gradingScales = scales;
@@ -121,20 +110,20 @@ export class GradeLevelsPageState {
 
   async configureGrading(input: { gradeLevelId: string; scaleId: string; expectedScaleRevision?: number; expectedRevision: number; confirmed: boolean; successMessage: string }) {
     const { successMessage, ...configuration } = input;
-    const result = await runGradeLevelsRouteMutation({
-      request: () => getBrowserSchoolClient().commands.configureGrading({ ...configuration, academicYearId: academicContext.yearId, requestId: crypto.randomUUID() }),
+    const result = await this.ports.runGradeLevelsRouteMutation({
+      request: () => this.ports.configureGrading({ ...configuration, academicYearId: this.ports.yearId(), requestId: this.ports.newId() }),
       successMessage,
       onSuccess: async () => {
         await this.loadGrading(input.gradeLevelId);
-        await refreshAppShellData();
+        await this.ports.refreshAppShellData();
       },
     });
     return result !== null;
   }
 
   async retryGrading(levelId: string, revision: number) {
-    await runGradeLevelsRouteMutation({
-      request: () => getBrowserSchoolClient().commands.retryGrading({ gradeLevelId: levelId, academicYearId: academicContext.yearId, expectedRevision: revision, requestId: crypto.randomUUID() }),
+    await this.ports.runGradeLevelsRouteMutation({
+      request: () => this.ports.retryGrading({ gradeLevelId: levelId, academicYearId: this.ports.yearId(), expectedRevision: revision, requestId: this.ports.newId() }),
       onSuccess: () => this.loadGrading(levelId),
     });
   }
@@ -147,13 +136,12 @@ export class GradeLevelsPageState {
     order: number;
     successMessage?: string;
   }): Promise<boolean> {
-    const client = getBrowserSchoolClient();
-    const sid = schoolId();
+    const sid = this.ports.schoolId();
     if (!sid) {
       return false;
     }
 
-    const id = input.id ?? crypto.randomUUID();
+    const id = input.id ?? this.ports.newId();
     const entity = {
       id,
       schoolId: sid,
@@ -163,11 +151,11 @@ export class GradeLevelsPageState {
       order: input.order,
     };
 
-    const result = await runGradeLevelsRouteMutation({
-      request: () => client.commands.configureGradeLevel(entity),
+    const result = await this.ports.runGradeLevelsRouteMutation({
+      request: () => this.ports.configureGradeLevel(entity),
       successMessage: input.successMessage,
       onSuccess: async () => {
-        await refreshAppShellData();
+        await this.ports.refreshAppShellData();
         await this.refreshSlice();
       },
     });
@@ -178,12 +166,11 @@ export class GradeLevelsPageState {
     gradeLevelId: string;
     successMessage?: string;
   }): Promise<boolean> {
-    const client = getBrowserSchoolClient();
-    const result = await runGradeLevelsRouteMutation({
-      request: () => client.entities.gradeLevels.delete({ id: input.gradeLevelId }),
+    const result = await this.ports.runGradeLevelsRouteMutation({
+      request: () => this.ports.deleteGradeLevels({ id: input.gradeLevelId }),
       successMessage: input.successMessage,
       onSuccess: async () => {
-        await refreshAppShellData();
+        await this.ports.refreshAppShellData();
         await this.refreshSlice();
       },
     });

@@ -12,10 +12,11 @@
 		setCalendarPageState,
 	} from './calendar-page.svelte';
 	import CalendarList from './components/CalendarList.svelte';
+	import { composeCalendar } from './composition/calendar';
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const calendarPage = new CalendarPageState(() => $page.url);
+	const calendarPage = new CalendarPageState(composeCalendar(), () => $page.url);
 	setCalendarPageState(calendarPage);
 	registerVersionInvalidation(calendarPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

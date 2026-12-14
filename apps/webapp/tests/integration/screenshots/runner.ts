@@ -74,8 +74,8 @@ export async function runScreenshotGallery(options: ScreenshotOptions): Promise<
       if (!await attemptPasswordSignIn(context.page, base, OWNER_EMAIL, '')) throw new Error('Demo owner OTP sign-in failed; enable PUBLIC_TEST_OTP_ACCESS=true and captured OTP on the local test API.');
       await context.page.goto(`${base}/dashboard`, { waitUntil: 'domcontentloaded' });
       await context.page.getByTestId('academic-year-trigger').waitFor();
-      fixtureEntities = await resolveScreenshotFixtures(context.page, base, apiUrl);
       academicScope = await resolveScreenshotAcademicScope(context.page, base, apiUrl);
+      fixtureEntities = await resolveScreenshotFixtures(context.page, base, apiUrl, academicScope.yearId);
       ownerState = await context.page.context().storageState();
       ownerSession = await context.page.evaluate(() => Object.fromEntries(Object.keys(sessionStorage).map(key => [key, sessionStorage.getItem(key)!])));
     } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }

@@ -2,6 +2,15 @@ name: Deploy qualified artifacts
 on:
   workflow_call:
     inputs:
+      source_sha:
+        required: true
+        type: string
+      backend_sha:
+        required: true
+        type: string
+      rust_sha:
+        required: true
+        type: string
       target:
         required: true
         type: string
@@ -20,6 +29,9 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
       TARGET: ${{ inputs.target }}
+      CI_SOURCE_SHA: ${{ inputs.source_sha }}
+      CI_BACKEND_SHA: ${{ inputs.backend_sha }}
+      CI_RUST_SHA: ${{ inputs.rust_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

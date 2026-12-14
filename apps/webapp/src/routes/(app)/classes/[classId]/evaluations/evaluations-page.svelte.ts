@@ -1,24 +1,16 @@
 import type { components } from '$lib/api/schema';
 import type { EntityVersionKey } from '$lib/entity-versions.svelte';
-import type { AssessmentKind, Evaluation } from '$lib/types/school';
+import type { Evaluation } from '$lib/types/school';
 import type { EvaluationGradingTabState } from './[[id]]/(tabs)/grading/evaluation-grading-tab.svelte';
+import type { AssessmentDirectory, MarksPort } from './application/directory';
 import type { EvaluationsPageSlice } from './lib/evaluation-helpers';
 import type { GradeDraft, GradeSaveOutcome, MarksReview } from './lib/grading-task';
 import { kindCompleteAssessmentTiming, optionalAssessmentInstant } from '$lib/academic/assessment-timing';
-import { academicContext } from '$lib/academic/context.svelte';
-import { loadAssessmentForEdit } from '$lib/api/assessments-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { loadSubjectsForClass as fetchSubjectsForClass } from '$lib/api/subjects-data';
-import { authSession } from '$lib/auth/session.svelte';
-import { nowIso, todayDateInput } from '$lib/date/format';
-import { t } from '$lib/i18n';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
-import { hasPermission } from '$lib/permissions';
 import { getContext, setContext } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import { get } from 'svelte/store';
+import { assessmentSetup } from './application/assessment-setup';
 import { emptyEvaluationsSlice, evaluationDetailIdFromUrl, evaluationsClassIdFromUrl, normalizedDescription } from './lib/evaluation-helpers';
-import { runEvaluationRouteMutation } from './lib/evaluation-route-mutation';
 import { loadEvaluationsSlice, queryEvaluationsListPage } from './lib/evaluations-queries';
 import { gradeCorrectable, gradeEditable, gradeValues } from './lib/grading-task';
 
@@ -29,7 +21,25 @@ export class EvaluationsPageState {
 	slice = $state<EvaluationsPageSlice | null>(null);
 	grading = $state<EvaluationGradingTabState | null>(null);
 	private readonly versions = new RouteVersionSnapshot(EVALUATIONS_VERSION_FAMILIES);
-	constructor(private readonly getUrl: () => URL) {
+	readonly createEvaluation;
+	private generation = 0;
+	private refreshVersion = 0;
+
+	constructor(private readonly getUrl: () => URL, private readonly directory: AssessmentDirectory) {
+		this.createEvaluation = assessmentSetup(directory, this, () => `${this.generation}:${this.scope}`);
+	}
+
+	get marks(): MarksPort {
+		return this.directory;
+	}
+
+	dispose() {
+		this.generation++;
+		this.marksRequestIds.clear();
+		this.marksPending.clear();
+		this.grading?.clear();
+		this.grading = null;
+		this.clear();
 	}
 
 	attachGrading(state: EvaluationGradingTabState) {
@@ -52,6 +62,7 @@ export class EvaluationsPageState {
 	}
 
 	clear() {
+		this.refreshVersion++;
 		this.slice = null;
 	}
 
@@ -83,7 +94,7 @@ export class EvaluationsPageState {
 	}
 
 	loadSubjectsForClass(classId: string) {
-		return fetchSubjectsForClass(getBrowserSchoolClient(), classId);
+		return this.directory.subjects(classId);
 	}
 
 	studentsFor(classId: string) {
@@ -133,60 +144,17 @@ export class EvaluationsPageState {
 		this.grading?.removeAssessmentResult(id);
 	}
 
-	private buildOptimisticEvaluation(input: {
-		id: string;
-		classGroupId: string;
-		classSubjectId: string;
-		title: string;
-		kind: AssessmentKind;
-		maxScore: number;
-		coefficient: number;
-		date: string;
-		description?: string;
-		attachments?: Evaluation['attachments'];
-		dueDate?: string;
-		startsAt?: string;
-		endsAt?: string;
-		lessonSessionId?: string | null;
-	}): Evaluation {
-		const subject = this.subjectsFor(input.classGroupId).find(entry => entry.id === input.classSubjectId);
-		const students = this.studentsFor(input.classGroupId);
-		return {
-			id: input.id,
-			classId: input.classGroupId,
-			classSubjectId: input.classSubjectId,
-			title: input.title.trim(),
-			subject: subject?.name ?? '-',
-			kind: input.kind,
-			date: input.date,
-			coefficient: input.coefficient,
-			averageMark: 0,
-			marksAvailable: false,
-			outOf: input.maxScore,
-			graded: 0,
-			total: students.length,
-			description: input.description?.trim() ?? '',
-			dueDate: input.dueDate,
-			assignedDate: input.dueDate,
-			startsAt: input.startsAt,
-			endsAt: input.endsAt,
-			lessonSessionId: input.lessonSessionId,
-			attachments: input.attachments ?? [],
-			submissions: students.map(student => ({
-				studentId: student.id,
-				status: 'missing' as const,
-			})),
-			submittedCount: 0,
-		};
-	}
-
 	queryListPage(classId: string) {
-		return queryEvaluationsListPage(classId);
+		return queryEvaluationsListPage(this.directory, classId);
 	}
 
 	async refreshSlice(classId: string) {
-		const data = await loadEvaluationsSlice(classId);
-		this.applySlice(classId, data);
+		const scope = this.scope;
+		const period = this.directory.period();
+		const version = ++this.refreshVersion;
+		const data = await loadEvaluationsSlice(this.directory, classId);
+		if (version === this.refreshVersion && scope === this.scope && period === this.directory.period())
+			this.applySlice(classId, data);
 	}
 
 	async invalidateIfStale() {
@@ -201,92 +169,10 @@ export class EvaluationsPageState {
 	}
 
 	async completeEvaluation(id: string) {
-		const result = await runEvaluationRouteMutation({ request: () => getBrowserSchoolClient().commands.completeAssessment({ assessmentId: id }), versionKeys: ['evaluations'] });
+		const result = await this.directory.mutate({ request: () => this.directory.complete({ assessmentId: id }), versionKeys: ['evaluations'] });
 		if (result)
 			this.patchEvaluation(id, { completedAt: String(result.completedAt ?? '') });
 		return result !== null;
-	}
-
-	async createEvaluation(input: {
-		classGroupId: string;
-		classSubjectId: string;
-		title: string;
-		description?: string;
-		attachments?: Evaluation['attachments'];
-		maxScore: number;
-		coefficient?: number;
-		kind?: AssessmentKind;
-		dueAt?: string;
-		startsAt?: string;
-		endsAt?: string;
-		lessonSessionId?: string | null;
-		successMessage?: string;
-	}): Promise<string | null> {
-		const client = getBrowserSchoolClient();
-		const periodId = academicContext.periodId;
-		if (!periodId) {
-			return null;
-		}
-		const kind = input.kind ?? 'quiz';
-		const timing = kindCompleteAssessmentTiming({
-			kind,
-			dueAt: input.dueAt,
-			startsAt: input.startsAt,
-			endsAt: input.endsAt,
-			lessonSessionId: input.lessonSessionId,
-		});
-		if (!timing) {
-			return null;
-		}
-		const id = `asm-${crypto.randomUUID()}`;
-		const assessmentDate = timing.kind === 'homework'
-			? timing.dueAt
-			: (timing.startsAt ?? todayDateInput()).slice(0, 10);
-		const optimistic = this.buildOptimisticEvaluation({
-			id,
-			classGroupId: input.classGroupId,
-			classSubjectId: input.classSubjectId,
-			title: input.title,
-			kind,
-			maxScore: input.maxScore,
-			coefficient: input.coefficient ?? 1,
-			date: assessmentDate,
-			description: input.description,
-			attachments: input.attachments,
-			dueDate: timing.kind === 'homework' ? timing.dueAt : undefined,
-			startsAt: timing.kind === 'homework' ? undefined : timing.startsAt ?? undefined,
-			endsAt: timing.kind === 'homework' ? undefined : timing.endsAt ?? undefined,
-			lessonSessionId: timing.kind === 'homework' ? null : timing.lessonSessionId,
-		});
-		const description = normalizedDescription(input.description);
-		const result = await runEvaluationRouteMutation({
-			request: () => client.commands.createAssessment({
-				id,
-				classGroupId: input.classGroupId,
-				classSubjectId: input.classSubjectId,
-				periodId,
-				title: input.title.trim(),
-				...(description ? { description } : {}),
-				kind,
-				maxScore: input.maxScore,
-				coefficient: input.coefficient ?? 1,
-				attachments: input.attachments ?? [],
-				createdAt: nowIso(),
-				dueAt: timing.dueAt,
-				startsAt: timing.startsAt,
-				endsAt: timing.endsAt,
-				lessonSessionId: timing.lessonSessionId,
-			}),
-			successMessage: input.successMessage,
-			versionKeys: ['evaluations'],
-			apply: () => {
-				this.appendEvaluation(optimistic);
-			},
-			rollback: () => {
-				this.removeEvaluation(id);
-			},
-		});
-		return result ? id : null;
 	}
 
 	async updateEvaluation(input: {
@@ -303,14 +189,13 @@ export class EvaluationsPageState {
 		coefficient?: number;
 		successMessage?: string;
 	}): Promise<boolean> {
-		const client = getBrowserSchoolClient();
 		const previous = this.slice?.evaluations.find(evaluation => evaluation.id === input.assessmentId);
 		const subject = this.slice?.subjects.find(entry => entry.id === input.classSubjectId);
-		const result = await runEvaluationRouteMutation({
+		const result = await this.directory.mutate({
 			request: async () => {
-				if (!previous || !academicContext.periodId)
+				if (!previous || !this.directory.period())
 					throw new Error('ASSESSMENT_NOT_AVAILABLE');
-				const existing = await loadAssessmentForEdit(client, previous.classId, academicContext.periodId, input.assessmentId);
+				const existing = await this.directory.editable(previous.classId, this.directory.period(), input.assessmentId);
 				const description = input.description !== undefined
 					? normalizedDescription(input.description)
 					: normalizedDescription(existing.description ?? undefined);
@@ -327,7 +212,7 @@ export class EvaluationsPageState {
 					throw new Error('ASSESSMENT_TIMING_REQUIRED');
 				}
 				// The command keeps omitted fields, so cleared values are sent as null.
-				return client.commands.updateAssessment({
+				return this.directory.update({
 					assessmentId: input.assessmentId,
 					classSubjectId: input.classSubjectId,
 					title: input.title.trim(),
@@ -377,11 +262,10 @@ export class EvaluationsPageState {
 		assessmentId: string;
 		successMessage?: string;
 	}): Promise<boolean> {
-		const client = getBrowserSchoolClient();
 		const previous = this.slice?.evaluations.find(evaluation => evaluation.id === input.assessmentId);
 		const previousResults = this.grading?.slice?.assessmentResults.filter(result => result.assessmentId === input.assessmentId) ?? [];
-		const result = await runEvaluationRouteMutation({
-			request: () => client.commands.removeAssessment({ assessmentId: input.assessmentId }),
+		const result = await this.directory.mutate({
+			request: () => this.directory.remove({ assessmentId: input.assessmentId }),
 			successMessage: input.successMessage,
 			versionKeys: ['evaluations'],
 			apply: () => {
@@ -402,12 +286,12 @@ export class EvaluationsPageState {
 	private marksRequestIds = new SvelteMap<string, string>();
 	private marksPending = new SvelteSet<string>();
 	get scope() {
-		return `${authSession.userId}|${academicContext.schoolScopeId}|${academicContext.yearId}|${academicContext.scopeGeneration}|${evaluationsClassIdFromUrl(this.getUrl())}`;
+		return `${this.directory.identity()}|${evaluationsClassIdFromUrl(this.getUrl())}`;
 	}
 
 	canEnterMarks(assessmentId: string) {
 		const evaluation = this.selected;
-		return evaluation?.id === assessmentId && hasPermission('GRADE_MANAGE', {
+		return evaluation?.id === assessmentId && this.directory.allowed('GRADE_MANAGE', {
 			classId: evaluation.classId,
 			subject: evaluation.classSubjectId,
 			subjectId: this.subjectsFor(evaluation.classId).find(row => row.id === evaluation.classSubjectId)?.subjectId,
@@ -422,7 +306,7 @@ export class EvaluationsPageState {
 		if (!classId || this.selectedId !== assessmentId || !grading)
 			return null;
 		const generation = grading.beginRead();
-		const review = await getBrowserSchoolClient().queries.getAssessmentMarksReview({ assessmentId });
+		const review = await this.directory.review(assessmentId);
 		if (scope !== this.scope || grading !== this.grading || generation !== grading.generation || this.selectedId !== assessmentId)
 			return null;
 		if (review.assessment.id !== assessmentId || review.assessment.classGroupId !== classId)
@@ -434,7 +318,7 @@ export class EvaluationsPageState {
 	private marksRequestId(key: string) {
 		let id = this.marksRequestIds.get(key);
 		if (!id) {
-			id = crypto.randomUUID();
+			id = this.directory.nextId();
 			this.marksRequestIds.set(key, id);
 		}
 		return id;
@@ -459,7 +343,7 @@ export class EvaluationsPageState {
 			return false;
 		if (['submit', 'request', 'withdraw'].includes(action) && !this.canEnterMarks(review.assessment.id))
 return false;
-		if (['approve', 'reject'].includes(action) && !hasPermission('GRADE_VALIDATE', { classId: review.assessment.classGroupId }))
+		if (['approve', 'reject'].includes(action) && !this.directory.allowed('GRADE_VALIDATE', { classId: review.assessment.classGroupId }))
 return false;
 		const correction = review.corrections.find(row => row.id === details.correctionId);
 		const currentCorrection = current.corrections.find(row => row.id === details.correctionId);
@@ -478,23 +362,22 @@ return false;
 		if (this.marksPending.has(pendingKey))
 			return false;
 		const generation = grading.generation;
-		const client = getBrowserSchoolClient();
 		const key = JSON.stringify({ scope, action, assessmentId: review.assessment.id, revision: review.assessment.marksRevision, gradingRevision: review.gradingPolicy?.revision, reason: details.reason, changes: details.changes, correctionId: correction?.id, version: correction?.version });
 		const requestId = this.marksRequestId(key);
 		const input = { assessmentId: review.assessment.id, expectedRevision: review.assessment.marksRevision, expectedGradingRevision: review.gradingPolicy?.revision ?? 0, requestId };
 		this.marksPending.add(pendingKey);
 		try {
-			const result = await runEvaluationRouteMutation({
+			const result = await this.directory.mutate({
 				request: async () => {
 					switch (action) {
-						case 'submit': return client.commands.submitAssessmentMarks(input);
-						case 'request': return client.commands.requestAssessmentMarksCorrection({ ...input, reason: details.reason!.trim(), changes: details.changes! });
-						case 'approve': return client.commands.approveAssessmentMarksCorrection({ correctionId: correction!.id, expectedVersion: correction!.version, requestId });
-						case 'reject': return client.commands.rejectAssessmentMarksCorrection({ correctionId: correction!.id, expectedVersion: correction!.version, requestId, reason: details.reason!.trim() });
-						case 'withdraw': return client.commands.withdrawAssessmentMarksCorrection({ correctionId: correction!.id, expectedVersion: correction!.version, requestId });
+						case 'submit': return this.directory.submit(input);
+						case 'request': return this.directory.requestCorrection({ ...input, reason: details.reason!.trim(), changes: details.changes! });
+						case 'approve': return this.directory.approve({ correctionId: correction!.id, expectedVersion: correction!.version, requestId });
+						case 'reject': return this.directory.reject({ correctionId: correction!.id, expectedVersion: correction!.version, requestId, reason: details.reason!.trim() });
+						case 'withdraw': return this.directory.withdraw({ correctionId: correction!.id, expectedVersion: correction!.version, requestId });
 					}
 				},
-				successMessage: get(t)('gradeTask.reviewSaved'),
+				successMessage: this.directory.message('gradeTask.reviewSaved'),
 				versionKeys: ['evaluations', 'reportCards', 'students'],
 				onSuccess: async () => {
 					this.marksRequestIds.delete(key);
@@ -522,7 +405,6 @@ return false;
 		if (this.marksPending.has(pendingKey))
 			return { saved: false };
 		const generation = grading.generation;
-		const client = getBrowserSchoolClient();
 		const id = review.results.find(row => row.studentId === studentId)?.id ?? `ar-${assessmentId}-${studentId}`;
 		const payload = { id, studentId, assessmentId, ...values, expectedRevision: review.assessment.marksRevision, expectedGradingRevision: review.gradingPolicy!.revision };
 		const key = JSON.stringify({ scope, ...payload });
@@ -530,8 +412,8 @@ return false;
 		let refreshed: MarksReview | null = null;
 		this.marksPending.add(pendingKey);
 		try {
-			const result = await runEvaluationRouteMutation({
-				request: () => client.commands.recordAssessmentResult({ ...payload, requestId }),
+			const result = await this.directory.mutate({
+				request: () => this.directory.record({ ...payload, requestId }),
 				successMessage: options.successMessage,
 				versionKeys: ['evaluations', 'students'],
 				onSuccess: async () => {

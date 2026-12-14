@@ -31,7 +31,10 @@ export function enrollmentSelectionClass(rows: readonly { id: string; classId: s
 }
 
 export function editorPlacement(data: ParticipationData, context: EnrollmentEditorContext, now: string) {
-	const expected = context.students.find(row => row.id === data.studentId)?.enrollmentId;
+	return placementForStudent(data, context, now, context.students.find(row => row.id === data.studentId)?.enrollmentId);
+}
+
+export function placementForStudent(data: ParticipationData, context: EnrollmentEditorContext, now: string, expected?: string) {
 	const candidates = data.placements.filter(row => row.academicYearId === context.academicYearId
 		&& row.classGroupId === context.classGroupId && row.status === 'active'
 		&& (!row.endedAt || row.endedAt > now) && (!expected || expected === row.id));
@@ -39,14 +42,34 @@ export function editorPlacement(data: ParticipationData, context: EnrollmentEdit
 }
 
 export function editorEnrollment(data: ParticipationData, context: EnrollmentEditorContext, subjectId: string, now: string): Enrollment | undefined {
-	const placement = editorPlacement(data, context, now);
-	return data.enrollments.find(row => row.studentClassEnrollmentId === placement?.id && row.classSubjectId === subjectId && !row.deletedAt);
+	return enrollmentFor(data, editorPlacement(data, context, now)?.id, subjectId);
+}
+
+function enrollmentFor(data: ParticipationData, placementId: string | undefined, subjectId: string) {
+	return data.enrollments.find(row => row.studentClassEnrollmentId === placementId && row.classSubjectId === subjectId && !row.deletedAt);
+}
+
+// Match Array.find's first occurrence, including an absent optional placement ID.
+function indexRoster(data: ParticipationData[], context: EnrollmentEditorContext) {
+	const expected = new Map<string, string | undefined>();
+	for (const student of context.students) {
+		if (!expected.has(student.id))
+			expected.set(student.id, student.enrollmentId);
+	}
+	const byId = new Map<string, ParticipationData>();
+	for (const row of data) {
+		if (!byId.has(row.studentId))
+			byId.set(row.studentId, row);
+	}
+	return { expected, byId };
 }
 
 export function editorCommonSelection(data: ParticipationData[], context: EnrollmentEditorContext, studentIds: readonly string[], subjectId: string, now: string): SubjectSelection | null {
+	const { byId, expected } = indexRoster(data, context);
 	const choices = studentIds.map((id) => {
-		const student = data.find(row => row.studentId === id);
-		return selectionFor(student ? editorEnrollment(student, context, subjectId, now) : undefined);
+		const student = byId.get(id);
+		const placement = student && placementForStudent(student, context, now, expected.get(id));
+		return selectionFor(student ? enrollmentFor(student, placement?.id, subjectId) : undefined);
 	});
 	return choices.length && choices.every(choice => selectionKey(choice) === selectionKey(choices[0]!)) ? choices[0]! : null;
 }
@@ -62,15 +85,15 @@ export function preserveCompletedPeriods(selection: SubjectSelection, previous: 
 
 export function editorOperations(data: ParticipationData[], context: EnrollmentEditorContext, studentIds: readonly string[], drafts: Record<string, SubjectDraft>, now: string, today: string): EnrollmentOperation[] {
 	const operations: EnrollmentOperation[] = [];
+	const { byId, expected } = indexRoster(data, context);
+	const enabled = Object.entries(drafts).filter(([, draft]) => draft.enabled && draft.explicit);
 	for (const studentId of studentIds) {
-		const student = data.find(row => row.studentId === studentId);
-		const placement = student && editorPlacement(student, context, now);
+		const student = byId.get(studentId);
+		const placement = student && placementForStudent(student, context, now, expected.get(studentId));
 		if (!student || !placement)
 			throw new Error('participation.invalidPlacement');
-		for (const [classSubjectId, draft] of Object.entries(drafts)) {
-			if (!draft.enabled || !draft.explicit)
-				continue;
-			const previous = editorEnrollment(student, context, classSubjectId, now);
+		for (const [classSubjectId, draft] of enabled) {
+			const previous = enrollmentFor(student, placement.id, classSubjectId);
 			const selection = preserveCompletedPeriods(draft.selection, previous, student.periods, today);
 			if (selectionChanged(selection, previous))
 				operations.push({ studentClassEnrollmentId: placement.id, classSubjectId, selection });

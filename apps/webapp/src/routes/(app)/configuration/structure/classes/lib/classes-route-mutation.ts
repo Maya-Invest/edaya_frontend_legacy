@@ -2,6 +2,7 @@ import { runRouteMutation } from '$lib/api/mutations/route-mutation';
 
 export interface ClassesRouteMutationOptions<T> {
 	request: () => Promise<T>;
+	current?: () => boolean;
 	apply?: () => void;
 	rollback?: () => void;
 	errorMessage?: string;

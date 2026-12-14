@@ -14,7 +14,7 @@ bun run verify
 
 Local preparation defaults to backend `main` for production and `staging` for staging. CI selection follows the event rules below. Preparation resolves once and builds the TypeScript client from that immutable SHA into ignored `.generated/api-client`. Both apps consume that package. A moving backend branch cannot alter an already prepared client. The selected branch identifies tested source, not necessarily the deployed backend.
 
-For local preparation, `--ref <branch-or-commit>` overrides the backend input, or `--backend-root <clean-checkout>` uses an existing resolved checkout. They are mutually exclusive. Integration verifies the checkout still matches the prepared client and has no tracked edits. Development CI matches source branches with a `dev` fallback; release CI selects the destination branch. Manual validation exposes an explicit backend override.
+For local preparation, `--ref <branch-or-commit>` overrides the backend input, or `--backend-root <clean-checkout>` uses an existing resolved checkout. They are mutually exclusive. The generated client pins this input independently of the Rust Worker revision. Real browser checks compare the Worker contract with the prepared OpenAPI fingerprint before startup. Development CI matches source branches with a `dev` fallback; release CI selects the destination branch. Manual validation exposes an explicit backend override.
 
 `generate dependencies` installs and verifies dependencies against the prepared client. `generate setup` prepares SvelteKit inputs. Checks do not create local environment files or rewrite generated sources. Repeat preparation explicitly when changing backend input. Client cache identities include backend SHA, generator/runtime inputs and lockfiles; invalid checksum entries are rebuilt. Turbo task caches include the prepared client record so a regenerated contract invalidates previous verification and build results. Package-registry credentials are unnecessary.
 
@@ -22,19 +22,23 @@ For local preparation, `--ref <branch-or-commit>` overrides the backend input, o
 
 `bun repo check` validates command documentation, the prepared client, brand assets/tokens, repository environment files, the six-spec documentation layout and frontend architecture. The doctor includes tracked and unignored new documentation, so new sprint/reference folders fail before commit. `bun repo check doctor` runs just environment and layout checks.
 
-`bun run verify` runs repository/workflow checks, quality, a local verification build, and workspace unit tests (including tooling once). `bun repo test tooling` runs this package's Bun suite. `bun repo test integration` supervises disposable local services from the prepared backend revision and runs required browser suites with source-freshness and feature-coverage gates. See [webapp testing](../../apps/webapp/tests/README.md).
+`bun run verify` runs repository and workflow checks, quality, a local verification build with a production asset check, and workspace tests including contracts. `bun repo test tooling` runs this package's Bun suite. `bun repo test contract` runs a focused selection of production transport and schema checks. `bun repo test integration` runs [frontend journeys](../integration-tests/README.md) against a local HTTP mock and records diagnostic coverage and timings. `bun repo test qualification` builds the Rust Worker from pinned sources, runs all 24 compatibility suites and enforces the production performance budgets.
 
-Bun is pinned in the root package manifest. Node.js 22+ runs the third-party Wrangler CLI; maintained frontend orchestration runs on Bun. Workflow validators use pinned versions and checked SHA-256 hashes. The owned backend fixture uses PGlite; frontend integration does not require native PostgreSQL tools. Shared setup synchronizes SvelteKit before the integration job starts.
+`bun repo check architecture` checks both apps. Services and reactive stores receive time, browser effects and identifiers through ports. Assemble runtime clients in adapters or composition modules, including route-local `composition.ts` or `*-composition.ts` files. Resolve the current client when invoking an operation so school switches use the current session. See [frontend coverage](../integration-tests/README.md) for local evidence without a Rust server.
 
-`bun repo test unit` forces fresh workspace test execution, including the tooling package once. Webapp state suites are discovered under `tests/unit` and each runs in an isolated Bun process; shared helper tests remain under `tests/lib`. Neither lane selection nor relocating a test changes its coverage claims.
+Use the pinned Bun version and Node.js 22 for Playwright and Wrangler. Both browser jobs use [the Chromium setup action](../../.github/actions/setup-chromium/action.yml) after synchronizing SvelteKit. Each runner installs Linux dependencies and restores `~/.cache/ms-playwright` using the runner OS, architecture and installed Playwright version. Playwright downloads missing browser builds. Compare the cache lookup and restore time plus browser installation time across hits and misses in the job summaries. These timings exclude system packages and the post-job cache upload.
 
-Use `bun repo test integration --suite onboarding` to diagnose one suite with owned backend/frontend services. A selected run clears earlier qualification and integration-stage success before backend preflight. Even a passing selected suite leaves the full browser result unsuccessful, so it cannot finalize or deploy a release. The command without `--suite` retains the complete mandatory browser gate.
+Frontend journeys use in-memory fixtures. Run `bun repo test visual` locally for migration reviews. PR validation and release qualification do not require screenshot comparisons. Real compatibility checks start disposable Workers with local storage.
+
+`bun repo test unit` forces fresh workspace test execution, including the tooling package once. Webapp unit discovery includes every test directory under `tests` apart from the supervised integration tree. One Bun process runs all school suites with a shared framework preload and no per-file isolation. See [state tests](../../apps/webapp/tests/unit/README.md).
+
+Use `bun repo test integration --suite onboarding` for onboarding and `bun repo test smoke` or `--suite legacy-webadmin` for administration. These and the other focused real-backend suites use the disposable Rust Worker. Set `EDAYA_RUST_ROOT` to select a checkout with a matching OpenAPI fingerprint. A failed Worker check never falls back to another backend. The `webapp`, `webadmin` and `cross-app` selections use isolated local scenarios. Focused and mock runs invalidate prior integration evidence and cannot finalize or deploy a release. Use `bun repo test rust-benchmark` for local browser timing. Use `bun repo test performance` to check the Staff production budgets on the Rust Worker demo school. It uses a private mailbox to authenticate before measurement, then checks fresh browser contexts and warm reloads. The local profile uses loopback ports 14173 and 14174 and writes `.ci-evidence/rust-performance.json`. Release qualification always builds the pinned Rust Worker. The reuse option applies only to diagnostics.
 
 ## CI and release procedure
 
 | Event | Behavior |
 | --- | --- |
-| PR into `main` or `staging` | Full qualification and integration; no deployment |
+| PR into `main` or `staging` | Quality, unit and contract tests, destination builds and mock journeys |
 | Push to another branch | Preparation, then parallel quality and unit/tooling tests; no build, browser qualification or deployment |
 | Push to `staging` / `main` | Qualify that revision, then deploy to staging / production subject to configured environment approvals |
 | Manual deployment | Run `deploy.yml` on workflow branch `staging` or `main`; optionally override the source revision |
@@ -44,19 +48,21 @@ Entry points expose the graph directly, with every job calling a reusable workfl
 
 | File / workflow name | Reusable jobs |
 | --- | --- |
-| `branche_check.yml` / `branche_check` | `_prepare` → `_quality_check` + `_unit_test` |
-| `pr_validation.yml` / `pr_validation` | `_prepare` → quality + unit + build → integration → `_finalize` |
+| `branch_check.yml` / `branche_check` | `_prepare` → `_quality_check` + `_unit_test` |
+| `pr_validation.yml` / `pr_validation` | `_prepare` → quality + unit + build + integration → `_finalize` |
 | `deploy.yml` / `deploy` | Full qualification → `_deploy` (both applications) |
 
 `pr_validation.yml` combines PR and manual validation; there is no dedicated manual-validation workflow or frontend maintenance workflow. PRs use their merge SHA and base-branch target (`main` → production, `staging` → staging). Manual validation accepts `target`, `source_ref` and `backend_ref`. Branch and PR runs cancel superseded runs; manual validation uses its own `validation-<workflow-ref>-<target>` cancellation group.
 
 Deployment has no environment selector. The selected workflow branch fixes the destination: `staging` → staging and `main` → production. A `source_ref` override changes the tested revision, not the destination. In release mode, `_prepare.yml` rejects tags, other branches and mismatched targets before source checkout or backend acquisition. Deployment retains the `deploy-staging` and `deploy-production` concurrency groups with cancellation disabled.
 
-`_prepare.yml` resolves the frontend and backend commits once, builds or restores the checked API client, resolves dependencies, and uploads `prepared-<run>-<attempt>` with `.generated/` and the frozen lockfile. Shared setup restores that snapshot, checks its identity, installs frozen dependencies with a forced local-package refresh, validates both installed clients, and synchronizes SvelteKit. Only preparation and integration receive the backend checkout token and check out backend source; deployment receives only its Cloudflare credential.
+`_prepare.yml` resolves the frontend and generated-client backend commits once, prepares the checked API client and uploads `prepared-<run>-<attempt>` with `.generated/` and the frozen lockfile. Shared setup verifies the snapshot, installs frozen dependencies, checks both installed clients and synchronizes SvelteKit. Release preparation also resolves the destination branch of `Maya-Invest/edaya_backend_rust` to an immutable commit. Only preparation and the release compatibility job receive the backend checkout token.
 
-Quality and unit tests run in parallel. Unit packages execute sequentially within their runner, matching the backend and keeping process-timing tests from competing with application suites. Full qualification also builds both destination applications in parallel; browser integration starts after quality and unit pass. Integration retains one owned fixture and all existing suites and coverage checks. Its local-API/test-login build is separate from the deployable destination build. Caller `qualification` invokes `_finalize.yml` with `always()`, even after upstream failures. Its inner **Full validation** job explicitly requires every mandatory prerequisite to exist and succeed before checkout or artifact restoration, then checks all stage evidence before publishing the qualified artifact. Failed, cancelled, skipped or missing jobs cannot qualify. Branch graphs contain no build, integration or finalization jobs.
+After preparation, quality and unit checks (including contracts) run in parallel. PRs, manual validation and releases also start the destination builds and mock browser journeys independently. The journeys use separate test builds. Only releases add the compatibility job. It checks out the pinned Rust revision, installs its Cloudflare tools with Bun 1.4.4 for the version 2 lockfile, then restores Bun 1.3.14 for the frontend. It runs the full browser catalog and production performance budgets against one Worker build.
 
-Stage evidence binds frontend SHA, backend SHA, client and resolved-lockfile checksums, environment, run ID and attempt. Missing, duplicate, incomplete, stale or mismatched stages fail finalization. Browser evidence must additionally contain every required successful suite. Finalization and deployment consume the existing release build; neither regenerates clients nor rebuilds applications. Local `ci qualify` uses a fresh attempt identity and clears older qualification success before starting. Run `ci quality [checks|lint|types|finalize]`, `test unit`, `test integration`, `ci build <environment>`, and `ci finalize <environment>` for stage-level diagnosis; use `ci qualify` for a complete local candidate.
+Caller `qualification` invokes `_finalize.yml` even after failures. **Full validation** first requires every prerequisite to succeed. It then checks the build hashes, journey checkpoints and coverage inventory. `ci validate <environment>` leaves the manifest in the built state. `ci finalize <environment>` additionally requires all successful Rust suites and the cold and warm performance samples. Only a release can upload a qualified build.
+
+Each stage identifies the frontend commit, client backend commit, client and lockfile checksums, environment, run ID and attempt. Release evidence also records the Rust commit, schema fingerprint, Worker checksum and performance report checksum. Restoration checks revisions against preparation outputs. Finalization and deployment use the existing build. Run `bun repo ci qualify staging` from clean frontend and Rust checkouts for a complete local candidate. It clears stale success and creates a new attempt. For independent diagnosis use `bun repo test integration`, `bun repo test visual`, `bun repo test rust` and `bun repo test performance`.
 
 Bun downloads, immutable generated clients and quality/tool caches are acceleration only. Prepared inputs, stage evidence and builds cross jobs as run-attempt-specific artifacts. Release builds and browser results are not shared caches. Preparation and stage durations appear in job summaries; quality details and sanitized browser diagnostics upload on failure. Re-running only failed jobs in a new attempt cannot borrow older artifacts: rerun all jobs to produce a complete matching candidate.
 
@@ -64,13 +70,13 @@ Deployment proceeds automatically after successful qualification, subject to con
 
 Configuration required in GitHub:
 
-- `BACKEND_CHECKOUT_TOKEN`: required repository or organization Actions secret with read-only contents access to `Maya-Invest/edaya_backend`; used solely for checkout.
+- Grant `BACKEND_CHECKOUT_TOKEN` read access to repository contents in `Maya-Invest/edaya_backend` for client preparation and `Maya-Invest/edaya_backend_rust` for release resolution and checkout.
 - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`: environment deployment credentials/configuration.
 - Branch protection: caller ID `qualification` and inner name **Full validation** are retained. Extraction can change the displayed required-check context (for example `qualification / Full validation`). Confirm it on a non-deploying PR/manual rehearsal before any separately authorized required-check update. This consolidation does not change branch protection.
 
 Development pushes use the matching backend branch; PRs use their source branch while testing the frontend merge commit. If that backend branch is absent, CI selects backend `dev`. Authentication and network errors never trigger fallback. Missing `dev` fails. Manual validation overrides never fall back. Staging and production releases always use backend `staging` and `main`, respectively. The job summary records the requested ref, selected ref, fallback reason and immutable commit. Every selected backend must have completed the in-repository identity migration; retired sibling identity dependencies fail before installation or cache restoration.
 
-Backend branches used for full qualification must contain the typed fixture command used by consumer integration. Backend API compatibility is checked through the resolved client; repository source changes do not require synchronized consumer releases.
+Both release branches must provide the Rust fixture commands and an OpenAPI contract matching the prepared client. Missing branches, mismatched schemas and failed budget checks block release qualification.
 
 ```sh
 bun repo ci qualify staging
@@ -84,7 +90,7 @@ Qualification requires committed source (allowing the resolved `bun.lock`) and r
 The Ubuntu integration job removes unused preinstalled Android and .NET SDKs before installing dependencies and requires 12 GiB of free workspace storage. Cleanup is restricted to GitHub-hosted Linux runners. Each browser suite checks for at least 2 GiB remaining in the workspace and temporary filesystem while the fixture is alive. Capacity logs and final directory totals are retained in `.ci-evidence/disk-usage.txt`; low disk capacity fails explicitly before browser navigation.
 
 - `.ci-evidence/stages/` records mandatory stage outcomes and complete input/run identity.
-- `.ci-evidence/qualification.json` joins successful matching stages; `.ci-evidence/results.json` retains the browser contract.
+- `.ci-evidence/validation.json` records a successful PR check with `releaseQualified: false`. Release runs join matching stages in `.ci-evidence/qualification.json` and preserve the Rust results and budgets in `results.json` and `rust-performance.json`.
 - `.release/manifest.json` records commit, environment, tool/API identity, artifact hashes and status. Consumer evidence includes backend SHA and generated-client checksums.
 - `.ci-evidence/reports/` contains sanitized JSON/CSV, masked browser captures and an HTML index. Integration clears its own previous report directories; private provisioning/session fixtures are excluded.
 - Focused browser suites receive `INTEGRATION_ARTIFACT_DIR` from their runner. Create that directory before capturing screenshots and resolve every success/failure image beneath it. Standalone runs should use a repository-relative ignored output directory; hardcoded host paths such as `/private/tmp` fail on Linux and bypass diagnostic collection. Unit checks reject absolute screenshot path literals in registered focused suites.
@@ -202,7 +208,12 @@ Run test suites.
 Commands:
   unit                     Run workspace unit tests.
   tooling                  Run the complete tooling package test suite.
-  integration              Run supervised integration suites; selected suites never qualify a release.
+  integration              Run local Playwright journeys or focused Rust checks without release evidence.
+  contract                 Check production adapters against recording transports and the prepared schema.
+  smoke                    Check administration and school ownership against a disposable Rust Worker.
+  visual                   Compare compiled screens with reviewed checksums or a local EDAYA_VISUAL_BASELINE directory.
+  performance              Check Staff performance budgets against a disposable Rust Worker.
+  qualification            Run complete browser and performance qualification against a freshly built Rust Worker.
   rust                     Run browser suites against a local Rust Worker.
   rust-benchmark           Measure Staff browser journeys against the local Rust Worker.
 
@@ -234,15 +245,65 @@ Examples:
 
 Usage: bun repo test integration [options]
 
-Run supervised integration suites; selected suites never qualify a release.
+Run local Playwright journeys or focused Rust checks without release evidence.
 
 Options:
   -h, --help               Show help for this command.
   --suite <id>
-      Run one suite for diagnosis without qualification evidence. Values: availability, onboarding, provisioned, webadmin, demo, student-profile, grading-entry, owner-school-switching, school-year-switcher, shared-design, guardian-profile, subject-enrollment, imports-ui, account-settings-ui, notification-log-ui, inbox-pages-ui, messaging-ui, family-feedback-ui, permission-profiles, teacher-tabs, attendance-ui, assessment-permissions, grading-configuration, timetable-selection.
+      Select a mock application project or a diagnostic Rust Worker suite. Values: webapp, webadmin, cross-app, legacy-webadmin, availability, onboarding, provisioned, demo, student-profile, grading-entry, owner-school-switching, school-year-switcher, shared-design, guardian-profile, subject-enrollment, imports-ui, account-settings-ui, notification-log-ui, inbox-pages-ui, messaging-ui, family-feedback-ui, permission-profiles, teacher-tabs, attendance-ui, assessment-permissions, grading-configuration, timetable-selection.
 
 Examples:
   bun repo test integration
+
+Usage: bun repo test contract
+
+Check production adapters against recording transports and the prepared schema.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo test contract
+
+Usage: bun repo test smoke
+
+Check administration and school ownership against a disposable Rust Worker.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo test smoke
+
+Usage: bun repo test visual
+
+Compare compiled screens with reviewed checksums or a local EDAYA_VISUAL_BASELINE directory.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo test visual
+
+Usage: bun repo test performance
+
+Check Staff performance budgets against a disposable Rust Worker.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo test performance
+
+Usage: bun repo test qualification
+
+Run complete browser and performance qualification against a freshly built Rust Worker.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo test qualification
 
 Usage: bun repo test rust [options]
 
@@ -429,6 +490,7 @@ Commands:
   verify                   Run repository checks, workflow lint, tooling tests, quality, builds and unit tests.
   quality                  Run repository checks, workflow lint, lint and type checks.
   build                    Build release artifacts once and record stage evidence.
+  validate                 Validate PR stages and browser results without qualifying a release.
   finalize                 Qualify existing artifacts from matching stage evidence without rebuilding.
   prepare-inputs           Archive immutable client and dependency input identity.
   restore-inputs           Restore and validate frozen inputs for this run attempt.
@@ -524,6 +586,19 @@ Options:
 
 Examples:
   bun repo ci build staging
+
+Usage: bun repo ci validate <staging|production>
+
+Validate PR stages and browser results without qualifying a release.
+
+Arguments:
+  environment              Values: staging, production.
+
+Options:
+  -h, --help               Show help for this command.
+
+Examples:
+  bun repo ci validate staging
 
 Usage: bun repo ci finalize <staging|production>
 

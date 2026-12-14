@@ -1,8 +1,6 @@
+import type { Administration } from '$lib/composition/context';
 import type { SettingsSection, SettingsSnapshot } from './sections';
-import { beforeNavigate, goto } from '$app/navigation';
-import { resolve } from '$app/paths';
-import { page } from '$app/state';
-import { adminSession, errorMessage, platform } from '$lib/api/client';
+import { errorMessage } from '$lib/application/errors';
 import { can } from '$lib/auth/platform-session';
 import { createAdministrationMutation } from '$lib/state/administration.svelte';
 import { t } from '$lib/ui.svelte';
@@ -11,7 +9,8 @@ import { SvelteURL } from 'svelte/reactivity';
 import { fromStore } from 'svelte/store';
 import { sectionSettings, settingsSections } from './sections';
 
-export function createSettingsState() {
+export function createSettingsState(dependencies: Pick<Administration, 'navigation' | 'adminSession' | 'id' | 'settings' | 'confirmDiscard'>) {
+  const { adminSession, settings: api } = dependencies;
   const admission = fromStore(adminSession);
   let snapshot = $state<SettingsSnapshot>();
   let draft = $state<SettingsSnapshot>();
@@ -22,23 +21,22 @@ export function createSettingsState() {
   let alive = true;
   let saved = $state(false);
   let leavingAfterSave = false;
-  const tab = $derived(page.url.searchParams.get('tab') === 'schools' ? 'schools' : 'platform');
+  const tab = $derived(dependencies.navigation.url.searchParams.get('tab') === 'schools' ? 'schools' : 'platform');
   const sections = $derived(settingsSections.filter(section => section.tab === tab));
-  const editing = $derived(can(admission.current.me, 'PLATFORM_SETTINGS_MANAGE') && page.url.searchParams.get('modal') === 'edit-settings'
-    ? sections.find(section => section.id === page.url.searchParams.get('modalTarget'))
+  const editing = $derived(can(admission.current.me, 'PLATFORM_SETTINGS_MANAGE') && dependencies.navigation.url.searchParams.get('modal') === 'edit-settings'
+    ? sections.find(section => section.id === dependencies.navigation.url.searchParams.get('modalTarget'))
     : undefined);
   const dirty = $derived(!!editing && !!draft && !!snapshot && (reason.trim() !== '' || editing.fields.some(field => draft![field.key] !== snapshot![field.key])));
-  const mutation = createAdministrationMutation(() => {});
+  const mutation = createAdministrationMutation(dependencies, () => {});
 
-  beforeNavigate((navigation) => {
+  dependencies.navigation.before((navigation) => {
     if (mutation.saving) {
       navigation.cancel();
       return;
     }
     if (!leavingAfterSave && dirty) {
       // Native confirmation also works while a modal owns focus.
-      // eslint-disable-next-line no-alert
-      if (navigation.willUnload || !window.confirm(t('Discard unsaved settings changes?', 'Abandonner les modifications non enregistrées ?')))
+      if (navigation.willUnload || !dependencies.confirmDiscard(t('Discard unsaved settings changes?', 'Abandonner les modifications non enregistrées ?')))
         navigation.cancel();
     }
   });
@@ -54,7 +52,7 @@ export function createSettingsState() {
     const allowed = can(me, 'PLATFORM_SETTINGS_READ');
     loading = allowed;
     if (allowed) {
-      void platform.platformUsers.getSettings({}).then((value) => {
+      void api.getSettings({}).then((value) => {
         if (current)
           snapshot = value;
       }).catch((e) => {
@@ -75,7 +73,7 @@ export function createSettingsState() {
     mutation.reset();
   });
   function navigate(section?: SettingsSection) {
-    const url = new SvelteURL(page.url);
+    const url = new SvelteURL(dependencies.navigation.url);
     if (section) {
       url.searchParams.set('modal', 'edit-settings');
       url.searchParams.set('modalTarget', section.id);
@@ -84,7 +82,7 @@ export function createSettingsState() {
       url.searchParams.delete('modal');
       url.searchParams.delete('modalTarget');
     }
-    return goto(resolve((url.pathname + url.search) as '/settings'), { noScroll: true, keepFocus: true });
+    return dependencies.navigation.go(url.pathname + url.search, { noScroll: true, keepFocus: true });
   }
   return {
     get admission() { return admission.current; },
@@ -117,7 +115,7 @@ export function createSettingsState() {
       if (!draft || !snapshot || !editing || mutation.saving)
         return;
       const target = editing;
-      const result = await mutation.run(`settings:${target.id}`, { revision: snapshot.revision, settings: sectionSettings(snapshot, draft, target), reason }, input => platform.platformUsers.updateSettings(input));
+      const result = await mutation.run(`settings:${target.id}`, { revision: snapshot.revision, settings: sectionSettings(snapshot, draft, target), reason }, input => api.updateSettings(input));
       if (!result || !alive || editing?.id !== target.id)
         return;
       leavingAfterSave = true;

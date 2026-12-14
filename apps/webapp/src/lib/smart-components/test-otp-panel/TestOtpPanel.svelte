@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PrimaryStatus } from '$lib/auth/client';
 	import Button from '$lib/components/ui/button/button.svelte';
+	import { testOtpAccess } from '$lib/composition/test-otp';
 	import { t } from '$lib/i18n';
 	import { onMount } from 'svelte';
 	import { TestOtpPanelState } from './test-otp-panel-state.svelte';
@@ -19,6 +20,7 @@
 		onClear?: (code: string) => void;
 	} = $props();
 	const state = new TestOtpPanelState(
+		testOtpAccess,
 		() => primary,
 		() => busy,
 		() => now,

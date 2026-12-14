@@ -16,6 +16,8 @@
 	import MobileSidebar from '$lib/components/layout/MobileSidebar.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import DataState from '$lib/components/ui/DataState.svelte';
+	import { composeAccount } from '$lib/composition/account';
+	import { counter } from '$lib/composition/message-count';
 	import { entityVersions } from '$lib/entity-versions.svelte';
 	import { t } from '$lib/i18n';
 	import { bindUrlModal, createUrlSyncedModals } from '$lib/modal/modal-state.svelte';
@@ -37,7 +39,7 @@
 	import { AccountState, setAccountState } from './account-state.svelte';
 	import AccountProfileModal from './components/AccountProfileModal.svelte';
 
-	const messageCount = new MessageCountState();
+	const messageCount = new MessageCountState(counter);
 	provideMessageCount(messageCount);
 	$effect(() => {
 		const scope = messageCount.scope;
@@ -45,7 +47,7 @@
 		if (scope && academicContext.shellReady)
 			return untrack(() => messageCount.start());
 	});
-	const accountState = new AccountState();
+	const accountState = new AccountState(composeAccount());
 	setAccountState(accountState);
 	const { children }: { children: Snippet } = $props();
 	const desktop = new MediaQuery('(min-width: 1024px)');

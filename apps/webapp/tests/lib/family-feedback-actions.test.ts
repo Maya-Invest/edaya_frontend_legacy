@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { FamilyFeedbackCampaign } from '../../src/lib/api/family-feedback-types';
 import { FAMILY_FEEDBACK_STATUSES } from '../../src/lib/api/family-feedback-types';
 import { familyFeedbackActionAvailable, familyFeedbackActionBlocker } from '../../src/routes/(app)/school/family-feedback/lib/family-feedback-actions';
-import { familyFeedbackErrorKey } from '../../src/routes/(app)/school/family-feedback/lib/family-feedback-errors';
+import { familyFeedbackErrorKey } from '../../src/lib/family-feedback/errors';
 import { ApiError } from '@maya-invest/edaya-api-client';
 
 const now = Date.parse('2026-10-10T12:00:00Z');

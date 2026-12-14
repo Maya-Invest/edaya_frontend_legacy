@@ -2,19 +2,13 @@ import type { PageQueryRequest } from '$lib/queries/page-status';
 import type { AttendanceDay } from '$lib/types/school';
 import type { SessionAttendanceRow, SessionAttendanceStatus } from '$lib/types/session-detail';
 import type { AttendancePageState } from '../attendance-page.svelte';
-import { recordAttendanceMarks } from '$lib/api/attendance-call';
-import { loadAttendanceDayDetail } from '$lib/api/attendance-data';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { t } from '$lib/i18n';
-import { queryClient } from '$lib/queries/client';
+import { AttendanceEdits } from '$lib/application/attendance';
 import { resolvePageLoad } from '$lib/queries/page-status';
 import { getContext, setContext } from 'svelte';
-import { get } from 'svelte/store';
 import {
 	attendanceClassIdFromUrl,
 	attendanceDayDetailIdFromUrl,
 } from '../lib/attendance-helpers';
-import { runAttendanceRouteMutation } from '../lib/attendance-route-mutation';
 
 const ATTENDANCE_DAY_DETAIL_KEY = Symbol('attendance-day-detail');
 
@@ -30,13 +24,20 @@ function emptySlice(occurrenceId: string): AttendanceDayDetailSlice {
 export class AttendanceDayDetailState {
 	slice = $state<AttendanceDayDetailSlice | null>(null);
 
+	private readonly edits = new AttendanceEdits();
+	private readEpoch = 0;
+
 	constructor(private readonly getPage: () => AttendancePageState) {}
 
 	clear() {
+		this.readEpoch++;
+		this.edits.reset();
 		this.slice = null;
 	}
 
 	seed(occurrenceId: string, attendance: SessionAttendanceRow[]) {
+		this.readEpoch++;
+		this.edits.reset();
 		if (!this.slice || this.slice.occurrenceId !== occurrenceId) {
 			this.slice = { ...emptySlice(occurrenceId), attendance };
 			return;
@@ -87,9 +88,11 @@ export class AttendanceDayDetailState {
 					return {};
 				}
 
-				const detail = await loadAttendanceDayDetail(queryClient(), occurrenceId);
-				if (detail) {
-					signal.throwIfAborted();
+				const epoch = ++this.readEpoch;
+				const scope = page.scope;
+				const detail = await page.directory.detail(occurrenceId, signal);
+				signal.throwIfAborted();
+				if (detail && epoch === this.readEpoch && scope === page.scope) {
 					this.seed(occurrenceId, detail.attendance);
 				}
 				return {};
@@ -106,35 +109,7 @@ export class AttendanceDayDetailState {
 		attendanceId?: string;
 		successMessage?: string;
 	}): Promise<boolean> {
-		const client = getBrowserSchoolClient();
-		const previous = this.attendanceFor(input.day.id).find(row => row.studentId === input.studentId);
-		const hadStatus = previous?.status !== undefined;
-
-		const result = await runAttendanceRouteMutation({
-			request: () => recordAttendanceMarks(client, { kind: 'daily', classGroupId: input.day.classId, date: input.day.date }, { [input.studentId]: input.status }),
-			successMessage: input.successMessage,
-			versionKeys: ['attendance'],
-			apply: () => {
-				this.patchAttendance(input.day.id, input.studentId, {
-					attendanceId: previous?.attendanceId,
-					status: input.status,
-				});
-				if (!hadStatus) {
-					this.getPage().patchAttendanceDay(input.day.id, {
-						recordedCount: this.countRecorded(input.day.id),
-					});
-				}
-			},
-			rollback: () => {
-				if (previous) {
-					this.patchAttendance(input.day.id, input.studentId, previous);
-					this.getPage().patchAttendanceDay(input.day.id, {
-						recordedCount: this.countRecorded(input.day.id),
-					});
-				}
-			},
-		});
-		return result !== null;
+		return this.save(input.day, { [input.studentId]: input.status }, input.successMessage);
 	}
 
 	async recordBulkAttendance(input: {
@@ -142,33 +117,25 @@ export class AttendanceDayDetailState {
 		attendanceByStudent: Record<string, SessionAttendanceStatus>;
 		successMessage?: string;
 	}): Promise<boolean> {
-		const client = getBrowserSchoolClient();
-		const previous = this.attendanceFor(input.day.id);
+		return this.save(input.day, input.attendanceByStudent, input.successMessage ?? this.getPage().directory.translate('attendanceDay.bulkSuccess'));
+	}
 
-		const result = await runAttendanceRouteMutation({
-			request: () => recordAttendanceMarks(client, { kind: 'daily', classGroupId: input.day.classId, date: input.day.date }, input.attendanceByStudent),
-			successMessage: input.successMessage ?? get(t)('attendanceDay.bulkSuccess'),
+	private save(day: AttendanceDay, marks: Record<string, SessionAttendanceStatus>, successMessage?: string) {
+		const page = this.getPage();
+		return this.edits.save(page.directory, {
+			occurrence: { kind: 'daily', classGroupId: day.classId, date: day.date },
+			marks,
+			rows: this.attendanceFor(day.id),
+			current: () => day.classId === page.classId && page.directory.canRecord(day.classId),
+			successMessage,
 			versionKeys: ['attendance'],
-			apply: () => {
-				for (const [studentId, status] of Object.entries(input.attendanceByStudent)) {
-					this.patchAttendance(input.day.id, studentId, {
-						attendanceId: previous.find(row => row.studentId === studentId)?.attendanceId,
-						status,
-					});
-				}
-				this.getPage().patchAttendanceDay(input.day.id, {
-					recordedCount: this.countRecorded(input.day.id),
-				});
-			},
-			rollback: () => {
-				this.replaceAttendance(input.day.id, previous);
-				const previousCount = previous.filter(row => row.status).length;
-				this.getPage().patchAttendanceDay(input.day.id, {
-					recordedCount: previousCount,
-				});
+			patch: (changes) => {
+				this.replaceAttendance(day.id, this.attendanceFor(day.id).map(row =>
+					changes.has(row.studentId) ? { ...row, status: changes.get(row.studentId) } : row,
+				));
+				page.patchAttendanceDay(day.id, { recordedCount: this.countRecorded(day.id) });
 			},
 		});
-		return result !== null;
 	}
 }
 

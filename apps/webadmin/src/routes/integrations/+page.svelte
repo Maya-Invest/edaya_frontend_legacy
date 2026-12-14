@@ -8,11 +8,12 @@
 	import RecordCell from '$lib/components/RecordCell.svelte';
 	import SchoolPicker from '$lib/components/SchoolPicker.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import { administration } from '$lib/composition/context';
 	import { design } from '$lib/design';
 	import { t, timestamp } from '$lib/ui.svelte';
 	import { createIntegrationsState } from './state.svelte';
 
-	const state = createIntegrationsState();
+	const state = createIntegrationsState(administration());
 </script>
 
 <header class="flex flex-wrap items-center justify-between gap-3">

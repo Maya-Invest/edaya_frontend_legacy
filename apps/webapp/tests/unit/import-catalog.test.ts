@@ -1,11 +1,5 @@
-import { expect, mock, test } from 'bun:test';
-
-// Icons are rendering dependencies; this suite checks the import selector contract.
-mock.module('$lib/icons', () => Object.fromEntries([
-	'BookOpen', 'Users', 'User', 'GraduationCap', 'HeartHandshake', 'Layers',
-	'Receipt', 'Wallet', 'ClipboardCheck', 'FileText',
-].map(name => [name, () => null])));
-const { IMPORT_TYPE_DEFINITIONS, getImportTypeDefinition } = await import('$lib/import/catalog/import-types');
+import { expect, test } from 'bun:test';
+import { IMPORT_TYPE_DEFINITIONS } from '$lib/import/catalog/metadata';
 
 const types = [
 	'students', 'guardians', 'staff', 'teachers', 'classes', 'subjects',
@@ -19,7 +13,7 @@ test('the selector exposes every supported import type exactly once', () => {
 
 for (const type of types) {
 	test(`${type} keeps its API identity and format-specific template names`, () => {
-		const item = getImportTypeDefinition(type);
+		const item = IMPORT_TYPE_DEFINITIONS.find(entry => entry.key === type)!;
 		expect(item.key).toBe(type);
 		expect(item.status).toBe('active');
 		expect(item.csvFilename).toBe(`${type}-v2.csv`);

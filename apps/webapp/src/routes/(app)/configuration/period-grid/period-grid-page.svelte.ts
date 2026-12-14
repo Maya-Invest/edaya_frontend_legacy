@@ -1,17 +1,15 @@
 import type { PeriodDefinition } from '$lib/types/school';
+import type { PeriodGridPort } from './application/period-grid';
 import type { PeriodGridPageSlice } from './lib/period-grid-helpers';
 import { academicContext } from '$lib/academic/context.svelte';
-import { savePeriodDefinitionMutation, savePeriodDefinitionsBatchMutation } from '$lib/api/mutations/period-definition.mutations';
 import { authSession } from '$lib/auth/session.svelte';
 import { t } from '$lib/i18n';
-import { appGoto } from '$lib/navigation/app-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { hasPermission } from '$lib/permissions';
 import { getContext, setContext } from 'svelte';
 import { get } from 'svelte/store';
 import { PeriodCalendarWriter } from './lib/period-calendar';
-import { loadPeriodGridSlice, queryPeriodGridPage } from './lib/period-grid-queries';
-import { deletePeriodDefinitionMutation } from './lib/period-grid-route-mutation';
+import { queryPeriodGridPage } from './lib/period-grid-queries';
 import { readPeriodGridYear, writePeriodGridYear } from './lib/period-grid-year';
 
 const PERIOD_GRID_PAGE_STATE_KEY = Symbol('period-grid-page-state');
@@ -19,9 +17,9 @@ const PERIOD_GRID_PAGE_STATE_KEY = Symbol('period-grid-page-state');
 export type { PeriodGridPageSlice };
 
 export class PeriodGridPageState {
-	performSavePeriodDefinition = (...args: Parameters<typeof savePeriodDefinitionMutation>) => savePeriodDefinitionMutation(...args);
+	performSavePeriodDefinition = (...args: Parameters<PeriodGridPort['savePeriodDefinitionMutation']>) => this.ports.savePeriodDefinitionMutation(...args);
 
-	performSavePeriodDefinitionsBatch = (...args: Parameters<typeof savePeriodDefinitionsBatchMutation>) => savePeriodDefinitionsBatchMutation(...args);
+	performSavePeriodDefinitionsBatch = (...args: Parameters<PeriodGridPort['savePeriodDefinitionsBatchMutation']>) => this.ports.savePeriodDefinitionsBatchMutation(...args);
 
 	slice = $state<PeriodGridPageSlice | null>(null);
 	selectedYearId = $state<string | null>(academicContext.yearId || null);
@@ -39,7 +37,7 @@ export class PeriodGridPageState {
 
 	private readonly versions = new RouteVersionSnapshot(['periodDefinitions']);
 
-	constructor(private readonly getUrl: () => URL) {}
+	constructor(private readonly ports: PeriodGridPort, private readonly getUrl: () => URL) {}
 
 	applySlice(data: PeriodGridPageSlice) {
 		this.slice = data;
@@ -60,7 +58,7 @@ export class PeriodGridPageState {
 		this.selectedYearId = selectedYearId;
 		const canonicalHref = writePeriodGridYear(url, selectedYearId);
 		if (canonicalHref !== `${url.pathname}${url.search}`) {
-			void appGoto(canonicalHref, {
+			void this.ports.navigate(canonicalHref, {
 				replaceState: true,
 				keepFocus: true,
 				noScroll: true,
@@ -74,7 +72,7 @@ export class PeriodGridPageState {
 		if (href === `${this.getUrl().pathname}${this.getUrl().search}`) {
 			return;
 		}
-		void appGoto(href, {
+		void this.ports.navigate(href, {
 			replaceState: true,
 			keepFocus: true,
 			noScroll: true,
@@ -90,7 +88,7 @@ export class PeriodGridPageState {
 	}
 
 	async refreshSlice() {
-		const data = await loadPeriodGridSlice();
+		const data = await this.ports.loadPeriodGridSlice();
 		this.applySlice(data);
 	}
 
@@ -105,7 +103,7 @@ export class PeriodGridPageState {
 		periodDefinition: PeriodDefinition;
 		successMessage?: string;
 	}): Promise<boolean> {
-		const ok = await deletePeriodDefinitionMutation(input.periodDefinition.id, {
+		const ok = await this.ports.deletePeriodDefinitionMutation(input.periodDefinition.id, {
 			successMessage: input.successMessage,
 		});
 		if (!ok) {

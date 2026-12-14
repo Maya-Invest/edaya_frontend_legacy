@@ -7,10 +7,11 @@
 	import { onMount } from 'svelte';
 	import { SvelteURL } from 'svelte/reactivity';
 	import MessagesView from './components/MessagesView.svelte';
+	import { schoolConversations } from './composition/conversations';
 	import { MessagesPageState } from './messages-page.svelte';
 
 	const { children: pageChildren }: { children: Snippet } = $props();
-	const state = new MessagesPageState(() => $page.url);
+	const state = new MessagesPageState(() => $page.url, schoolConversations);
 	onMount(() => {
 		const refresh = () => {
 			if (!document.hidden)

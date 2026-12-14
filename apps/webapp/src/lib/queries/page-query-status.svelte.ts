@@ -1,5 +1,5 @@
 /** Tracks which list routes have finished their active `PageQuery` load. */
-class PageQueryStatus {
+export class PageQueryStatus {
 	private readyKeys = $state<Record<string, true>>({});
 
 	markPending(key: string) {

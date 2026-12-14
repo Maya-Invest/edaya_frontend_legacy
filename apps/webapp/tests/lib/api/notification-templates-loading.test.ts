@@ -1,29 +1,18 @@
 import { SEED_SCHOOL_ID } from '@edaya/web-fixtures';
-import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import { describe, expect, it } from 'bun:test';
 import { createRecordingSchoolClient, entityListRequests } from '$tests/support/recording-school-client';
-
-let recordingClient: ReturnType<typeof createRecordingSchoolClient>['client'];
-
-mock.module('$lib/api/school-client', () => ({
-	getBrowserSchoolClient: () => recordingClient,
-}));
 
 const { fetchSchoolNotificationConfiguration, settingsFromUpdate } = await import('$lib/api/notification-templates-data');
 
 describe('notification settings loading', () => {
-	beforeEach(() => {
-		recordingClient = createRecordingSchoolClient([]).client;
-	});
-
 	it('loads settings and availability from the configuration query', async () => {
 		const availability = { adapters: [], whatsappVariants: [] };
 		const { client, requests } = createRecordingSchoolClient([{
 			settings: { schoolId: SEED_SCHOOL_ID, defaultLocale: 'fr', invitationSmsEnabled: false, updatedAt: '2026-11-01T00:00:00.000Z' },
 			availability,
 		}]);
-		recordingClient = client;
 
-		const configuration = await fetchSchoolNotificationConfiguration();
+		const configuration = await fetchSchoolNotificationConfiguration(input => client.queries.getSchoolNotificationConfiguration(input));
 
 		expect(configuration.settings.schoolId).toBe(SEED_SCHOOL_ID);
 		expect(configuration.availability).toEqual(availability);

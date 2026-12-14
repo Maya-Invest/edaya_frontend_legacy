@@ -1,10 +1,12 @@
 <script lang="ts">
+	import ApiSettings from '$lib/components/ApiSettings.svelte';
+	import { administration } from '$lib/composition/context';
 	import { design } from '$lib/design';
 	import { t } from '$lib/ui.svelte';
 	import TestOtpPanel from '$testOtpPanel';
 	import { createLoginState } from './state.svelte';
 
-	const state = createLoginState();
+	const state = createLoginState(administration());
 </script>
 
 <section data-theme="edaya-surface" class={[design.card, 'gap-5 p-5 sm:p-8']}>
@@ -204,4 +206,7 @@
 	{#if !state.loaded && !state.error}<p role="status" class={design.notice}>
 		{t('Loading sign-in options…', 'Chargement des options…')}
 	</p>{/if}
+	{#if !state.recoveryCodes.length}
+		<ApiSettings disabled={state.busy} />
+	{/if}
 </section>

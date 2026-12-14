@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PrimaryStatus } from '@edaya/web-auth';
+	import { administration } from '$lib/composition/context';
 	import { design } from '$lib/design';
 	import { t } from '$lib/ui.svelte';
 	import { onMount } from 'svelte';
@@ -19,6 +20,7 @@
 		onClear?: (code: string) => void;
 	} = $props();
 	const state = new TestOtpPanelState(
+		administration(),
 		() => primary,
 		() => busy,
 		() => now,

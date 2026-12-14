@@ -1,41 +1,34 @@
-import { readFile } from 'node:fs/promises';
-import { plugin } from 'bun';
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
+import type { NotificationsPort } from '../../src/routes/(app)/configuration/notifications/application/notifications';
+import { fakePort } from '@edaya/web-testing';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { createRecordingSchoolClient } from '$tests/support/recording-school-client';
 
-plugin({ name: 'notification-settings-runes', setup(builder) {
-	builder.onLoad({ filter: /configuration\/notifications\/notifications-page\.svelte\.ts$/ }, async ({ path }) => ({ contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await readFile(path, 'utf8')), { filename: path, generate: 'client' }).js.code, loader: 'js' }));
-} });
 
 const session = { schoolId: 'school' as string | null, userId: 'staff' };
 let recording: ReturnType<typeof createRecordingSchoolClient>;
-mock.module('$lib/auth/session.svelte', () => ({ authSession: session }));
-mock.module('$lib/permissions', () => ({ hasAnyPermission: () => true }));
-mock.module('$lib/api/school-client', () => ({ getBrowserSchoolClient: () => recording.client }));
-mock.module('$lib/academic/context.svelte', () => ({ academicContext: { schools: [] } }));
-mock.module('$lib/api/mutations/route-mutation', () => ({
-	async runRouteMutation(options: { request: () => Promise<unknown>, apply?: () => void, rollback?: () => void, onSuccess?: (result: unknown) => void }) {
-		options.apply?.();
-		try {
-			const result = await options.request();
-			options.onSuccess?.(result);
-			return result;
-		}
-		catch {
-			options.rollback?.();
-			return null;
-		}
-	},
-}));
-
 const { NotificationsPageState } = await import('../../src/routes/(app)/configuration/notifications/notifications-page.svelte');
 
 const switches = { enable_email: true, enable_push: true, enable_sms: false };
 const settings = { schoolId: 'school', defaultLocale: 'fr', invitationSmsEnabled: false, updatedAt: '2026-11-01T00:00:00.000Z', incidentRecorded: switches, accountInvitation: {} };
 
 function loaded() {
-	const state = new NotificationsPageState();
+	const state = new NotificationsPageState(fakePort<NotificationsPort>({
+		authSession: session,
+		hasAnyPermission: () => true,
+		updateSchoolNotificationConfiguration: (...args) => recording.client.commands.updateSchoolNotificationConfiguration(...args),
+		async runNotificationsRouteMutation(options) {
+			options.apply?.();
+			try {
+				const result = await options.request();
+				await options.onSuccess?.(result);
+				return result;
+			}
+			catch {
+				options.rollback?.();
+				return null;
+			}
+		},
+	}));
 	state.applySlice({ schoolId: 'school', settings: structuredClone(settings) as never, availability: null });
 	return state;
 }

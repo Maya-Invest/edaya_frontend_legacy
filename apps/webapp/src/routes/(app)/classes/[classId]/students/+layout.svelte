@@ -13,6 +13,7 @@
 	import { currentRouteSurfaceHref, openDetailDrawer } from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
 	import { onDestroy, untrack } from 'svelte';
+	import { classDirectory } from '../../../school/students/composition/directory';
 	import {
 		ClassStudentsPageState,
 		setClassStudentsPageState,
@@ -21,7 +22,7 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const classStudentsPage = new ClassStudentsPageState(() => $page.url);
+	const classStudentsPage = new ClassStudentsPageState(() => $page.url, classDirectory());
 	setClassStudentsPageState(classStudentsPage);
 	registerVersionInvalidation(classStudentsPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

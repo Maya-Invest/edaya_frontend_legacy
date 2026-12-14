@@ -1,19 +1,18 @@
+import type { updateSchoolTimetableDefaultsMutation } from '$lib/api/mutations/school-timetable.mutations';
+import type { SchoolRaw } from '$lib/api/school-data';
 import type { ImportTypeKey } from '$lib/import/catalog/types';
 import type { UrlSyncedModalsState } from '$lib/modal/modal-state.svelte';
+import type { TimetablePlanningPort } from './application/timetable-planning';
+import type { ImportDependencies } from './import-state.svelte';
 import type { ImportPageSlice } from './lib/import-helpers';
 import type {
   ToolsModalName,
   ToolsWorkflowSurface,
 } from './lib/tools-workflow';
 import { academicContext } from '$lib/academic/context.svelte';
-import { runMutation } from '$lib/api/mutations/run-mutation';
-import { updateSchoolTimetableDefaultsMutation } from '$lib/api/mutations/school-timetable.mutations';
-import { getBrowserSchoolClient } from '$lib/api/school-client';
-import { fetchSchoolById } from '$lib/api/school-data';
 import { IMPORT_TYPE_DEFINITIONS } from '$lib/import/catalog/import-types';
 import { createUrlSyncedModals } from '$lib/modal/modal-state.svelte';
 import { writeModalSurface, TASK_QUERY_KEYS } from '$lib/modal/modal-url';
-import { replaceRouteSurface } from '$lib/navigation/route-surface-navigation';
 import { RouteVersionSnapshot } from '$lib/navigation/route-version-snapshot';
 import { hasPermission } from '$lib/permissions';
 import { getContext, setContext } from 'svelte';
@@ -35,19 +34,30 @@ const TOOLS_PAGE_STATE_KEY = Symbol('tools-page-state');
 
 export type { ImportPageSlice };
 
-export class ToolsPageState {
-  readonly importState = new DataImportState({ runMutation });
-  loadSchoolForForm = (...args: Parameters<typeof fetchSchoolById> extends [unknown, ...infer Rest] ? Rest : never) => fetchSchoolById(getBrowserSchoolClient(), ...args);
+export interface ToolsDependencies {
+  replace: (href: string) => void;
+  planning: TimetablePlanningPort;
+  imports: ImportDependencies;
+  loadSchool: (id: string) => Promise<SchoolRaw | null>;
+  updateDefaults: typeof updateSchoolTimetableDefaultsMutation;
+}
 
-  performUpdateSchoolTimetableDefaults = (...args: Parameters<typeof updateSchoolTimetableDefaultsMutation>) => updateSchoolTimetableDefaultsMutation(...args);
+export class ToolsPageState {
+  readonly importState: DataImportState;
+  readonly loadSchoolForForm: ToolsDependencies['loadSchool'];
+  readonly performUpdateSchoolTimetableDefaults: ToolsDependencies['updateDefaults'];
 
   slice = $state<ImportPageSlice | null>(null);
-  readonly planningPage = new TimetablePlanningPageState();
+  readonly planningPage: TimetablePlanningPageState;
   readonly modals: UrlSyncedModalsState<ToolsModalName>;
 
   private readonly versions = new RouteVersionSnapshot(TOOLS_VERSION_FAMILIES);
 
-  constructor(private readonly getUrl: () => URL) {
+  constructor(private readonly getUrl: () => URL, private readonly dependencies: ToolsDependencies) {
+    this.planningPage = new TimetablePlanningPageState(dependencies.planning);
+    this.importState = new DataImportState(dependencies.imports);
+    this.loadSchoolForForm = dependencies.loadSchool;
+    this.performUpdateSchoolTimetableDefaults = dependencies.updateDefaults;
     this.modals = createUrlSyncedModals<ToolsModalName>({
       allowed: () => {
         const allowed: ToolsModalName[] = [];
@@ -82,14 +92,14 @@ export class ToolsPageState {
       return;
     const retiredHref = retiredTimetableModalHref(this.getUrl());
     if (retiredHref) {
-      replaceRouteSurface(retiredHref);
+      this.dependencies.replace(retiredHref);
       return;
     }
     const url = this.getUrl();
     const legacy = url.searchParams.get('modal');
     if (legacy === 'import' || legacy === 'generate-timetable') {
       const clean = new SvelteURL(writeModalSurface(url, { modal: null }), url);
-      replaceRouteSurface(writeModalSurface(clean, {
+      this.dependencies.replace(writeModalSurface(clean, {
         modal: legacy,
 target: url.searchParams.get('modalTarget'),
         step: url.searchParams.get('modalStep'),
@@ -136,7 +146,7 @@ this.modals.target = null;
     this.modals.step = canonical.step;
     this.modals.tab = canonical.tab;
     if (href !== `${currentUrl.pathname}${currentUrl.search}`) {
-      replaceRouteSurface(href);
+      this.dependencies.replace(href);
     }
   }
 

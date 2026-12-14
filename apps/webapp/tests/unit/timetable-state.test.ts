@@ -1,10 +1,9 @@
-import { plugin } from 'bun';
-import { afterEach, describe, expect, mock, test } from 'bun:test';
-import { compileModule } from 'svelte/compiler';
+import type { TimetablePlanningPort } from '../../src/routes/(app)/configuration/tools/application/timetable-planning';
+import { fakePort } from '@edaya/web-testing';
+import { executeMutation } from '$lib/api/mutations/execute-mutation';
+import { afterEach, describe, expect, test } from 'bun:test';
 
-plugin({ name: 'timetable-runes', setup(build) {
-	build.onLoad({ filter: /timetable-planning-page\.svelte\.ts$/ }, async ({ path }) => ({ contents: compileModule(new Bun.Transpiler({ loader: 'ts' }).transformSync(await Bun.file(path).text()), { filename: path, generate: 'client' }).js.code, loader: 'js' }));
-} });
+
 const versions: string[] = [];
 const errors: string[] = [];
 const requests: Array<{ academicYearId: string; classGroupIds?: string[] }> = [];
@@ -12,34 +11,28 @@ let requestError: unknown = null;
 let refreshError = false;
 let changeYear = false;
 const academicData = { yearId: 'year', schools: [{ id: 'school' }], gradeLevels: [{ id: 'g', order: 1 }], classes: ['a', 'b', 'c'].map(id => ({ id, name: id, gradeLevelId: 'g', academicYearId: 'year' })) };
-mock.module('$lib/academic/context.svelte', () => ({ academicContext: academicData }));
-mock.module('$lib/api/mutations/timetable-generation.mutations', () => ({ generateSchoolTimetable: async (input: { academicYearId: string; classGroupIds?: string[] }) => {
+const generateSchoolTimetable = async (input: { academicYearId: string; classGroupIds?: string[] }) => {
 	requests.push(input);
 	if (requestError)
 		throw requestError;
 	if (changeYear)
 		academicData.yearId = 'other';
 	return { academicYearId: input.academicYearId, classGroups: input.classGroupIds?.map(classGroupId => ({ classGroupId, sessions: [], placements: [], unmetWorkloads: [] })) ?? [], skippedClassGroupIds: [] };
-} }));
-mock.module('$lib/entity-versions.svelte', () => ({ entityVersions: { bump: (key: string) => versions.push(key) } }));
-mock.module('$lib/i18n', () => ({ lang: { subscribe: (fn: (value: string) => void) => {
-	fn('en');
-	return () => {};
-} }, t: { subscribe: (fn: (value: unknown) => void) => {
-	fn((key: string) => key);
-	return () => {};
-} } }));
-mock.module('$lib/toast.svelte', () => ({ toast: { success: () => {}, error: (message: string) => errors.push(message) } }));
-mock.module('$lib/navigation/route-version-snapshot', () => ({ RouteVersionSnapshot: class {
-	markLoaded() {}
-	hasLoaded() { return false; }
-	isStale() { return false; }
-} }));
+};
+
 const { TimetablePlanningPageState } = await import('../../src/routes/(app)/configuration/tools/timetable-planning-page.svelte');
 const { ApiError } = await import('@maya-invest/edaya-api-client');
 const input = { classGroupIds: ['c', 'a', 'c'], startDate: '2026-10-05', endDate: '2026-10-09' };
 function state() {
-	const page = new TimetablePlanningPageState();
+	const page = new TimetablePlanningPageState(fakePort<TimetablePlanningPort>({
+		academicContext: academicData as TimetablePlanningPort['academicContext'],
+		executeMutation,
+		generateSchoolTimetable: generateSchoolTimetable as TimetablePlanningPort['generateSchoolTimetable'],
+		entityVersions: { bump: key => { versions.push(key); } },
+		language: () => 'en',
+		translate: key => key,
+		toast: { success: () => {}, error: message => { errors.push(message); } },
+	}));
 	page.load = async () => {
 		if (refreshError)
 			throw new Error('Refresh failed');

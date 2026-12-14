@@ -15,6 +15,7 @@ export function createPlatformSession(deps: {
 }) {
 	const state = writable<Admission>({ status: 'loading', me: null });
 	let generation = 0;
+	let disposed = false;
 	let pending: Promise<void> | undefined;
 	function reset(status: 'anonymous' | 'restricted') {
 		generation++;
@@ -23,6 +24,8 @@ export function createPlatformSession(deps: {
 		state.set({ status, me: null });
 	}
 	function restore() {
+		if (disposed)
+			return Promise.resolve();
 		if (pending)
 			return pending;
 		const started = ++generation;
@@ -66,6 +69,10 @@ export function createPlatformSession(deps: {
 	}
 	return {
 		subscribe: state.subscribe,
+		dispose() {
+			disposed = true;
+			reset('anonymous');
+		},
 		restore,
 		async signOut() {
 			reset('anonymous');

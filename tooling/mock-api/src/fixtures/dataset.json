@@ -1,0 +1,448 @@
+{
+  "id": "ci-general-secondary",
+  "version": "1.0.0",
+  "schemaVersion": 1,
+  "countryCode": "CI",
+  "disciplines": [
+    {
+      "code": "MATH",
+      "name": "Mathématiques"
+    },
+    {
+      "code": "FR",
+      "name": "Français"
+    },
+    {
+      "code": "ANG",
+      "name": "Anglais"
+    },
+    {
+      "code": "HG",
+      "name": "Histoire-Géographie"
+    },
+    {
+      "code": "PC",
+      "name": "Physique-Chimie"
+    },
+    {
+      "code": "SVT",
+      "name": "Sciences de la Vie et de la Terre"
+    },
+    {
+      "code": "EDHC",
+      "name": "Éducation aux Droits de l'Homme et à la Citoyenneté"
+    },
+    {
+      "code": "EPS",
+      "name": "Éducation Physique et Sportive"
+    },
+    {
+      "code": "AP",
+      "name": "Arts Plastiques"
+    },
+    {
+      "code": "MUS",
+      "name": "Éducation Musicale"
+    },
+    {
+      "code": "TECH",
+      "name": "Technologie"
+    },
+    {
+      "code": "TICE",
+      "name": "TICE"
+    },
+    {
+      "code": "ALL",
+      "name": "Allemand"
+    },
+    {
+      "code": "ESP",
+      "name": "Espagnol"
+    },
+    {
+      "code": "PHILO",
+      "name": "Philosophie"
+    }
+  ],
+  "subjectCategories": [
+    {
+      "code": "SCIENTIFIC",
+      "name": "Scientifique"
+    },
+    {
+      "code": "LITERARY",
+      "name": "Littéraire"
+    },
+    {
+      "code": "LANGUAGES",
+      "name": "Langues"
+    },
+    {
+      "code": "HUMANITIES",
+      "name": "Sciences humaines"
+    },
+    {
+      "code": "SPORT",
+      "name": "Sport"
+    },
+    {
+      "code": "ARTS",
+      "name": "Arts"
+    }
+  ],
+  "gradeScales": [
+    {
+      "code": "NUMERIC_20",
+      "name": "Sur 20",
+      "minScore": 0,
+      "maxScore": 20,
+      "decimalPlaces": 2,
+      "roundingMode": "nearest",
+      "intervalConvention": "continuous",
+      "ranges": [
+        {
+          "code": "TF",
+          "minScore": 0,
+          "maxScore": 4,
+          "label": "Très-faible"
+        },
+        {
+          "code": "F",
+          "minScore": 4,
+          "maxScore": 6,
+          "label": "Faible"
+        },
+        {
+          "code": "TI",
+          "minScore": 6,
+          "maxScore": 8,
+          "label": "Très-insuffisant"
+        },
+        {
+          "code": "I",
+          "minScore": 8,
+          "maxScore": 10,
+          "label": "Insuffisant"
+        },
+        {
+          "code": "P",
+          "minScore": 10,
+          "maxScore": 12,
+          "label": "Passable"
+        },
+        {
+          "code": "AB",
+          "minScore": 12,
+          "maxScore": 14,
+          "label": "Assez-Bien"
+        },
+        {
+          "code": "B",
+          "minScore": 14,
+          "maxScore": 16,
+          "label": "Bien"
+        },
+        {
+          "code": "TB",
+          "minScore": 16,
+          "maxScore": 18,
+          "label": "Très-Bien"
+        },
+        {
+          "code": "EX",
+          "minScore": 18,
+          "maxScore": 20,
+          "label": "Excellent"
+        }
+      ]
+    }
+  ],
+  "calendarProfiles": [
+    {
+      "code": "TRIMESTERS",
+      "periodType": "trimester",
+      "periods": [
+        {
+          "code": "T1",
+          "name": "Trimestre 1",
+          "weight": 1
+        },
+        {
+          "code": "T2",
+          "name": "Trimestre 2",
+          "weight": 1
+        },
+        {
+          "code": "T3",
+          "name": "Trimestre 3",
+          "weight": 1
+        }
+      ]
+    }
+  ],
+  "templates": [
+    {
+      "id": "ci-college",
+      "label": "Côte d'Ivoire — Collège",
+      "description": "Lower Secondary Education (4 years)",
+      "cycle": "Collège",
+      "calendarProfileCode": "TRIMESTERS",
+      "reportPresentation": {
+        "includeSummary": false,
+        "includeComments": true
+      },
+      "gradeLevels": [
+        {
+          "id": "ci-college:6EME",
+          "code": "6EME",
+          "name": "Sixième",
+          "shortLabel": "6ème",
+          "order": 1,
+          "subjects": [
+            {
+              "code": "MATH",
+              "name": "Mathématiques",
+              "shortName": "Mathématiques",
+              "disciplineCode": "MATH",
+              "categoryCode": "SCIENTIFIC",
+              "coefficient": 3,
+              "isOptional": false,
+              "chapters": [
+                {
+                  "code": "CHAPTER_1",
+                  "title": "Arithmétique : PGCD, PPCM, division euclidienne, nombres premiers",
+                  "order": 1
+                }
+              ],
+              "reportModuleCode": "MODULE_2",
+              "reportOrder": 1
+            },
+            {
+              "code": "FR",
+              "name": "Français",
+              "shortName": "Français",
+              "disciplineCode": "FR",
+              "categoryCode": "LANGUAGES",
+              "coefficient": 3,
+              "isOptional": false,
+              "chapters": [
+                {
+                  "code": "CHAPTER_1",
+                  "title": "Lecture et compréhension de textes narratifs et documentaires",
+                  "order": 1
+                }
+              ],
+              "reportModuleCode": "MODULE_1",
+              "reportOrder": 1
+            },
+            {
+              "code": "ANG",
+              "name": "Anglais",
+              "shortName": "Anglais",
+              "disciplineCode": "ANG",
+              "categoryCode": "LANGUAGES",
+              "coefficient": 2,
+              "isOptional": false,
+              "chapters": [
+                {
+                  "code": "CHAPTER_1",
+                  "title": "Compréhension orale et expression orale",
+                  "order": 1
+                }
+              ],
+              "reportModuleCode": "MODULE_1",
+              "reportOrder": 2
+            },
+            {
+              "code": "HG",
+              "name": "Histoire-Géographie",
+              "shortName": "Histoire-Géographie",
+              "disciplineCode": "HG",
+              "categoryCode": "HUMANITIES",
+              "coefficient": 2,
+              "isOptional": false,
+              "chapters": [
+                {
+                  "code": "CHAPTER_1",
+                  "title": "Repères chronologiques et sociétés",
+                  "order": 1
+                }
+              ],
+              "reportModuleCode": "MODULE_1",
+              "reportOrder": 3
+            },
+            {
+              "code": "PC",
+              "name": "Physique-Chimie",
+              "shortName": "Physique-Chimie",
+              "disciplineCode": "PC",
+              "categoryCode": "SCIENTIFIC",
+              "coefficient": 2,
+              "isOptional": false,
+              "chapters": [
+                {
+                  "code": "CHAPTER_1",
+                  "title": "Solides, liquides et gaz : propriétés physiques",
+                  "order": 1
+                }
+              ],
+              "reportModuleCode": "MODULE_2",
+              "reportOrder": 2
+            },
+            {
+              "code": "SVT",
+              "name": "SVT",
+              "shortName": "SVT",
+              "disciplineCode": "SVT",
+              "categoryCode": "SCIENTIFIC",
+              "coefficient": 2,
+              "isOptional": false,
+              "chapters": [
+                {
+                  "code": "CHAPTER_1",
+                  "title": "Organisation du vivant : cellule et organismes",
+                  "order": 1
+                }
+              ],
+              "reportModuleCode": "MODULE_2",
+              "reportOrder": 3
+            },
+            {
+              "code": "EDHC",
+              "name": "EDHC",
+              "shortName": "EDHC",
+              "disciplineCode": "EDHC",
+              "categoryCode": "HUMANITIES",
+              "coefficient": 1,
+              "isOptional": false,
+              "chapters": [
+                {
+                  "code": "CHAPTER_1",
+                  "title": "Droits et devoirs du citoyen",
+                  "order": 1
+                }
+              ],
+              "reportModuleCode": "MODULE_3",
+              "reportOrder": 1
+            },
+            {
+              "code": "EPS",
+              "name": "Éducation Physique et Sportive",
+              "shortName": "Éducation Physique et Sportive",
+              "disciplineCode": "EPS",
+              "categoryCode": "SPORT",
+              "coefficient": 1,
+              "isOptional": false,
+              "chapters": [
+                {
+                  "code": "CHAPTER_1",
+                  "title": "Activités athlétiques et motricité",
+                  "order": 1
+                }
+              ],
+              "reportModuleCode": "MODULE_3",
+              "reportOrder": 4
+            },
+            {
+              "code": "AP",
+              "name": "Arts Plastiques",
+              "shortName": "Arts Plastiques",
+              "disciplineCode": "AP",
+              "categoryCode": "ARTS",
+              "coefficient": 1,
+              "isOptional": false,
+              "chapters": [
+                {
+                  "code": "CHAPTER_1",
+                  "title": "Dessin et représentation",
+                  "order": 1
+                }
+              ],
+              "reportModuleCode": "MODULE_3",
+              "reportOrder": 2
+            },
+            {
+              "code": "MUS",
+              "name": "Éducation Musicale",
+              "shortName": "Éducation Musicale",
+              "disciplineCode": "MUS",
+              "categoryCode": "ARTS",
+              "coefficient": 1,
+              "isOptional": false,
+              "chapters": [
+                {
+                  "code": "CHAPTER_1",
+                  "title": "Écoute et discrimination sonore",
+                  "order": 1
+                }
+              ],
+              "reportModuleCode": "MODULE_3",
+              "reportOrder": 3
+            },
+            {
+              "code": "TECH",
+              "name": "Technologie",
+              "shortName": "Technologie",
+              "disciplineCode": "TECH",
+              "categoryCode": "SCIENTIFIC",
+              "coefficient": 1,
+              "isOptional": false,
+              "chapters": [
+                {
+                  "code": "CHAPTER_1",
+                  "title": "Objets techniques et matériaux",
+                  "order": 1
+                }
+              ],
+              "reportModuleCode": "MODULE_2",
+              "reportOrder": 4
+            },
+            {
+              "code": "TICE",
+              "name": "TICE",
+              "shortName": "TICE",
+              "disciplineCode": "TICE",
+              "categoryCode": "SCIENTIFIC",
+              "coefficient": 1,
+              "isOptional": false,
+              "chapters": [
+                {
+                  "code": "CHAPTER_1",
+                  "title": "Système d'exploitation et fichiers",
+                  "order": 1
+                }
+              ],
+              "reportModuleCode": "MODULE_2",
+              "reportOrder": 5
+            }
+          ],
+          "reportModules": [
+            {
+              "code": "MODULE_1",
+              "name": "Bilan Lettre",
+              "order": 1,
+              "weightingMode": "subject_coefficients"
+            },
+            {
+              "code": "MODULE_2",
+              "name": "Bilan Science",
+              "order": 2,
+              "weightingMode": "subject_coefficients"
+            },
+            {
+              "code": "MODULE_3",
+              "name": "Bilan autres",
+              "order": 3,
+              "weightingMode": "subject_coefficients"
+            }
+          ],
+          "gradingPolicy": {
+            "gradeScaleCode": "NUMERIC_20",
+            "passThreshold": 10
+          }
+        }
+      ]
+    }
+  ]
+}

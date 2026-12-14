@@ -1,20 +1,18 @@
-import { createConversationFixture } from '../conversation-fixture';
-import { provisionSecondaryAccounts } from '../../support/secondary-accounts';
-import { logStep, type UiJourney } from '../journey-context';
+import type { SecondaryAccountCredentials, SecondaryAccounts } from '../../support/api-provision';
 
-export async function runAccountsChapter(journey: UiJourney): Promise<void> {
-	console.log('\n--- Journey: secondary accounts ---');
-	const accounts = await provisionSecondaryAccounts(journey, journey.entities);
-	if (!accounts.teacher || !accounts.educator) {
-		throw new Error(
-			`Secondary accounts incomplete: ${accounts.teacher ? `teacher=${accounts.teacher.email}` : 'teacher=missing'} ${accounts.educator ? `educator=${accounts.educator.email}` : 'educator=missing'}`,
-		);
-	}
-	journey.entities.secondaryAccounts = accounts;
-	await createConversationFixture(journey);
-	logStep(journey, {
-		step: 'secondary-accounts',
-		ok: true,
-		detail: `teacher=${accounts.teacher.email} educator=${accounts.educator.email}`,
-	});
+interface Fixtures {
+	teacher(): Promise<SecondaryAccountCredentials>;
+	educator(): Promise<SecondaryAccountCredentials>;
+	conversation(): Promise<void>;
+}
+
+// Each fixture needs people. A failed admission must not hide unrelated failures.
+export function accountChapters(entities: { secondaryAccounts?: SecondaryAccounts }, fixtures: Fixtures) {
+	const accounts: SecondaryAccounts = {};
+	entities.secondaryAccounts = accounts;
+	return [
+		{ id: 'teacher-account', dependsOn: ['people'], run: async () => { accounts.teacher = await fixtures.teacher(); } },
+		{ id: 'educator-account', dependsOn: ['people'], run: async () => { accounts.educator = await fixtures.educator(); } },
+		{ id: 'conversation', dependsOn: ['people'], run: () => fixtures.conversation() },
+	];
 }

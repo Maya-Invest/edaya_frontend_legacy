@@ -12,7 +12,9 @@
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { currentRouteSurfaceHref, openDetailDrawer } from '$lib/navigation/route-surface-navigation';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
+	import { onDestroy } from 'svelte';
 	import TeachersList from './components/TeachersList.svelte';
+	import { teacherDirectory } from './composition/directory';
 	import {
 		TeachersPageState,
 		setTeachersPageState,
@@ -20,7 +22,8 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const teachersPage = new TeachersPageState(() => $page.url);
+	const teachersPage = new TeachersPageState(() => $page.url, teacherDirectory());
+	onDestroy(() => teachersPage.dispose());
 	setTeachersPageState(teachersPage);
 	registerVersionInvalidation(teachersPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);

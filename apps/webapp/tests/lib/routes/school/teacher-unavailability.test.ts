@@ -4,6 +4,7 @@ import { buildTeacherUnavailabilityPayload, utcWallClockDateTimeInput, utcWallCl
 describe('teacher unavailability payloads', () => {
 	test('builds an academic-year-scoped weekly rule', () => {
 		const rule = buildTeacherUnavailabilityPayload({
+			id: 'tu-1',
 			teacherId: 'teacher-1',
 			academicYearId: 'year-2026',
 			recurrence: 'weekly',
@@ -31,6 +32,7 @@ describe('teacher unavailability payloads', () => {
 
 	test('builds a one-off rule without weekly fields', () => {
 		const rule = buildTeacherUnavailabilityPayload({
+			id: 'tu-1',
 			teacherId: 'teacher-1',
 			academicYearId: 'year-2026',
 			recurrence: 'one_off',

@@ -1,6 +1,6 @@
-import { authRequest } from '$lib/api/client';
+import type { administration } from '$lib/composition/context';
 
-let discovery: Promise<boolean> | undefined;
-export function testOtpAvailable() {
-	return discovery ??= authRequest<{ otpAccess: boolean }>('testing/capabilities', {}, 'GET').then(({ data }) => data?.otpAccess === true);
+export function discoverTestOtp(request: ReturnType<typeof administration>['authRequest']) {
+	let discovery: Promise<boolean> | undefined;
+	return () => discovery ??= request<{ otpAccess: boolean }>('testing/capabilities', {}, 'GET').then(({ data }) => data?.otpAccess === true);
 }

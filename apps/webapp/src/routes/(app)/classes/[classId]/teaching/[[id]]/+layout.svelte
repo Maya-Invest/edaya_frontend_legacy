@@ -4,6 +4,7 @@
 	import { appPath } from '$lib/navigation/app-navigation';
 	import { closeDetailDrawer, listSurfaceHref } from '$lib/navigation/route-surface-navigation';
 	import { getTeachingPageState } from '../teaching-page.svelte';
+	import { composeSubjectProgression } from './(tabs)/progression/composition/subject-progression';
 	import SubjectDrawer from './components/SubjectDrawer.svelte';
 	import {
 		clearSubjectDetailTabStates,
@@ -13,7 +14,7 @@
 	const { children }: { children: Snippet } = $props();
 
 	const teachingPage = getTeachingPageState();
-	const detailTabs = createAndRegisterSubjectDetailStates();
+	const detailTabs = createAndRegisterSubjectDetailStates(composeSubjectProgression());
 	const classId = $derived($page.params.classId ?? '6a');
 	const subject = $derived(teachingPage.selected);
 

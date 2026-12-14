@@ -1,9 +1,12 @@
-import { restoreAccount } from '$lib/auth/client';
-import { completeAuthSignIn } from '$lib/auth/complete-sign-in';
-import { openAnonymousLogin } from '$lib/auth/login-discovery';
-import { appGoto, appPath } from '$lib/navigation/app-navigation';
+interface EntryPort<T extends { session: object }> {
+	restore: () => Promise<{ data: T | null; error: { status?: number } | null }>;
+	login: () => Promise<unknown>;
+	complete: (data: T) => Promise<boolean>;
+}
 
-export class RootEntryState {
+export class RootEntryState<T extends { session: object }> {
+	constructor(private readonly entry: EntryPort<T>) {}
+
 	failed = $state(false);
 	private generation = 0;
 
@@ -11,7 +14,7 @@ export class RootEntryState {
 		const generation = ++this.generation;
 		this.failed = false;
 		try {
-			const { data, error } = await restoreAccount();
+			const { data, error } = await this.entry.restore();
 			if (generation !== this.generation)
 				return;
 			if (error && error.status !== 401) {
@@ -19,10 +22,10 @@ export class RootEntryState {
 				return;
 			}
 			if (!data?.session) {
-				await openAnonymousLogin(() => appGoto(appPath('/login'), { replaceState: true }));
+				await this.entry.login();
 				return;
 			}
-			const completed = await completeAuthSignIn(undefined, { replaceState: true }, undefined, data);
+			const completed = await this.entry.complete(data);
 			if (generation === this.generation)
 				this.failed = !completed;
 		}

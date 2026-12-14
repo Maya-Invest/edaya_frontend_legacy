@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { School } from '$lib/state/school-lookup.svelte';
+	import { administration } from '$lib/composition/context';
 	import { design } from '$lib/design';
 	import { createSchoolLookup } from '$lib/state/school-lookup.svelte';
 	import { t } from '$lib/ui.svelte';
@@ -8,7 +9,7 @@
 	let { value = $bindable(''), required = false }: { value?: string; required?: boolean } = $props();
 	const uid = $props.id();
 	let input = $state<HTMLInputElement | null>(null);
-	const lookup = createSchoolLookup(() => value);
+	const lookup = createSchoolLookup(administration(), () => value);
 	function info(row: School) {
 		return [row.shortName, row.city, row.country, row.id].filter(Boolean).join(' · ');
 	}

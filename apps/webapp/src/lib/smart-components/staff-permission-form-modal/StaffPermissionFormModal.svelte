@@ -11,6 +11,7 @@
 	import FormModal from '$lib/components/ui/FormModal.svelte';
 	import Label from '$lib/components/ui/label/label.svelte';
 	import SelectField from '$lib/components/ui/SelectField.svelte';
+	import { composeStaffPermissionFormModal } from '$lib/composition/staff-permission-form-modal';
 	import { localDateTimeInput, localDateTimeValue } from '$lib/date/temporal-inputs';
 	import { t } from '$lib/i18n';
 	import { LoaderCircle } from '$lib/icons';
@@ -30,7 +31,7 @@
 			successMessage: string;
 		}) => Promise<boolean>;
 	} = $props();
-	const modalState = new StaffPermissionFormModalState();
+	const modalState = new StaffPermissionFormModalState(composeStaffPermissionFormModal());
 	let saving = $state(false);
 	const preview = new PermissionImpactPreviewState();
 	const busy = $derived(saving || preview.loading);

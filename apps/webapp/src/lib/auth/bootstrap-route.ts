@@ -4,5 +4,6 @@ export function shouldBootstrapAuthOnly(pathname: string): boolean {
 		|| pathname === '/login'
 		|| pathname.startsWith('/login/')
 		|| pathname === '/invite'
-		|| pathname.startsWith('/invite/');
+		|| pathname.startsWith('/invite/')
+		|| pathname.startsWith('/account_linking/');
 }

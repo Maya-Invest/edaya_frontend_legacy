@@ -8,8 +8,9 @@
 	import { readFamilyFeedbackTemplatesListFilters } from '$lib/list/list-url-filters';
 	import { registerVersionInvalidation } from '$lib/navigation/invalidate-on-navigate';
 	import { releaseRoutePageQueryOnDestroy } from '$lib/queries/route-page-query-lifecycle.svelte';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import FamilyFeedbackTemplatesList from './components/FamilyFeedbackTemplatesList.svelte';
+	import { createTemplates } from './composition/templates';
 	import {
 		FamilyFeedbackTemplatesPageState,
 		setFamilyFeedbackTemplatesPageState,
@@ -17,8 +18,9 @@
 
 	const { children: pageChildren }: { children: Snippet } = $props();
 
-	const templatesPage = new FamilyFeedbackTemplatesPageState(() => $page.url);
+	const templatesPage = new FamilyFeedbackTemplatesPageState(() => $page.url, createTemplates());
 	setFamilyFeedbackTemplatesPageState(templatesPage);
+	onDestroy(() => templatesPage.dispose());
 	registerVersionInvalidation(templatesPage);
 	releaseRoutePageQueryOnDestroy(() => $page.url);
 
