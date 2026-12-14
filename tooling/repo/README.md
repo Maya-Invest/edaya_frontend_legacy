@@ -26,7 +26,9 @@ For local preparation, `--ref <branch-or-commit>` overrides the backend input, o
 
 `bun repo check architecture` checks both apps. Services and reactive stores receive time, browser effects and identifiers through ports. Assemble runtime clients in adapters or composition modules, including route-local `composition.ts` or `*-composition.ts` files. Resolve the current client when invoking an operation so school switches use the current session. See [frontend coverage](../integration-tests/README.md) for local evidence without a Rust server.
 
-Use the pinned Bun version and Node.js 22 for Playwright and Wrangler. The browser jobs install Chromium after synchronizing SvelteKit. Frontend journeys use in-memory fixtures. Run `bun repo test visual` locally for migration reviews. PR validation and release qualification do not require screenshot comparisons. Real compatibility checks start disposable Workers with local storage.
+Use the pinned Bun version and Node.js 22 for Playwright and Wrangler. Both browser jobs use [the Chromium setup action](../../.github/actions/setup-chromium/action.yml) after synchronizing SvelteKit. Each runner installs Linux dependencies and restores `~/.cache/ms-playwright` using the runner OS, architecture and installed Playwright version. Playwright downloads missing browser builds. Compare the cache lookup and restore time plus browser installation time across hits and misses in the job summaries. These timings exclude system packages and the post-job cache upload.
+
+Frontend journeys use in-memory fixtures. Run `bun repo test visual` locally for migration reviews. PR validation and release qualification do not require screenshot comparisons. Real compatibility checks start disposable Workers with local storage.
 
 `bun repo test unit` forces fresh workspace test execution, including the tooling package once. Webapp unit discovery includes every test directory under `tests` apart from the supervised integration tree. One Bun process runs all school suites with a shared framework preload and no per-file isolation. See [state tests](../../apps/webapp/tests/unit/README.md).
 

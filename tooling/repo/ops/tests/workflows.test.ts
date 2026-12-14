@@ -309,6 +309,40 @@ test('the mock job uses the prepared client without backend checkout or release 
   expect(JSON.stringify(job)).not.toMatch(/BACKEND_CHECKOUT_TOKEN|edaya_backend|stages\/integration|test qualification/)
 })
 
+test('both browser jobs share Chromium setup after restoring the frozen dependencies', () => {
+  const jobs = workflow('_integration_test.yml').jobs
+  for (const [name, command] of [['frontend', 'integration'], ['integration', 'qualification']] as const) {
+    const steps = jobs[name].steps as Record<string, any>[]
+    const setup = steps.findIndex(step => step.uses === './.github/actions/setup')
+    const browsers = steps.filter(step => step.uses === './.github/actions/setup-chromium')
+    expect(browsers).toHaveLength(1)
+    expect(browsers[0]!.if).toBeUndefined()
+    const install = steps.indexOf(browsers[0]!)
+    expect(setup).toBeGreaterThanOrEqual(0)
+    expect(install).toBeGreaterThan(setup)
+    expect(install).toBeLessThan(steps.findIndex(step => step.run === `bun run repo test ${command}`))
+    expect(steps.some(step => step.run?.includes('playwright install'))).toBe(false)
+  }
+})
+
+test('Chromium cache is scoped to the installed version and never skips host dependencies or browser checks', () => {
+  const [deps, cache, browser] = action('setup-chromium').runs.steps
+  expect(deps.run).toContain('require(\'playwright/package.json\').version')
+  expect(deps.run).toContain('PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright')
+  expect(deps.run).toContain('playwright install-deps chromium')
+  expect(cache.uses).toMatch(/^actions\/cache@[a-f0-9]{40}$/)
+  expect(cache.with.path).toBe('~/.cache/ms-playwright')
+  expect(cache.with.key).toBe('${{ runner.os }}-${{ runner.arch }}-playwright-chromium-v1-${{ steps.playwright.outputs.version }}')
+  expect(cache.with['restore-keys']).toBeUndefined()
+  for (const step of [deps, browser]) {
+    expect(step.if).toBeUndefined()
+    expect(step['working-directory']).toBe('tooling/integration-tests')
+  }
+  expect(browser.run).toContain('playwright install chromium')
+  expect(browser.env.CACHE_RESULT).toContain('steps.chromium.outputs.cache-hit')
+  expect(browser.run).toContain('$GITHUB_STEP_SUMMARY')
+})
+
 test('frontend journeys are mandatory and screenshot comparisons stay local', () => {
   const validation = workflow('pr_validation.yml').jobs.integration
   expect(validation.secrets).toBeUndefined()
