@@ -11,9 +11,6 @@ on:
       release_mode:
         type: boolean
         default: false
-      rust_sha:
-        type: string
-        default: ''
       job_results:
         type: string
         required: true
@@ -34,7 +31,6 @@ jobs:
       CI_SOURCE_SHA: ${{ inputs.source_sha }}
       CI_BACKEND_SHA: ${{ inputs.backend_sha }}
       CI_TARGET: ${{ inputs.target }}
-      CI_RUST_SHA: ${{ inputs.rust_sha }}
     steps:
       - name: Require every task to succeed
         env:

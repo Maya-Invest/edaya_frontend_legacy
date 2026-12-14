@@ -65,6 +65,8 @@ export function validateQualificationEvidence(record: QualificationEvidence, exp
     throw new Error('Missing successful matching qualification evidence')
   }
   validateRustIdentity(record.runtime)
+  if (record.runtime.commit !== expected.backendCommit)
+    throw new Error('Rust runtime differs from prepared client revision')
   validateStageEvidence(record.stages, expected)
 }
 
@@ -108,6 +110,8 @@ export function validateIntegrationEvidence(record: any, expected: StageContext)
     throw new Error('Missing successful matching browser evidence')
   }
   validateRustIdentity(record.runtime)
+  if (record.runtime.commit !== expected.backendCommit)
+    throw new Error('Rust runtime differs from prepared client revision')
   const suites = Object.keys(BROWSER_SUITE_DIRECTORIES)
   if (!record.suites || Object.keys(record.suites).length !== suites.length || suites.some((name) => {
     const suite = record.suites[name]
@@ -175,7 +179,7 @@ export async function finalizeQualification(target: string, mode: 'pr' | 'releas
     }
     const browser = JSON.parse(readFileSync(resolve(root, '.ci-evidence/results.json'), 'utf8'))
     validateIntegrationEvidence(browser, context)
-    const commit = process.env.CI_RUST_SHA ?? (process.env.CI ? '' : browser.runtime.commit)
+    const commit = context.backendCommit
     validateRustPerformance(browser.runtime, commit, checkClient().schemaFingerprint, readFileSync(resolve(root, '.ci-evidence/rust-performance.json')))
     writeJson(resolve(root, '.ci-evidence/qualification.json'), {
       ...context,

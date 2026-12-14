@@ -1,0 +1,9 @@
+{
+  "name": "@edaya/web-client-generator",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "6.0.3"
+  }
+}

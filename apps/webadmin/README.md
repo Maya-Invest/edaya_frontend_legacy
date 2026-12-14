@@ -10,7 +10,7 @@ Settings uses `/settings` for platform administration and `/settings?tab=schools
 
 ## Local development
 
-Prepare the shared client with `bun repo generate client staging --backend-root ../edaya_backend`, then `bun repo generate dependencies`. `PUBLIC_API_URL` identifies the unified API origin; `API_URL` is the development proxy target. The API must trust the admin origin. Run `bun run dev:webadmin` from the frontend root (port 5174).
+Prepare the shared client with `bun repo generate client staging --backend-root ../edaya_backend_rust`, then `bun repo generate dependencies`. `PUBLIC_API_URL` identifies the unified API origin; `API_URL` is the development proxy target. The API must trust the admin origin. Run `bun run dev:webadmin` from the frontend root (port 5174).
 
 Run `PUBLIC_TEST_OTP_ACCESS=true bun run dev:webadmin` to enable **Enter test code** for local testing. The backend must advertise OTP capture support. The button fills the pending code without submitting; replacement, expiry, reset and backgrounding clear captured values. Normal releases use `PUBLIC_TEST_OTP_ACCESS=false` and exclude the panel and capture requests. `bun repo dev` enables the flag by default and respects an explicit `false`.
 

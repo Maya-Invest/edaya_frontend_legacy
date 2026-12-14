@@ -268,7 +268,7 @@ Options:
 
 Examples:
   bun repo generate client staging
-  bun repo generate client staging --backend-root ../edaya_backend
+  bun repo generate client staging --backend-root ../edaya_backend_rust
 
 Usage: bun repo generate dependencies
 
@@ -392,7 +392,7 @@ Commands:
   workflows                Validate workflow definitions.
   setup                    Prepare CI tools and framework files where applicable.
   archive-inputs           Copy lockfile inputs into release evidence.
-  browser-suites           Run browser suites against the configured services.
+  browser-suites           Run browser suites against a local Rust Worker.
   client-key               Emit the backend/client cache key.
 
 Options:
@@ -592,7 +592,7 @@ Examples:
 
 Usage: bun repo ci browser-suites [options]
 
-Run browser suites against the configured services.
+Run browser suites against a local Rust Worker.
 
 Options:
   -h, --help               Show help for this command.

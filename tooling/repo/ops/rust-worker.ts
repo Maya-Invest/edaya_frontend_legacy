@@ -7,7 +7,7 @@ import { checkClient } from './client'
 import { checkIntegrationDiskSpace } from './disk'
 import { integrationEvidence } from './evidence'
 import { beginIntegrationAttempt } from './integration'
-import { assertCommittedSource, digest, root, run, sha, verifyBackend, waitForUrl } from './runtime'
+import { assertCommittedSource, digest, root, run, verifyBackend, waitForUrl } from './runtime'
 import { Services } from './services'
 
 const backend = resolve(process.env.EDAYA_RUST_ROOT ?? resolve(root, '../edaya_backend_rust'))
@@ -77,7 +77,6 @@ async function measurePerformance(release = false) {
     PUBLIC_TEST_OTP_ACCESS: 'false',
     EDAYA_PERF_OUT: output,
   }
-  delete env.BACKEND_ROOT
   await run(['bun', 'run', 'build'], { cwd: app, env, inheritEnv: false })
   await withWorker('web-performance', port + 1, true, env, async (vars) => {
     await run(['bun', 'scripts/performance.ts', '--rust'], { cwd: app, env: vars, inheritEnv: false, timeout: 30 * 60000 })
@@ -95,7 +94,7 @@ export async function qualifyRust() {
   const runId = crypto.randomUUID()
   beginIntegrationAttempt(runId)
   await assertCommittedSource(['bun.lock'])
-  const commit = sha(process.env.CI_RUST_SHA ?? (process.env.CI ? '' : await run(['git', 'rev-parse', 'HEAD'], { cwd: backend, quiet: true })))
+  const commit = checkClient().backendCommit
   await verifyBackend(backend, commit)
   checkIntegrationDiskSpace('Before Rust build')
   await buildWorker(false)
@@ -155,7 +154,7 @@ async function runSuites(runId: string, selected?: string, benchmark = false) {
     PUBLIC_ALLOW_SCHOOL_REGISTRATION: 'false',
     WRANGLER_SEND_METRICS: 'false',
   }
-  for (const key of ['SEED_AUTH_SESSIONS_FILE', 'BACKEND_ROOT', 'SEED_SCHOOL_ID'])
+  for (const key of ['SEED_AUTH_SESSIONS_FILE', 'SEED_SCHOOL_ID'])
     delete env[key]
   const failures: string[] = []
   const bin = (name: string) => resolve(app, 'node_modules/.bin', name)

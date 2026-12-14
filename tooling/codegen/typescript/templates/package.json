@@ -1,0 +1,30 @@
+{
+  "name": "@maya-invest/edaya-api-client",
+  "type": "module",
+  "version": "0.0.0",
+  "description": "Generated EDaya authentication and school API client",
+  "license": "UNLICENSED",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./schema": {
+      "types": "./src/schema.d.ts",
+      "default": "./src/schema.d.ts"
+    },
+    "./contract": {
+      "types": "./src/contract/index.ts",
+      "bun": "./src/contract/index.ts",
+      "import": "./dist/contract/index.js",
+      "default": "./dist/contract/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "private": true
+}

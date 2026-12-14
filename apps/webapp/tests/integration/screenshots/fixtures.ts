@@ -31,7 +31,7 @@ export async function resolveScreenshotFixtures(page: Page, base: string, apiUrl
   };
   const [classes, students] = await Promise.all([list('class-groups'), list('students')]);
   assert(classes.some(record => record.id === CLASS_6A) && students.some(record => record.id === STUDENT_ID),
-    'Required demo-ci school/class/student missing. Start the test API and run bun repo seed against it.');
+    'Required demo-ci school/class/student missing. Run cargo xtask seed local in the Rust checkout.');
   // Use the selected class's subject and module in the published year. The
   // legacy catalog identifier and modules from other levels cannot open these drawers.
   const level = classes.find(record => record.id === CLASS_6A)?.gradeLevelId;

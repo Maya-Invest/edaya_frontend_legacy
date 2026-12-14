@@ -54,7 +54,7 @@ export async function restore(): Promise<void> {
     })
     if (manifest.sourceCommit !== evidence.sourceCommit || client.backendCommit !== evidence.backendCommit)
       throw new Error('Candidate differs from the prepared revisions')
-    validateRustPerformance(evidence.runtime, process.env.CI_RUST_SHA ?? '', client.schemaFingerprint, readFileSync(resolve(directory, '.ci-evidence/rust-performance.json')))
+    validateRustPerformance(evidence.runtime, client.backendCommit, client.schemaFingerprint, readFileSync(resolve(directory, '.ci-evidence/rust-performance.json')))
     await run(['git', 'fetch', 'origin', evidence.sourceCommit], { quiet: true, env: gitEnvironment() })
     await run(['git', 'checkout', '--detach', evidence.sourceCommit], { quiet: true })
     // A restored artifact must not inherit files from a previous checkout or attempt.

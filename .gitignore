@@ -46,8 +46,9 @@ build/
 !.vscode/settings.json
 !.vscode/extensions.json
 !.vscode/launch.json
-# Local backend checkout
+# Local backend checkout links
 edaya_backend
+edaya_backend_rust
 apps/webapp/.onboarding-run
 
 apps/webapp/.webadmin-run/

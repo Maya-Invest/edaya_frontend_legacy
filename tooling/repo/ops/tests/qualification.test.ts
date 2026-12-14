@@ -10,7 +10,7 @@ import { assertProductionAssets, validateReleaseArtifacts } from '../release'
 import { digest, writeJson } from '../runtime'
 
 const context: StageContext = { sourceCommit: 'a'.repeat(40), backendCommit: 'b'.repeat(40), clientChecksum: 'c'.repeat(64), lockSha256: 'd'.repeat(64), environment: 'staging', runId: '42', attempt: '2' }
-const runtime = { commit: 'a'.repeat(40), schemaFingerprint: 'b'.repeat(64), workerSha256: 'c'.repeat(64), performanceSha256: 'd'.repeat(64) }
+const runtime = { commit: context.backendCommit, schemaFingerprint: 'b'.repeat(64), workerSha256: 'c'.repeat(64), performanceSha256: 'd'.repeat(64) }
 const records = (): StageEvidence[] => requiredStages.map(stage => ({ ...context, stage, status: 'passed', durationMs: 12 }))
 const qualification = (): QualificationEvidence => ({ ...context, runtime, checks: { verification: true, integration: true, client: true }, stages: records() })
 const browser = () => ({ runtime, passed: true, runId: 'fixture-run', commit: context.sourceCommit, backendCommit: context.backendCommit, clientChecksum: context.clientChecksum, lockSha256: context.lockSha256, environment: context.environment, githubRunId: context.runId, attempt: context.attempt, suites: Object.fromEntries(Object.keys(BROWSER_SUITE_DIRECTORIES).map(name => [name, { present: true, completed: true, current: true, passed: true, counts: { passed: 2, failed: 0, total: 2 } }])) })
@@ -41,6 +41,9 @@ test('no input or execution identity can be mixed across stages or restored qual
     expect(() => validateQualificationEvidence({ ...qualification(), [key]: 'different' }, context)).toThrow()
     expect(() => validateQualificationEvidence({ ...qualification(), stages: rows }, context)).toThrow()
   }
+  const mismatched = { ...runtime, commit: context.sourceCommit }
+  expect(() => validateQualificationEvidence({ ...qualification(), runtime: mismatched }, context)).toThrow()
+  expect(() => validateIntegrationEvidence({ ...browser(), runtime: mismatched }, context)).toThrow()
   for (const key of ['verification', 'integration', 'client'] as const)
     expect(() => validateQualificationEvidence({ ...qualification(), checks: { ...qualification().checks, [key]: false } }, context)).toThrow()
 })
@@ -161,7 +164,7 @@ test('Rust performance evidence binds all cold and warm routes to the Worker rev
     validateRustPerformance({ ...runtime, performanceSha256: digest(data), ...patch }, runtime.commit, runtime.schemaFingerprint, data)
   }
   check(samples)
-  for (const patch of [{ commit: 'b'.repeat(40) }, { schemaFingerprint: 'd'.repeat(64) }, { workerSha256: '' }, { performanceSha256: 'a'.repeat(64) }])
+  for (const patch of [{ commit: 'a'.repeat(40) }, { schemaFingerprint: 'd'.repeat(64) }, { workerSha256: '' }, { performanceSha256: 'a'.repeat(64) }])
     expect(() => check(samples, patch)).toThrow()
   expect(() => check([{ ...samples[0], state: 'col', route: 'd/' }, ...samples.slice(1)])).toThrow()
   expect(() => check(samples.slice(1))).toThrow()

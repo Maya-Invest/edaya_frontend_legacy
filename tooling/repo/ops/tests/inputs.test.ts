@@ -3,21 +3,25 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { expect, test } from 'bun:test'
 import { BROWSER_SUITE_DIRECTORIES } from '../browser-suites'
+import { generatorFingerprint } from '../client'
 import { performanceRoutes, validationStages } from '../qualification'
 import { digest, hashes, root, run, writeJson } from '../runtime'
 
 test('prepared input handoff restores the resolved lock and rejects another attempt or altered client', async () => {
   const directory = mkdtempSync(resolve(tmpdir(), 'web-prepared-'))
-  const execute = (args: string[], env = {}) => run(args, { cwd: directory, quiet: true, env: { ...process.env, GITHUB_RUN_ID: '77', GITHUB_RUN_ATTEMPT: '1', CI_SOURCE_SHA: '', CI_BACKEND_SHA: '', CI_RUST_SHA: 'a'.repeat(40), ...env } })
+  const execute = (args: string[], env = {}) => run(args, { cwd: directory, quiet: true, env: { ...process.env, GITHUB_RUN_ID: '77', GITHUB_RUN_ATTEMPT: '1', CI_SOURCE_SHA: '', CI_BACKEND_SHA: '', ...env } })
   const command = (name: string, env = {}) => execute([process.execPath, '--no-env-file', 'tooling/repo/ops/main.ts', 'ci', name, 'staging'], env)
   try {
     cpSync(resolve(root, 'tooling/repo/ops'), resolve(directory, 'tooling/repo/ops'), { recursive: true })
     writeJson(resolve(directory, '.generated/api-client/package.json'), { name: 'fixture-client', version: '1.0.0' })
+    await Bun.write(resolve(directory, '.generated/api-client/src/openapi.json'), 'schema')
+    for (const name of ['src', 'templates', 'package.json', 'bun.lock'])
+      cpSync(resolve(root, 'tooling/codegen/typescript', name), resolve(directory, 'tooling/codegen/typescript', name), { recursive: true })
     const client = {
       formatVersion: 1,
       schemaFingerprint: digest('schema'),
       backendCommit: 'b'.repeat(40),
-      generator: digest(readFileSync(resolve(directory, 'tooling/repo/ops/client.ts'))),
+      generator: generatorFingerprint(),
       artifacts: hashes(resolve(directory, '.generated/api-client')),
     }
     writeJson(resolve(directory, '.generated/client.json'), client)
@@ -62,7 +66,7 @@ test('prepared input handoff restores the resolved lock and rejects another atte
     const samples = resolve(directory, '.ci-evidence/rust-performance.json')
     writeJson(samples, performanceRoutes.flatMap(route => ['cold', 'warm'].map(state => ({ state, route, profile: 'local', ms: 5 }))))
     writeJson(resolve(directory, '.ci-evidence/results.json'), {
-      runtime: { commit: 'a'.repeat(40), schemaFingerprint: client.schemaFingerprint, workerSha256: digest('worker'), performanceSha256: digest(readFileSync(samples)) },
+      runtime: { commit: client.backendCommit, schemaFingerprint: client.schemaFingerprint, workerSha256: digest('worker'), performanceSha256: digest(readFileSync(samples)) },
       ...context,
       commit: context.sourceCommit,
       githubRunId: context.runId,
@@ -70,7 +74,7 @@ test('prepared input handoff restores the resolved lock and rejects another atte
       passed: true,
       suites: Object.fromEntries(Object.keys(BROWSER_SUITE_DIRECTORIES).map(name => [name, { present: true, completed: true, current: true, passed: true, counts: { passed: 1, total: 1, failed: 0 } }])),
     })
-    await expect(command('finalize', { CI_RUST_SHA: 'c'.repeat(40) })).rejects.toThrow()
+    await expect(command('finalize', { CI_BACKEND_SHA: 'c'.repeat(40) })).rejects.toThrow()
     await command('finalize')
     expect(JSON.parse(readFileSync(resolve(directory, '.release/manifest.json'), 'utf8')).status).toBe('qualified')
     // A failed second finalization cannot leave the earlier success deployable.
