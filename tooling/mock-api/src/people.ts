@@ -102,7 +102,7 @@ export function createPeople(scope: typeof fixture, files: ReturnType<typeof fil
   }
   return (path: string, input: Input, headers: Headers, origin: string): Reply | undefined => {
     const year = headers.get('x-academic-year-id')
-    const result = incidents(path, input) ?? imports(path, input, year) ?? academics(path, input, headers) ?? attendance(path, input, year) ?? messages(path, input) ?? feedback(path, input) ?? documents(path, input, origin) ?? (year === academicYearId || (!year && path === '/core/commands/get-auto-billing-options') ? finance(path, input) : undefined)
+    const result = incidents(path, input) ?? imports(path, input, year) ?? academics(path, input, headers) ?? attendance(path, input, year) ?? messages(path, input) ?? feedback(path, input) ?? documents(path, input, origin) ?? finance(path, input, year)
     if (result)
       return result
     if (path.startsWith('/core/entities/guardians/') && !path.endsWith('/list')) {

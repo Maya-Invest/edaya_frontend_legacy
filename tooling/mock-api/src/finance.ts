@@ -22,7 +22,10 @@ export function financeHandlers(scope: typeof fixture, roster: () => Pupil[]) {
       throw new Error('Expected the enrolled student and an existing charge')
     return charge
   }
-  return (path: string, input: Input): Reply | undefined => {
+  return (path: string, input: Input, yearHeader: string | null): Reply | undefined => {
+    const yearOptional = path === '/core/commands/get-auto-billing-options' || path === '/core/queries/get-finance-reconciliation'
+    if (yearHeader !== academicYearId && !(yearOptional && yearHeader === null))
+      return
     if (fee && path === `/core/entities/catalog-services/${fee.id}`)
       return ok(fee)
     if (enrollment && path === `/core/entities/student-service-enrollments/${enrollment.id}`)
@@ -136,9 +139,11 @@ export function financeHandlers(scope: typeof fixture, roster: () => Pupil[]) {
         }
         break
       case '/core/queries/get-finance-reconciliation':
-        if (input.schoolId === schoolId && !charge && !payment)
+        if (input.schoolId !== schoolId || (input.academicYearId !== undefined && input.academicYearId !== academicYearId))
+          return
+        if (!charge && !payment)
           return ok({ schoolId, balanced: true, accounts: [], charges: [] })
-        if (input.schoolId === schoolId && charge && payment) {
+        if (charge && payment) {
           const { studentId, id: chargeId } = charge
           return ok({ schoolId, balanced: true, accounts: [{ accountId, studentId, projectedAvailable: 0, entrySum: 0, difference: 0 }], charges: [{ chargeId, studentId, projectedAllocated: 1000, settlement: 1000, difference: 0 }] })
         }

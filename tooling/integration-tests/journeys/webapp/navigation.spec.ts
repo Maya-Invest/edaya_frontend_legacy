@@ -69,7 +69,8 @@ test('W25 School and academic settings', async ({ scenario }) => {
 })
 
 test('W26 Class workspace and finance', async ({ scenario }) => {
-  const visit = links(await owner(scenario), scenario.staff)
+  const page = await owner(scenario)
+  const visit = links(page, scenario.staff)
   await visit('/classes/[classId]/attendance', /Daily roll call/i)
   checkpoint('web.scenario.0216')
   await visit('/classes/[classId]/report-cards', /Term 1/i)
@@ -87,6 +88,8 @@ test('W26 Class workspace and finance', async ({ scenario }) => {
   await visit('/finance/billing', /Billing/i)
   checkpoint('web.scenario.0243')
   await visit('/configuration/tools/finance-checks', /Finance checks/i)
+  await expect(page.getByText(/^balanced$/i)).toBeVisible()
+  await expect(page.getByText(/no reconciliation differences/i)).toBeVisible()
   checkpoint('web.finance.restructure.2')
 })
 
