@@ -29,7 +29,7 @@
 	} from '$lib/modal/modal-url';
 	import { isKnownModalForPathname } from '$lib/modal/route-modal-catalog';
 	import { appGoto, appPath } from '$lib/navigation/app-navigation';
-	import { canAccessPath } from '$lib/navigation/nav-permissions';
+	import { canAccessPath, canAccessSchoolOwnership } from '$lib/navigation/nav-permissions';
 	import { onboardingResumePath } from '$lib/onboarding/resume-onboarding';
 	import { shellContext } from '$lib/shell/context.svelte';
 	import { MessageCountState, provideMessageCount } from '$lib/shell/message-count.svelte';
@@ -230,6 +230,8 @@
 
 		<div class="flex min-w-0 flex-1 flex-col">
 			<AppHeader bind:height={headerHeight} actor={me} {navigationOpen} profileOpen={profileOpen.open}
+				schoolId={authSession.schoolId}
+				canTransfer={canAccessSchoolOwnership(authSession.grants, authSession.schoolId)}
 				onToggleNavigation={toggleNavigation}
 				onOpenProfile={(section) => {
 					if (section)
@@ -247,7 +249,7 @@
 			{#if pathAllowed}
 				{@render children()}
 			{:else}
-				<DataState status="empty" />
+				<DataState status={$page.url.pathname === '/account/school-ownership' ? 'denied' : 'empty'} />
 			{/if}
 		</div>
 	</div>

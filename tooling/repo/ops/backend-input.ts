@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { backendBranch, gitEnvironment, githubOutput, run, sha } from './runtime'
 
-const repository = 'https://github.com/Maya-Invest/edaya_backend.git'
+export const repository = 'https://github.com/Maya-Invest/edaya_backend.git'
 export async function resolveBackend(requested: string, matching: boolean, execute = run) {
   const env = gitEnvironment(process.env.BACKEND_CHECKOUT_TOKEN)
   if (!requested || requested.startsWith('-') || /[\r\n]/.test(requested))
@@ -39,15 +39,12 @@ export async function resolveBackend(requested: string, matching: boolean, execu
   return { requested, selected, commit, fallback: selected !== requested }
 }
 
-export function assertBackendCompatible(backend: string) {
-  const paths = ['package.json', ...new Bun.Glob('{apps,package,tooling}/*/package.json').scanSync({ cwd: backend })]
-  for (const path of paths) {
-    const manifest = JSON.parse(readFileSync(resolve(backend, path), 'utf8'))
-    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'overrides', 'resolutions']) {
-      if (JSON.stringify(manifest[field] ?? {}).includes('edaya-identity-client') || JSON.stringify(manifest[field] ?? {}).includes('../edaya_identity/'))
-        throw new Error(`Backend ${path} still requires the retired edaya_identity package. Select or promote a backend revision with the in-repository identity migration.`)
-    }
-  }
+export function rustContract(backend: string) {
+  const schema = resolve(backend, 'contracts/openapi.json')
+  const document = JSON.parse(readFileSync(schema, 'utf8'))
+  if (!document?.openapi?.startsWith('3.') || !Object.keys(document.paths ?? {}).length || !document.components?.schemas)
+    throw new Error('Expected a Rust OpenAPI 3 contract with operations and schemas')
+  return schema
 }
 
 if (import.meta.main) {

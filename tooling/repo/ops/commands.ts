@@ -54,7 +54,7 @@ export const commands: Command = group('Frontend repository commands. Use <comma
         if (options['--ref'] && options['--backend-root'])
           throw new Error('Use --ref or --backend-root, not both')
       },
-      examples: ['bun repo generate client staging', 'bun repo generate client staging --backend-root ../edaya_backend'],
+      examples: ['bun repo generate client staging', 'bun repo generate client staging --backend-root ../edaya_backend_rust'],
     }),
     'dependencies': leaf('generate dependencies', 'Install and verify dependencies against the prepared client.'),
     'setup': leaf('generate setup', 'Generate SvelteKit setup files for both applications.'),
@@ -69,7 +69,7 @@ export const commands: Command = group('Frontend repository commands. Use <comma
   }),
   ci: group('Run CI verification and release operations.', {
     ...ci,
-    'browser-suites': leaf('ci browser-suites', 'Run browser suites against the configured services.', { options: { '--suite': { value: 'id', choices: Object.keys(BROWSER_SUITE_DIRECTORIES), description: 'Run one suite without full coverage validation.' } } }),
+    'browser-suites': leaf('ci browser-suites', 'Run browser suites against a local Rust Worker.', { options: { '--suite': { value: 'id', choices: Object.keys(BROWSER_SUITE_DIRECTORIES), description: 'Run one suite without full coverage validation.' } } }),
     'client-key': leaf('ci client-key', 'Emit the backend/client cache key.', { arguments: [{ name: 'backend-path' }] }),
   }),
 })

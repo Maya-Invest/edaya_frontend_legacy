@@ -1,9 +1,6 @@
 import type { ActionGrantsSnapshot, PermissionCode } from '$lib/auth/types';
 import type { NavItemDefinition, NavModuleKey } from '$lib/navigation/nav-catalog';
-import {
-	NAV_MODULE_DEFS,
-
-} from '$lib/navigation/nav-catalog';
+import { NAV_MODULE_DEFS } from '$lib/navigation/nav-catalog';
 import { checkAnyPermission } from '$lib/permission-check';
 
 export interface NavPermissionContext {
@@ -11,7 +8,7 @@ export interface NavPermissionContext {
 	schoolId?: string;
 }
 
-const MODULE_ORDER: NavModuleKey[] = ['inbox', 'school', 'classes', 'finance', 'configuration'];
+const MODULE_ORDER: NavModuleKey[] = ['inbox', 'school', 'classes', 'finance', 'tools', 'configuration'];
 
 function resolveNavContext(ctx: NavPermissionContext = {}) {
 	return {
@@ -81,11 +78,23 @@ export function findNavItemForPath(pathname: string, classId?: string): NavItemD
 	return null;
 }
 
+export function canAccessSchoolOwnership(grants: ActionGrantsSnapshot | null, schoolId?: string | null): boolean {
+	if (!schoolId || !grants)
+		return false;
+	const ownerGrants = grants.filter(grant => grant.source === 'owner' && grant.scopes.some(scope => scope.kind === 'school'));
+	return checkAnyPermission(ownerGrants, ['ACCESS_CONTROL_MANAGE'], { schoolId });
+}
+
 export function canAccessPath(
 	pathname: string,
 	grants: ActionGrantsSnapshot | null,
 	ctx: NavPermissionContext = {},
 ): boolean {
+	if (pathnameMatchesItem(pathname, '/account/school-ownership'))
+		return canAccessSchoolOwnership(grants, ctx.schoolId);
+	if (pathname.replace(/\/$/, '') === '/configuration/tools') {
+		return filterNavItems(NAV_MODULE_DEFS.tools, grants, ctx).length > 0;
+	}
 	if (pathname === '/configuration/tools/finance-checks' || pathname === '/finance/reconciliation') {
 		return canAccessNavItem({ permissions: ['FINANCIAL_REPORT_READ'] }, grants, ctx);
 	}

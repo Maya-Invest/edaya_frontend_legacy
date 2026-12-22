@@ -203,7 +203,7 @@ Messaging has one initial/identity query owner: the identity-keyed `PageQuery`. 
 
 ### Timetable generation
 
-Configuration Tools owns the generation workspace and submits the selected class IDs in one `generateSchoolTimetable` request. The backend transaction preserves protected sessions and replaces only eligible slots. On success invalidate planning once and show generated-session results. On failure retain the previous timetable; there is no partial class-by-class success or publication phase. Unsupported publish/republish URLs canonicalize to Tools because generation has no publication phase. `timetableGenerated` is a boolean provenance marker, not a lifecycle state.
+The Tools menu links to the in-shell timetable page with `task=generate-timetable`. The page retains `taskStep` and `taskPanel` in the URL and submits the selected class IDs in one `generateSchoolTimetable` request. The backend transaction preserves protected sessions and replaces only eligible slots. On success invalidate planning once and show generated-session results. On failure retain the previous timetable; there is no partial class-by-class success or publication phase. Unsupported publish/republish URLs canonicalize to Tools because generation has no publication phase. `timetableGenerated` is a boolean provenance marker, not a lifecycle state.
 
 ### School and grading-scale editors
 
@@ -285,4 +285,8 @@ The existing subject-enrolment Smart workflow serves every entry point. Student 
 
 Reads are bounded to four concurrent student participation queries and reject stale actor/school/year/form responses. Any missing or invalid recipient blocks the full save. Changed pairs use one existing command with captured per-offering revisions and a 500-operation limit. A failed response preserves the exact command identity; an edited command or refreshed revision gets a new identity. Conflicts reload current choices, retain drafts and require an explicit new submission. Confirmed saves invalidate affected families even if a subsequent read fails. Filter/scope changes clear list selection; inspection and view changes retain it. The common editor guards dirty dismissal and pending submissions.
 
-School administration and invitation claims keep API work in colocated route state. Case details use URL-backed read-only drawers; preference changes, transfer initiation, replies and consent use focused mutation modals. Each command intent retains its request identifier across transport retries and includes the displayed revision when applicable. Server conflicts require a refresh before a new attempt.
+### School preferences, ownership and support
+
+Use `/configuration/school-preferences`, `/account/school-ownership` and `/support` for these independent destinations. The route determines which data loads. Redirect `/school/administration` to School preferences by default, `tab=ownership` to School ownership and `tab=support` to Support. Support preserves `case` and `offset` and uses the active school in place of any school supplied in the old link.
+
+School preferences, ownership, support and invitation claims keep API work in colocated route state. Case details use URL-backed read-only drawers; preference changes, transfer initiation, replies and consent use focused mutation modals. Each command intent retains its request identifier across transport retries and includes the displayed revision when applicable. Server conflicts require a refresh before a new attempt.

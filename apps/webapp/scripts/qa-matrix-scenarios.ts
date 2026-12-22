@@ -1200,7 +1200,7 @@ async function runPageScenario(row: QaTemplateRow, ctx: DemoContext, browser: Br
 		await navigateSpaPage(page, `${ctx.base}/configuration/tools`);
 		await waitForPageQuery(page);
 		await page.getByTestId('import-action').click();
-		await page.getByTestId('data-import-modal').waitFor({ state: 'visible' });
+		await page.getByTestId('data-import-page').waitFor({ state: 'visible' });
 		return ok(row, 'Current import chooser opened');
 	}
 

@@ -37,7 +37,7 @@
 </script>
 
 <div
-	class="flex flex-wrap gap-1 border-b border-border"
+	class="flex flex-wrap gap-1 border-b border-border text-sm font-medium"
 	role="tablist"
 	aria-label={$t('timetable.setupTabsLabel')}
 >

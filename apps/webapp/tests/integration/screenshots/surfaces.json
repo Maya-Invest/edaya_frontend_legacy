@@ -1542,8 +1542,16 @@
   {
     "id": "view.school.administration",
     "feature": "school",
-    "path": "/school/administration",
-    "title": "School administration",
+    "path": "/configuration/school-preferences",
+    "title": "School preferences",
+    "kind": "page",
+    "identity": "owner"
+  },
+  {
+    "id": "view.account.school-ownership",
+    "feature": "account",
+    "path": "/account/school-ownership",
+    "title": "School ownership",
     "kind": "page",
     "identity": "owner"
   },

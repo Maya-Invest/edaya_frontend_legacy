@@ -17,8 +17,13 @@ export async function exerciseImportProgress(page: Page, artifacts: string) {
 			assert(response.ok());
 			const body = await response.json();
 			details++;
-			if (!completed)
+			if (!completed) {
 				body.batch.state = 'running';
+				// Keep the snapshot behind the next poll, even for a single-row fixture.
+				body.counts = { pending: body.rows.length };
+				for (const row of body.rows)
+					row.outcome = 'pending';
+			}
 			await route.fulfill({ response, json: body });
 		});
 		await page.route(statusPattern, async (route) => {
@@ -31,15 +36,17 @@ export async function exerciseImportProgress(page: Page, artifacts: string) {
 				await route.fulfill({ response, status: 403, json: { code: 'FORBIDDEN' } });
 				return;
 			}
-			if (!completed)
+			if (!completed) {
 				body.batch.state = 'running';
+				body.counts = { created: 1 };
+			}
 			await route.fulfill({ response, json: body });
 		});
 		try {
 			await page.evaluate(lang => localStorage.setItem('lang', lang), language);
 			await page.setViewportSize(language === 'fr' ? { width: 1440, height: 1000 } : { width: 390, height: 844 });
 			await page.goto(url);
-			await page.getByTestId('task-step-execution').click();
+			await page.getByTestId('task-step-results').waitFor();
 			await page.locator('[data-testid="import-progress"][data-state="running"]').waitFor();
 			const notice = page.getByRole('status').filter({ hasText: language === 'fr' ? 'La progression se met à jour automatiquement' : 'Progress updates automatically' });
 			await notice.waitFor();
@@ -47,6 +54,9 @@ export async function exerciseImportProgress(page: Page, artifacts: string) {
 			await page.waitForResponse(response => response.url().endsWith('/imports/status'));
 			await page.waitForResponse(response => response.url().endsWith('/imports/status'));
 			assert(polls >= 2);
+			await page.locator('[data-testid="import-progress"][data-created="1"]').waitFor();
+			assert.match(await page.getByTestId('import-outcome-summary').innerText(), /^1\s/);
+			assert.equal(await page.getByRole('progressbar').getAttribute('value'), '1');
 			assert.equal(details, initialReads, 'Polling must not fetch full details');
 			const refresh = page.getByRole('button', { name: language === 'fr' ? 'Actualiser' : 'Refresh', exact: true });
 			await refresh.focus();
@@ -70,7 +80,8 @@ export async function exerciseImportProgress(page: Page, artifacts: string) {
 			const started = new Promise<void>((resolve) => { entered = resolve; });
 			holdStatus = async () => { entered(); await held; };
 			await started;
-			await page.getByRole('button', { name: language === 'fr' ? 'Fermer' : 'Close', exact: true }).last().click();
+			await page.locator('#app-sidebar a[href="/dashboard"]').click();
+			await page.waitForURL('**/dashboard');
 			const stale = page.waitForResponse(response => response.url().endsWith('/imports/status'));
 			release();
 			await stale;

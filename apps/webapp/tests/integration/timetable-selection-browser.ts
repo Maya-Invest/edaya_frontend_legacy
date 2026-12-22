@@ -184,7 +184,7 @@ async function main() {
 		await page.getByTestId('fixture-school').dispatchEvent('click');
 		await page.locator('#timetable-setup-subjects').click();
 		await page.waitForFunction(() => document.querySelector('[data-testid="timetable-class-checkbox"]')?.getAttribute('aria-checked') === 'true');
-		await page.getByRole('button', { name: /close|fermer/i }).last().click();
+		await page.getByTestId('fixture-leave').click();
 		await page.getByTestId('fixture-open').click();
 		assert(await boxes.first().isChecked());
 		await page.getByTestId('fixture-empty').dispatchEvent('click');
@@ -223,11 +223,13 @@ async function main() {
 			await page.waitForFunction(() => document.querySelectorAll('[data-testid="timetable-class-checkbox"]').length === 80);
 			if (enlarged)
 				await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
-			const dialog = page.getByTestId('form-modal');
-			assert(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1), `Dialog overflow at ${width}/${language}/${enlarged}`);
+			const workspace = page.getByTestId('timetable-page');
+			assert.equal(await page.getByRole('dialog').count(), 0);
+			assert(await workspace.evaluate(element => element.scrollWidth <= element.clientWidth + 1), `Page overflow at ${width}/${language}/${enlarged}`);
 			assert(await page.getByTestId('timetable-class-options').evaluate(element => element.scrollHeight > element.clientHeight), 'Large class lists stay bounded');
-			const footer = await submit.boundingBox();
-			assert(footer && footer.y >= 0 && footer.y + footer.height <= height, `Footer clipped at ${width}/${language}/${enlarged}`);
+			await submit.scrollIntoViewIfNeeded();
+			const action = await submit.boundingBox();
+			assert(action && action.y >= 0 && action.y + action.height <= height, `Generation action clipped at ${width}/${language}/${enlarged}`);
 			await classButton('many-0').scrollIntoViewIfNeeded();
 			await classButton('many-0').click();
 			await editor.locator('summary').first().click();
@@ -252,7 +254,7 @@ async function main() {
 
 		}
 		assert.deepEqual(pageErrors, []);
-		process.stdout.write('Timetable modal browser checks passed: consolidated grouping, independent inclusion/navigation, search, scoped overrides, empty/single/large lists, retries, scope reset, keyboard, FR/EN, responsive layouts and 200% text.\n');
+		process.stdout.write('Timetable page browser checks passed: consolidated grouping, independent inclusion/navigation, search, scoped overrides, empty/single/large lists, retries, scope reset, keyboard, FR/EN, responsive layouts and 200% text.\n');
 	}
 	finally {
 		try {

@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -21,9 +20,6 @@ export function sourceFingerprint(): string {
       hash.update(readFileSync(path))
     }
   }
-  const backend = resolve(process.env.BACKEND_ROOT ?? resolve(repository, '.ci/edaya_backend'))
-  if (existsSync(resolve(backend, '.git')))
-    hash.update(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: backend }))
   return hash.digest('hex')
 }
 export function beginExecution(directory: string): () => void {

@@ -93,7 +93,7 @@
 </script>
 
 <div class="workload-layout flex min-w-0 flex-col gap-3">
-	<aside aria-label={$t('timetable.classesToGenerate')} class="flex w-full shrink-0 flex-col overflow-hidden rounded-collection border border-border/70 bg-muted/20" data-testid="timetable-class-selection">
+	<aside aria-label={$t('timetable.classesToGenerate')} class="flex w-full shrink-0 flex-col overflow-hidden rounded-collection border border-border bg-card" data-testid="timetable-class-selection">
 		<div class="shrink-0 space-y-2 border-b border-border/60 p-2.5">
 			<div>
 				<p class="text-sm font-medium">{$t('timetable.classListTitle')}</p>
@@ -122,7 +122,7 @@
 								<label class="flex min-h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
 									<Checkbox checked={included.has(classGroup.id)} onCheckedChange={checked => toggleClass(classGroup.id, checked)} {disabled} aria-label={$t('timetable.includeClass', { name: classGroup.name })} data-testid="timetable-class-checkbox" data-class-id={classGroup.id} />
 								</label>
-								<Button variant="ghost" class="h-auto min-w-0 flex-1 justify-start whitespace-normal break-words pl-0 pr-2 text-left" disabled={disabled || !included.has(classGroup.id)} aria-current={selectedClassId === classGroup.id ? 'true' : undefined} data-testid="timetable-workload-class" data-class-id={classGroup.id} onclick={() => (selectedClassId = classGroup.id)}>{classGroup.name}</Button>
+								<Button variant="ghost" class="h-auto min-w-0 flex-1 justify-start whitespace-normal break-words pl-0 pr-2 text-left" disabled={disabled || !included.has(classGroup.id)} aria-current={selectedClassId === classGroup.id ? 'true' : undefined} data-testid="timetable-workload-class" data-class-id={classGroup.id} onclick={() => (selectedClassId = classGroup.id)}><span class="min-w-0 flex-1 break-words text-left">{classGroup.name}</span></Button>
 							</li>
 						{/each}
 					</ul>
@@ -133,7 +133,7 @@
 		</div>
 	</aside>
 
-	<section class="flex min-h-48 min-w-0 flex-1 flex-col overflow-hidden rounded-collection border border-border/70" data-testid="timetable-subject-editor">
+	<section class="flex min-h-48 min-w-0 flex-1 flex-col overflow-hidden rounded-collection border border-border bg-card" data-testid="timetable-subject-editor">
 		<div class="shrink-0 border-b border-border/60 px-3 py-2">
 			<p class="break-words text-sm font-medium" aria-live="polite" data-testid="timetable-active-class">
 				{classes.find(row => row.id === selectedClassId)?.name ?? $t('timetable.workloadOverrides')}
@@ -152,16 +152,22 @@
 					{#each subjectsForClass as subject (subject.id)}
 						{@const teacher = teacherLabel(subject.id)}
 						{@const spanDefaults = spanPlaceholder(subject)}
-						<li class="space-y-3 border-b border-border p-4">
+						<li class="subject-row border-b border-border p-3">
 							<div class="min-w-0 flex-1">
 								<p class="break-words text-sm font-medium leading-tight">{subjectLabels[subject.subjectId] ?? subject.subjectId}</p>
 								<p class={cn('mt-0.5 w-fit break-words text-xs leading-tight', teacher ? 'text-muted-foreground' : BADGE_WARN)}>
 									{teacher || $t('timetable.noTeacherAssigned')}
 								</p>
 							</div>
-							<p class="text-sm tabular-nums">{$t('timetable.periodsPerWeekShort')}: {overrides[subject.id] ?? subject.periodsPerWeek ?? $t('dataState.unavailable')} · {overrides[subject.id] === undefined ? $t('timetable.inheritedSetting') : $t('timetable.workloadOverrides')}</p>
+							<div class="text-sm tabular-nums">
+								<span class="text-muted-foreground">{$t('timetable.periodsPerWeek')}</span>
+								<strong class="ml-2 font-semibold">{overrides[subject.id] ?? subject.periodsPerWeek ?? $t('dataState.unavailable')}</strong>
+								{#if [overrides, minSpanOverrides, maxSpanOverrides].some(values => values[subject.id] !== undefined)}
+									<span class="ml-2 text-xs font-medium text-primary">{$t('tools.adjusted')}</span>
+								{/if}
+							</div>
 							<details><summary class="cursor-pointer text-sm text-primary">{$t('timetable.adjust')}</summary>
-								<div class="flex shrink-0 flex-wrap items-center gap-2">
+								<div class="mt-3 flex shrink-0 flex-wrap items-center gap-2">
 									<label class="flex flex-col items-center gap-0.5">
 										<span class="text-xs leading-none text-muted-foreground">{$t('timetable.periodsPerWeekShort')}</span>
 										<Input
@@ -214,10 +220,16 @@
 </div>
 
 <style>
+ .subject-row { display:grid; gap:.75rem; align-items:center; }
+ @container(min-width:960px) {
+  .subject-row { grid-template-columns:minmax(0,1fr) minmax(12rem, .7fr) auto; }
+  .subject-row:has(details[open]) { grid-template-columns:1fr 1fr; }
+  details[open] { grid-column:1/-1; }
+ }
  @container(min-width:768px) {
   @media(min-height:700px) {
    .workload-layout { height:100%; min-height:0; flex-direction:row; }
-   aside { width:200px; }
+   aside { width:clamp(15rem, 25cqi, 20rem); }
    [data-testid="timetable-class-options"] { max-height:none; flex:1; }
    [data-testid="timetable-subject-editor"] { min-height:0; }
    [data-testid="timetable-subject-editor"] > div:last-child { overflow-y:auto; }

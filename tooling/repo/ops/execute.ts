@@ -1,14 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { assertBackendCompatible } from './backend-input'
 import { brandCheck, brandGallery, brandTokens } from './brand'
-import { acquireClient, checkClient, clientOptions, installPreparedDependencies } from './client'
+import { acquireClient, checkClient, clientInputs, clientOptions, installPreparedDependencies } from './client'
 import { commandDocs } from './command-docs'
 import { main, reference } from './main'
 import { finalizeQualification, recordStage, resetQualification } from './qualification'
 import { finalizeQuality, qualityParts, resetQuality } from './quality'
 import { assertProductionAssets, buildRelease, deployRelease } from './release'
-import { assertCommittedSource, digest, environment, githubOutput, hashes, root, run, sha, writeJson } from './runtime'
+import { assertCommittedSource, environment, githubOutput, root, run, sha, writeJson } from './runtime'
 import { tool } from './tools'
 
 const verificationEnv = {
@@ -146,8 +145,8 @@ export async function executeCommand(args: string[]): Promise<void> {
       if (rest.length !== 1)
         throw new Error('Expected one resolved backend checkout')
       const backend = resolve(root, rest[0]!)
-      assertBackendCompatible(backend)
-      const key = digest(JSON.stringify([sha(await run(['git', 'rev-parse', 'HEAD'], { cwd: backend, quiet: true })), Bun.version, hashes(resolve(root, 'tooling/repo/ops')), digest(readFileSync(resolve(backend, 'bun.lock'))), digest(readFileSync(resolve(root, 'bun.lock')))]))
+      const commit = sha(await run(['git', 'rev-parse', 'HEAD'], { cwd: backend, quiet: true }))
+      const key = clientInputs(backend, commit).cacheKey
       githubOutput('client_key', key)
       return
     }
@@ -207,8 +206,9 @@ export async function executeCommand(args: string[]): Promise<void> {
       return
     }
     if (name === 'browser-suites') {
-      const { browserSuites, selectedIntegrationSuite } = await import('./integration')
-      await browserSuites(selectedIntegrationSuite(rest))
+      const { rustIntegration } = await import('./rust-worker')
+      const { selectedIntegrationSuite } = await import('./integration')
+      await rustIntegration(selectedIntegrationSuite(rest))
       return
     }
     if (name === 'archive-inputs') {

@@ -15,7 +15,7 @@
 
 <fieldset class="space-y-1">
 	<legend class="text-sm">{$t('timetable.generationMode')}</legend>
-	<div class="flex flex-wrap gap-x-4">
+	<div class="flex flex-wrap gap-x-5">
 		{#each modes as mode (mode.id)}
 			<label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="radio" name="timetable-generation-mode" value={mode.id} bind:group={generationMode} class="accent-primary" />{$t(mode.id === 'weekly' ? 'timetable.weeklyModeLabel' : 'timetable.generationModeFreeShort')}</label>
 		{/each}

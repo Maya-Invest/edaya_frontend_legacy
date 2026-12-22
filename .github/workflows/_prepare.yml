@@ -24,8 +24,6 @@ on:
     outputs:
       source_sha:
         value: ${{ jobs.preparation.outputs.source_sha }}
-      rust_sha:
-        value: ${{ jobs.preparation.outputs.rust_sha }}
       backend_sha:
         value: ${{ jobs.preparation.outputs.backend_sha }}
 permissions:
@@ -40,7 +38,6 @@ jobs:
     outputs:
       source_sha: ${{ steps.source.outputs.sha }}
       backend_sha: ${{ steps.backend-input.outputs.commit }}
-      rust_sha: ${{ steps.rust-input.outputs.sha }}
     env:
       CI: 'true'
       CI_TARGET: ${{ inputs.target }}
@@ -78,16 +75,6 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.3.14
-      - name: Resolve immutable Rust runtime for release
-        if: inputs.release_mode
-        id: rust-input
-        env:
-          GH_TOKEN: ${{ secrets.BACKEND_CHECKOUT_TOKEN }}
-          BRANCH: ${{ inputs.target == 'production' && 'main' || 'staging' }}
-        run: |
-          revision=$(gh api "repos/Maya-Invest/edaya_backend_rust/commits/$BRANCH" --jq '.sha')
-          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
-          echo "sha=$revision" >> "$GITHUB_OUTPUT"
       - name: Resolve backend input
         id: backend-input
         env:
@@ -101,7 +88,7 @@ jobs:
         with:
           repository: Maya-Invest/edaya_backend
           ref: ${{ steps.backend-input.outputs.commit }}
-          path: .ci/edaya_backend
+          path: .ci/edaya_backend_rust
           token: ${{ secrets.BACKEND_CHECKOUT_TOKEN }}
           persist-credentials: false
       - name: Pin backend evidence
@@ -110,7 +97,7 @@ jobs:
         run: echo "CI_BACKEND_SHA=$BACKEND_SHA" >> "$GITHUB_ENV"
       - name: Identify immutable client cache
         id: client-cache
-        run: bun run repo ci client-key .ci/edaya_backend
+        run: bun run repo ci client-key .ci/edaya_backend_rust
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: .cache/clients/
@@ -119,11 +106,11 @@ jobs:
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: ~/.bun/install/cache
-          key: ${{ runner.os }}-${{ runner.arch }}-bun-prepare-${{ hashFiles('bun.lock', '.ci/edaya_backend/bun.lock') }}-${{ steps.backend-input.outputs.commit }}
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-prepare-${{ hashFiles('bun.lock', 'tooling/codegen/typescript/bun.lock') }}-${{ steps.backend-input.outputs.commit }}
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-bun-
       - name: Prepare client from checked-out backend
-        run: bun run repo generate client "$CI_TARGET" --backend-root .ci/edaya_backend
+        run: bun run repo generate client "$CI_TARGET" --backend-root .ci/edaya_backend_rust
       - run: bun run repo generate dependencies
       - run: bun run repo ci prepare-inputs "$CI_TARGET"
       - name: Upload frozen inputs

@@ -43,6 +43,19 @@ function billing() {
   return { post, fee, enrollment, charge, payment }
 }
 
+test('finance checks can reconcile the school before the academic year loads', () => {
+  const handle = classroom(null)
+  const check = contract('POST', new URL(reconcile, origin), { schoolId })
+  const { status, body } = handle(reconcile, { schoolId })
+  expect(status).toBe(200)
+  check(status, body)
+  expect(body).toEqual({ schoolId, balanced: true, accounts: [], charges: [] })
+  expect(() => handle(reconcile, { schoolId: 'other' })).toThrow('Unhandled school operation')
+  expect(() => handle(reconcile, { schoolId, academicYearId: 'other' })).toThrow('Unhandled school operation')
+  expect(() => classroom('other')(reconcile, { schoolId })).toThrow('Unhandled school operation')
+  expect(() => handle('/core/entities/payments/list', {})).toThrow('Unhandled school operation')
+})
+
 test('generated finance requests retain the academic year, bill, allocation target, account and reconciliation scope', async () => {
   const { post, fee, enrollment, charge, payment } = billing()
   const paths = [create, assign, detail, collect, detail, reconcile]

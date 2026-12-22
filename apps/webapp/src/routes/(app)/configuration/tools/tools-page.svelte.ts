@@ -150,9 +150,9 @@ this.modals.target = null;
     }
   }
 
-  selectImportBatch(id: string | null, step: string | null = this.modals.step) {
+  selectImportBatch(id: string | null, step: string | null = this.modals.step, tab = this.modals.tab) {
     this.modals.target = id;
-    this.replaceWorkflowSurface({ modal: 'import', step, tab: this.modals.tab });
+    this.replaceWorkflowSurface({ modal: 'import', step, tab });
   }
 
   applySlice(data: ImportPageSlice) {

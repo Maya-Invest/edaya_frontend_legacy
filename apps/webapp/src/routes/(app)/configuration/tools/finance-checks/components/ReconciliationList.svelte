@@ -21,7 +21,7 @@
 </script>
 
 <div class="animate-fade-in space-y-6">
-	<ListPageHeader eyebrow={$t('finance.financeEyebrow')} title={$t('finance.reconciliation')}>
+	<ListPageHeader eyebrow={$t('tools.eyebrow')} title={$t('finance.reconciliation')}>
 
 		{#snippet more()}
 			<ListMoreMenu

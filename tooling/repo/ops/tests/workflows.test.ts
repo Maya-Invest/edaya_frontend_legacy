@@ -292,7 +292,7 @@ test('deployment requires successful qualification without an extra switch, rest
   expect(deploy.if).toBeUndefined()
   expect(deploy.secrets).toEqual({ CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' })
   const deployment = workflow('_deploy.yml').jobs.deploy
-  for (const key of ['source_sha', 'backend_sha', 'rust_sha']) {
+  for (const key of ['source_sha', 'backend_sha']) {
     expect(deploy.with[key]).toBe(`\${{ needs.preparation.outputs.${key} }}`)
     expect(deployment.env[`CI_${key.toUpperCase()}`]).toBe(`\${{ inputs.${key} }}`)
   }
@@ -356,29 +356,35 @@ test('frontend journeys are mandatory and screenshot comparisons stay local', ()
   expect(JSON.stringify(definition.jobs.frontend)).not.toMatch(/EDAYA_CAPTURE_REFERENCE|EDAYA_BROWSER_BUILD/)
 })
 
-test('only releases pin a Rust Worker and require its browser and performance evidence', () => {
+test('frontend automation only reads Rust as an external EDaya repository', () => {
+  const github = resolve(root, '.github')
+  for (const file of readdirSync(github, { recursive: true, encoding: 'utf8' })) {
+    if (/\.(?:ya?ml|m?js|ts|sh)$/.test(file))
+      expect(readFileSync(resolve(github, file), 'utf8'), file).not.toMatch(/Maya-Invest\/edaya_backend[_-]|staff-client|rust_sha|edaya_mobile|MOBILE_CHECKOUT_TOKEN|\.ci\/mobile/i)
+  }
+})
+
+test('the generator and release Worker share one immutable Rust checkout revision', () => {
   const deploy = workflow('deploy.yml').jobs
   const prep = workflow('_prepare.yml')
-  const resolve = prep.jobs.preparation.steps.find((step: any) => step.id === 'rust-input')
-  expect(resolve.if).toBe('inputs.release_mode')
-  expect(resolve.run).toContain('Maya-Invest/edaya_backend_rust/commits/')
-  expect(prep.on.workflow_call.outputs.rust_sha.value).toBe('${{ jobs.preparation.outputs.rust_sha }}')
+  const sources = prep.jobs.preparation.steps.filter((step: any) => step.with?.repository)
+  expect(sources.map((step: any) => step.with.repository)).toEqual(['Maya-Invest/edaya_backend'])
   for (const job of [deploy.integration, deploy.qualification]) {
     expect(job.with.release_mode).toBe(true)
-    expect(job.with.rust_sha).toBe('${{ needs.preparation.outputs.rust_sha }}')
+    expect(job.with.backend_sha).toBe('${{ needs.preparation.outputs.backend_sha }}')
   }
   const job = workflow('_integration_test.yml').jobs.integration
   expect(job.if).toBe('inputs.release_mode')
-  expect(job.env.CI_RUST_SHA).toBe('${{ inputs.rust_sha }}')
+  expect(job.env.CI_BACKEND_SHA).toBe('${{ inputs.backend_sha }}')
   const installer = job.steps.findIndex((step: any) => step['working-directory'] === '.ci/edaya_backend_rust/tooling/cloudflare')
   expect(job.steps[installer - 1].with['bun-version']).toBe('1.4.4')
   expect(job.steps[installer].run).toContain('bun install --frozen-lockfile')
   expect(job.steps[installer + 1].uses).toBe('./.github/actions/setup')
   expect(action('setup').runs.steps.find((step: any) => step.uses?.startsWith('oven-sh/setup-bun@')).with['bun-version']).toBe('1.3.14')
   const checkout = job.steps.find((step: any) => step.with?.repository)
-  expect(checkout.with.repository).toBe('Maya-Invest/edaya_backend_rust')
-  expect(checkout.with.ref).toBe(job.env.CI_RUST_SHA)
-  expect(workflow('_finalize.yml').jobs.qualification.env.CI_RUST_SHA).toBe(job.env.CI_RUST_SHA)
+  expect(checkout.with.repository).toBe('Maya-Invest/edaya_backend')
+  expect(checkout.with.ref).toBe(job.env.CI_BACKEND_SHA)
+  expect(workflow('_finalize.yml').jobs.qualification.env.CI_BACKEND_SHA).toBe(job.env.CI_BACKEND_SHA)
   expect(job.steps.find((step: any) => step.with?.name?.startsWith('browser-results-')).with.path).toContain('rust-performance.json')
   expect(JSON.stringify(job)).not.toContain('performance.integration.test.ts')
 })

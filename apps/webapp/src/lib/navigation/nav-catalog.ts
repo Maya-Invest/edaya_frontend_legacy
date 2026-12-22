@@ -5,6 +5,7 @@ import {
 	FAMILY_FEEDBACK_PUBLISH_PERMISSION,
 } from '$lib/family-feedback/permissions';
 import { FINANCIAL_REPORT_READ_PERMISSION } from '$lib/finance/permissions';
+import { IMPORT_TYPE_DEFINITIONS } from '$lib/import/catalog/metadata';
 
 export interface NavItemDefinition {
 	key: string;
@@ -22,7 +23,6 @@ export const INBOX_NAV_DEFS: NavItemDefinition[] = [
 ];
 
 export const SCHOOL_NAV_DEFS: NavItemDefinition[] = [
-	{ key: 'administration', labelKey: 'school.administration', href: '/school/administration', permissions: ['ACCESS_CONTROL_MANAGE'] },
 	{
 		key: 'students',
 		labelKey: 'school.students',
@@ -136,6 +136,12 @@ export const CONFIG_NAV_DEFS: NavItemDefinition[] = [
 		permissions: ['SCHOOL_LIFECYCLE_MANAGE', 'SCHOOL_STRUCTURE_READ'],
 	},
 	{
+		key: 'schoolPreferences',
+		labelKey: 'config.schoolPreferences',
+		href: '/configuration/school-preferences',
+		permissions: ['ACCESS_CONTROL_MANAGE'],
+	},
+	{
 		key: 'academic',
 		labelKey: 'config.academic',
 		href: '/configuration/academic',
@@ -196,20 +202,42 @@ export const CONFIG_NAV_DEFS: NavItemDefinition[] = [
 		href: '/configuration/permission-profiles',
 		permissions: ['ACCESS_CONTROL_READ', 'ACCESS_CONTROL_MANAGE'],
 	},
+];
+
+export const TOOL_NAV_DEFS: NavItemDefinition[] = [
 	{
-		key: 'tools',
-		labelKey: 'config.tools',
-		href: '/configuration/tools',
-		permissions: ['STUDENT_CREATE', 'SCHOOL_STRUCTURE_READ', FINANCIAL_REPORT_READ_PERMISSION],
+		key: 'import',
+		labelKey: 'import.card.title',
+		href: '/configuration/tools?task=import&taskStep=settings',
+		permissions: [...new Set<PermissionCode>(['STUDENT_MANAGE', ...IMPORT_TYPE_DEFINITIONS.flatMap(item => item.permission ? [item.permission] : [])])],
+	},
+	{
+		key: 'timetable',
+		labelKey: 'tools.timetableMenu',
+		href: '/configuration/tools?task=generate-timetable&taskStep=setup&taskPanel=subjects',
+		permissions: ['TIMETABLE_MANAGE'],
+	},
+	{
+		key: 'assignments',
+		labelKey: 'tools.assignmentsMenu',
+		href: '/configuration/tools/teacher-assignments',
+		permissions: ['STAFF_READ', 'STAFF_MANAGE'],
+	},
+	{
+		key: 'reconciliation',
+		labelKey: 'finance.reconciliation',
+		href: '/configuration/tools/finance-checks',
+		permissions: [FINANCIAL_REPORT_READ_PERMISSION],
 	},
 ];
 
-export type NavModuleKey = 'inbox' | 'school' | 'classes' | 'finance' | 'configuration';
+export type NavModuleKey = 'inbox' | 'school' | 'classes' | 'finance' | 'tools' | 'configuration';
 
 export const NAV_MODULE_DEFS: Record<NavModuleKey, NavItemDefinition[]> = {
 	inbox: INBOX_NAV_DEFS,
 	school: SCHOOL_NAV_DEFS,
 	classes: CLASS_NAV_DEFS,
 	finance: FINANCE_NAV_DEFS,
+	tools: TOOL_NAV_DEFS,
 	configuration: CONFIG_NAV_DEFS,
 };

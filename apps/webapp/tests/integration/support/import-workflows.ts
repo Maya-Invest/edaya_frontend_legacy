@@ -82,9 +82,9 @@ export async function exerciseImport(page: Page, base: string, type: keyof typeo
   } else if (type === 'subjects') {
     const disciplineId = crypto.randomUUID();
     await request('/core/commands/configure-academic-discipline', { id: disciplineId, schoolId, shortName: identifier, name: unique, isActive: true });
-    const category = (await list('subject-categories'))[0];
-    assert(category, 'Subject import requires a persisted category');
-    csv = { name: unique, grade_id: level.id, short_name: identifier, coefficient: '2', discipline_id: disciplineId, category_id: category.id };
+    const categoryId = crypto.randomUUID();
+    await request('/core/commands/configure-subject-category', { id: categoryId, name: unique });
+    csv = { name: unique, grade_id: level.id, short_name: identifier, coefficient: '2', discipline_id: disciplineId, category_id: categoryId };
     collection = 'subjects'; matches = row => row.name === unique;
   } else if (type === 'staff' || type === 'teachers') {
     csv = { identifier, first_name: 'Integration', last_name: unique, email: `${unique}@integration.edaya.test`, ...(type === 'staff' ? { role: 'Secrétaire', phone: '00000123' } : {}) };
@@ -113,10 +113,14 @@ export async function exerciseImport(page: Page, base: string, type: keyof typeo
       csv = { guardian_id: guardianId, student_id: studentId, legal_guardian: false, can_pickup: true, notes: 'Per-child rights' };
       collection = 'guardian-links'; matches = row => row.guardianId === guardianId && row.studentId === studentId && row.legalGuardian === false;
     } else if (type === 'billing') {
-      const fee = (await list('catalog-services'))[0];
-      assert(fee, 'Required catalog service fixture missing');
-      csv = { student_id: studentId, catalog_service_id: fee.id, amount: '1000' };
-      collection = 'student-service-enrollments'; matches = row => row.studentId === studentId && row.catalogServiceId === fee.id;
+      const school = await get('schools', schoolId);
+      const feeId = crypto.randomUUID();
+      await request('/core/commands/create-catalog-service', {
+        id: feeId, academicYearId: year, name: unique, defaultPrice: 1000, currency: school.financeCurrency,
+        billingTerms: { kind: 'one_time', installments: [] }, status: 'active', autoBilling: { mode: 'off' },
+      });
+      csv = { student_id: studentId, catalog_service_id: feeId, amount: '1000' };
+      collection = 'student-service-enrollments'; matches = row => row.studentId === studentId && row.catalogServiceId === feeId;
     } else {
       csv = { student_id: studentId, reference: unique, montant: '1000', mode: 'espèces', date: new Date().toISOString().slice(0, 10) };
       collection = 'payments'; matches = row => row.reference === unique;
@@ -128,62 +132,68 @@ export async function exerciseImport(page: Page, base: string, type: keyof typeo
     await navigateSpaPage(page, `${base}/configuration/tools`);
     await waitForPageQuery(page);
     await page.getByTestId('import-action').click();
-    const modal = page.getByTestId('data-import-modal');
+    const modal = page.getByTestId('data-import-page');
     await modal.waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    assert(await page.getByTestId('app-shell').getByTestId('data-import-page').isVisible());
+    assert.equal(await modal.locator('nav [data-testid^="task-step-"]').count(), 5);
+    await page.getByTestId(`import-type-${type}`).click();
+    await page.getByTestId('import-edit-settings').click();
     assert.equal(await page.getByTestId('import-mode').locator('xpath=ancestor-or-self::*[@data-select-field][1]').locator('select[data-select-value]').inputValue(), 'M');
-    await page.getByTestId('import-create').click();
-    await chooseOption(page.getByTestId('data-import-type-select'), type);
     if (type === 'students') {
-      const downloaded = page.waitForEvent('download');
+      const exporting = page.waitForEvent('download');
+      await page.getByTestId('import-dialog').getByRole('button', { name: /Export existing records|Exporter les enregistrements existants/i }).click();
+      const exported = await exporting;
+      assert.match(exported.suggestedFilename(), /students.*\.xlsx$/);
+      assert.equal(await exported.failure(), null);
+    }
+    await page.getByTestId('import-dismiss-settings').click();
+    if (type === 'students') {
+      // A large school may still be downloading numbered export pages.
+      const downloaded = page.waitForEvent('download', file => file.suggestedFilename() === 'students-v2.xlsx');
       await page.getByTestId('import-template-xlsx').click();
       const template = await downloaded;
       assert.equal(template.suggestedFilename(), 'students-v2.xlsx');
       assert.equal(await template.failure(), null);
-      const exporting = page.waitForEvent('download');
-      await modal.getByRole('button', { name: /Export existing records|Exporter les enregistrements existants/i }).click();
-      const exported = await exporting;
-      assert.match(exported.suggestedFilename(), /students.*\.xlsx$/);
-      assert.equal(await exported.failure(), null);
     }
     await page.getByTestId('import-file-input').waitFor({ state: 'visible' });
     await page.getByTestId('import-file-input').setInputFiles({ name: `${type}.csv`, mimeType: 'text/csv', buffer: Buffer.from(encode(row)) });
     const uploaded = page.waitForResponse(response => response.url().includes('/imports/submit') && response.request().method() === 'POST');
     await page.getByTestId('import-upload').click();
     assert((await uploaded).ok());
-    await page.getByTestId('task-step-preview').click();
-    await page.getByTestId('import-validate').click();
     await page.locator('[data-testid="import-progress"][data-state="validated"]').waitFor({ state: 'visible', timeout: 30000 });
     return modal;
   }
   if (type === 'students') {
     await upload({ ...csv, on_existing: 'invalid' });
-    await page.getByTestId('task-step-execution').click();
-    assert.equal(await page.getByTestId('import-confirm').isDisabled(), true, 'Invalid row must prevent execution');
+    await page.getByTestId('import-row').first().waitFor();
+    assert.equal(await page.getByTestId('import-continue').count(), 0, 'Invalid row must prevent execution');
     assert(Number(await page.getByTestId('import-progress').getAttribute('data-blocked')) > 0);
-    await page.keyboard.press('Escape');
   }
   const modal = await upload(csv);
   if (selectedClassId) {
     assert.equal(await page.getByTestId('import-progress').getAttribute('data-blocked'), '1');
-    await modal.getByRole('button', { name: /Review matches|Examiner les correspondances/i }).click();
-    await chooseOption(selectControl(modal, { name: /Select a record|Choisir un enregistrement/i }), selectedClassId);
-    await modal.getByRole('button', { name: /Use this record|Utiliser cet enregistrement/i }).click();
+    await page.getByTestId('import-row').first().click();
+    const dialog = page.getByTestId('import-dialog');
+    await dialog.getByRole('button', { name: /Review matches|Examiner les correspondances/i }).click();
+    await chooseOption(selectControl(dialog, { name: /Select a record|Choisir un enregistrement/i }), selectedClassId);
+    await dialog.getByRole('button', { name: /Use this record|Utiliser cet enregistrement/i }).click();
     await page.locator('[data-testid="import-progress"][data-blocked="0"]').waitFor();
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForPageQuery(page);
     await page.locator('[data-testid="import-progress"][data-state="validated"][data-blocked="0"]').waitFor();
-    await page.getByTestId('task-step-preview').click();
   }
   assert.equal(await page.getByTestId('import-progress').getAttribute('data-blocked'), '0', `${type}: valid fixture rejected: ${await modal.innerText()}`);
   if (type === 'students') {
-    await page.getByTestId('task-step-history').click();
     const downloaded = page.waitForEvent('download');
+    await page.getByTestId('import-reports').click();
     await page.getByTestId('import-corrections-xlsx').click();
     const corrections = await downloaded;
     assert.match(corrections.suggestedFilename(), /^corrections-.+\.xlsx$/);
     assert.equal(await corrections.failure(), null);
+    await page.keyboard.press('Escape');
   }
-  await page.getByTestId('task-step-execution').click();
+  await page.getByTestId('import-continue').click();
   await page.getByTestId('import-confirm').click();
   await page.locator('[data-testid="import-progress"][data-state="completed"]').waitFor({ state: 'visible', timeout: 60000 });
   assert.equal(await page.getByTestId('import-progress').getAttribute('data-created'), expectedCreated, `${type}: import did not create the row: ${await modal.innerText()}`);

@@ -14,9 +14,6 @@ on:
       release_mode:
         type: boolean
         default: false
-      rust_sha:
-        type: string
-        default: ''
     secrets:
       BACKEND_CHECKOUT_TOKEN:
         required: false
@@ -33,7 +30,6 @@ jobs:
       CI_SOURCE_SHA: ${{ inputs.source_ref }}
       CI_BACKEND_SHA: ${{ inputs.backend_sha }}
       CI_TARGET: ${{ inputs.target }}
-      CI_RUST_SHA: ${{ inputs.rust_sha }}
       EDAYA_RUST_ROOT: ${{ github.workspace }}/.ci/edaya_backend_rust
       RUSTUP_TOOLCHAIN: 1.92.0
       WRANGLER_SEND_METRICS: 'false'
@@ -48,12 +44,12 @@ jobs:
           RUNNER_KIND: ${{ runner.environment }}
         run: bash tooling/repo/ci/integration-disk.sh prepare
       - name: Require pinned Rust input
-        run: '[[ "$CI_RUST_SHA" =~ ^[0-9a-f]{40}$ ]]'
+        run: '[[ "$CI_BACKEND_SHA" =~ ^[0-9a-f]{40}$ ]]'
       - name: Checkout Rust Worker
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: Maya-Invest/edaya_backend_rust
-          ref: ${{ inputs.rust_sha }}
+          repository: Maya-Invest/edaya_backend
+          ref: ${{ inputs.backend_sha }}
           path: .ci/edaya_backend_rust
           token: ${{ secrets.BACKEND_CHECKOUT_TOKEN }}
           persist-credentials: false

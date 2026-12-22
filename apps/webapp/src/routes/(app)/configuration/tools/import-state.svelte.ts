@@ -1,8 +1,12 @@
 import type { runMutation } from '$lib/api/mutations/run-mutation';
 import type { components } from '$lib/api/schema';
 import type { PageLoadState } from '$lib/page/load-state';
+import type { Cells, Replacement } from './application/import-corrections';
+import type { ImportRow } from './application/import-review';
 import type { importService } from './application/imports';
 import { SvelteMap } from 'svelte/reactivity';
+import { check, CorrectionError, correctionRows, mergeCorrections } from './application/import-corrections';
+import { latestFiles } from './application/import-review';
 import { approvedPreview } from './application/imports';
 
 type Batch = components['schemas']['SchoolImportBatch'];
@@ -11,7 +15,15 @@ export type ImportMode = Batch['defaultOnExisting'];
 export type DurableImportType = Detail['files'][number]['type'];
 const IMPORT_VERSIONS = ['students', 'guardians', 'teachers', 'staff', 'subjects', 'planning', 'enrollments', 'billing', 'payments'] as const;
 
+interface Workbook {
+	countSourceRows: (file: File) => Promise<number>;
+	readCorrections: (files: File[]) => Promise<Cells[]>;
+	saveCorrections: (rows: Cells[], format: 'csv' | 'xlsx', current: () => boolean) => Promise<void>;
+	writeTable: (rows: Cells[], name: string, external: boolean) => Promise<File>;
+}
+
 export interface ImportDependencies {
+	workbook: () => Promise<Workbook>;
 	service: ReturnType<typeof importService>;
 	runMutation: typeof runMutation;
 	translate: (key: string) => string;
@@ -51,6 +63,8 @@ export class DataImportState {
 	}
 
 	disconnect() {
+		this.discardCorrections();
+		this.transferring = false;
 		this.generation++;
 		this.readGeneration++;
 		this.busy = false;
@@ -63,6 +77,8 @@ export class DataImportState {
 		this.disconnect();
 		this.detail = null;
 		this.history = [];
+		this.drafts.clear();
+		this.hasOlder = false;
 		this.error = '';
 		this.historyError = '';
 		this.mutationError = '';
@@ -98,6 +114,7 @@ export class DataImportState {
 			const history = await this.service.history();
 			if (generation === this.generation) {
 				this.history = history.batches;
+				this.hasOlder = history.batches.length === 100;
 				this.historyError = '';
 			}
 		}
@@ -120,6 +137,7 @@ export class DataImportState {
 		try {
 			const next = await this.service.history(before);
 			if (generation === this.generation) {
+				this.hasOlder = next.batches.length === 100 && next.batches.at(-1)?.id !== before;
 				this.history = [...new SvelteMap([...this.history, ...next.batches].map(batch => [batch.id, batch])).values()];
 				this.historyError = '';
 			}
@@ -136,6 +154,13 @@ export class DataImportState {
 
 	private applyDetail(detail: Detail) {
 		this.detail = detail;
+		const type = detail.files[0]?.type;
+		if (type && detail.files.every(file => file.type === type)) {
+			if (['draft', 'validated'].includes(detail.batch.state))
+				this.drafts.set(type, detail.batch.id);
+			else if (this.drafts.get(type) === detail.batch.id)
+				this.drafts.delete(type);
+		}
 		this.previewStale = false;
 		this.history = this.history.map(batch => batch.id === detail.batch.id ? detail.batch : batch);
 		const counts = JSON.stringify(detail.counts);
@@ -197,8 +222,14 @@ export class DataImportState {
 					? 'denied'
 					: status === 404 ? 'unavailable' : 'error';
 				this.error = this.dependencies.translate('durableImport.loadError');
-				if (this.readStatus === 'denied' || this.readStatus === 'unavailable')
+				if (this.readStatus === 'denied' || this.readStatus === 'unavailable') {
+					this.discardCorrections();
 					this.detail = null;
+					for (const [type, id] of this.drafts) {
+						if (id === batchId)
+							this.drafts.delete(type);
+					}
+				}
 			}
 			return false;
 		}
@@ -234,7 +265,7 @@ export class DataImportState {
 				}
 			}, {
 				current: () => generation === this.generation,
-				successMessage: this.dependencies.translate(message),
+				successMessage: ['durableImport.created', 'durableImport.uploaded', 'durableImport.settingsSaved', 'durableImport.validated'].includes(message) ? undefined : this.dependencies.translate(message),
 				versionKeys: [...IMPORT_VERSIONS],
 				onSuccess: async (confirmed) => {
 					if (generation !== this.generation)
@@ -327,5 +358,103 @@ export class DataImportState {
 		const batchId = this.detail?.batch.id;
 		if (batchId)
 			await this.service.report(batchId, fileId, format, this.capture());
+	}
+
+	readonly drafts = new SvelteMap<DurableImportType, string>();
+	hasOlder = $state(false);
+	corrections = $state.raw<Replacement[]>([]);
+	correctionError = $state('');
+	transferring = $state(false);
+	private correctionRevision = -1;
+
+	discardCorrections() {
+		this.corrections = [];
+		this.correctionError = '';
+		this.correctionRevision = -1;
+	}
+
+	private async transfer(action: (detail: Detail, current: () => boolean) => Promise<void>) {
+		const detail = this.detail;
+		if (!detail || this.busy || this.transferring)
+			return;
+		const active = this.capture();
+		const current = () => active() && this.detail?.batch.id === detail.batch.id
+			&& this.detail.batch.revision === detail.batch.revision;
+		this.transferring = true;
+		this.correctionError = '';
+		try {
+			await action(detail, current);
+		}
+		catch (error) {
+			if (active())
+				this.correctionError = this.dependencies.translate(`guided.${error instanceof CorrectionError ? error.message : 'invalidCorrection'}`);
+		}
+		finally {
+			if (active())
+				this.transferring = false;
+		}
+	}
+
+	async countSourceRows(file: File) {
+		const workbook = await this.dependencies.workbook();
+		return workbook.countSourceRows(file);
+	}
+
+	downloadSelection(rows: ImportRow[], format: 'csv' | 'xlsx') {
+		return this.transfer(async (detail, current) => {
+			const { saveCorrections } = await this.dependencies.workbook();
+			const selection = correctionRows(detail, rows, this.dependencies.translate('guided.noClass'));
+			if (current() && selection.length)
+				await saveCorrections(selection, format, current);
+		});
+	}
+
+	prepareCorrections(files: File[]) {
+		this.discardCorrections();
+		return this.transfer(async (detail, current) => {
+			const { readCorrections } = await this.dependencies.workbook();
+			const changes = await readCorrections(files);
+			if (!current())
+				return;
+			this.corrections = mergeCorrections(detail, changes);
+			this.correctionRevision = detail.batch.revision;
+		});
+	}
+
+	async applyCorrections() {
+		const batch = this.detail?.batch;
+		if (!batch || !this.corrections.length || this.busy || this.transferring)
+			return;
+		const current = this.capture();
+		const plan = this.corrections;
+		this.transferring = true;
+		try {
+			const { writeTable } = await this.dependencies.workbook();
+			const uploads = [];
+			for (const part of plan) {
+				const file = await writeTable(part.rows, part.file.fileName, false);
+				check(file.size <= 5 * 1024 * 1024, 'fileLimit');
+				uploads.push({ file, source: part.file });
+			}
+			if (!current() || !await this.refresh() || !current())
+				return;
+			check(this.detail?.batch.revision === this.correctionRevision && this.detail.batch.id === batch.id, 'staleCorrection');
+			for (const { file, source } of uploads) {
+				check(this.detail && latestFiles(this.detail).get(source.fileId)?.id === source.id, 'staleCorrection');
+				if (!await this.submit(file, source.type, source.fileId) || !current() || this.savedRefreshFailed)
+					return;
+				this.corrections = this.corrections.slice(1);
+				this.correctionRevision = this.detail.batch.revision;
+			}
+			await this.validate();
+		}
+		catch (error) {
+			if (current())
+				this.correctionError = this.dependencies.translate(`guided.${error instanceof CorrectionError ? error.message : 'invalidCorrection'}`);
+		}
+		finally {
+			if (current())
+				this.transferring = false;
+		}
 	}
 }

@@ -8,6 +8,7 @@ import {
 	AlertTriangle,
 	BadgeDollarSign,
 	BookOpen,
+	BriefcaseBusiness,
 	Building2,
 	CalendarClock,
 	CalendarDays,
@@ -35,14 +36,14 @@ import {
 	FINANCE_NAV_DEFS,
 	INBOX_NAV_DEFS,
 	SCHOOL_NAV_DEFS,
-
+	TOOL_NAV_DEFS,
 } from '$lib/navigation/nav-catalog';
 
 export type { LucideIcon };
 
 export const DASHBOARD_HREF = appPath('/(app)/dashboard');
 
-export type ModuleKey = 'dashboard' | 'inbox' | 'school' | 'classes' | 'finance' | 'configuration';
+export type ModuleKey = 'dashboard' | 'inbox' | 'school' | 'classes' | 'finance' | 'tools' | 'configuration';
 
 export const MODULES: {
 	key: Exclude<ModuleKey, 'dashboard'>;
@@ -55,6 +56,7 @@ export const MODULES: {
 	// Placeholder only — AppSidebar resolve the real class id at click time.
 	{ key: 'classes', tKey: 'module.classes', icon: LayoutGrid, href: DASHBOARD_HREF },
 	{ key: 'finance', tKey: 'module.finance', icon: WalletIcon, href: appPath('/(app)/finance/billing/[[id]]') },
+	{ key: 'tools', tKey: 'tools.title', icon: BriefcaseBusiness, href: appPath('/(app)/configuration/tools') },
 	{ key: 'configuration', tKey: 'module.configuration', icon: Settings2, href: appPath('/(app)/configuration/structure') },
 ];
 
@@ -71,7 +73,6 @@ export interface ContextItem {
 type RouteId = Parameters<typeof appPath>[0];
 
 const SCHOOL_ICONS: Record<string, LucideIcon> = {
-	administration: Shield,
 	personal: Mail,
 	marksReview: ClipboardCheck,
 	messages: Mail,
@@ -103,6 +104,7 @@ const FINANCE_ICONS: Record<string, LucideIcon> = {
 
 const CONFIG_ICONS: Record<string, LucideIcon> = {
 	school: Building2,
+	schoolPreferences: Settings2,
 	academic: CalendarRange,
 	periodGrid: CalendarClock,
 	structure: Layers,
@@ -115,11 +117,9 @@ const CONFIG_ICONS: Record<string, LucideIcon> = {
 	notificationLog: Activity,
 	familyFeedbackTemplates: HeartHandshake,
 	permissionProfiles: Shield,
-	tools: Upload,
 };
 
 const SCHOOL_ROUTES: Record<string, RouteId> = {
-	administration: '/(app)/school/administration',
 	personal: '/(app)/account/inbox/[[id]]',
 	messages: '/(app)/school/messages/[[id]]',
 	marksReview: '/(app)/school/corrections',
@@ -142,6 +142,7 @@ const FINANCE_ROUTES: Record<string, RouteId> = {
 
 const CONFIG_ROUTES: Record<string, RouteId> = {
 	school: '/(app)/configuration/school',
+	schoolPreferences: '/(app)/configuration/school-preferences',
 	academic: '/(app)/configuration/academic',
 	periodGrid: '/(app)/configuration/period-grid',
 	structure: '/(app)/configuration/structure',
@@ -151,7 +152,6 @@ const CONFIG_ROUTES: Record<string, RouteId> = {
 	familyFeedbackTemplates: '/(app)/configuration/family-feedback-templates',
 	other: '/(app)/configuration/other',
 	permissionProfiles: '/(app)/configuration/permission-profiles',
-	tools: '/(app)/configuration/tools',
 };
 
 function buildSchoolItems(defs: NavItemDefinition[]): ContextItem[] {
@@ -210,11 +210,25 @@ export function visibleClassNavItems(classId: string): ContextItem[] {
 	return buildClassItems(defs);
 }
 
+const TOOL_ICONS: Record<string, LucideIcon> = {
+	import: Upload,
+	timetable: CalendarRange,
+	assignments: GraduationCap,
+	reconciliation: FileSpreadsheet,
+};
+
+export const TOOL_ITEMS: ContextItem[] = TOOL_NAV_DEFS.map(item => ({
+	...item,
+	icon: TOOL_ICONS[item.key],
+	href: appPath('/(app)/configuration/tools') + item.href.slice('/configuration/tools'.length),
+}));
+
 export const NAV_MODULE_ITEMS: Record<Exclude<ModuleKey, 'dashboard'>, ContextItem[]> = {
 	inbox: buildSchoolItems(INBOX_NAV_DEFS),
 	school: SCHOOL_ITEMS,
 	classes: CLASS_ITEMS,
 	finance: FINANCE_ITEMS,
+	tools: TOOL_ITEMS,
 	configuration: CONFIG_ITEMS,
 };
 
@@ -222,7 +236,9 @@ export function isDashboardPath(pathname: string): boolean {
 	return pathname === '/dashboard' || pathname.startsWith('/dashboard/');
 }
 
-export function getModuleFromPath(pathname: string): ModuleKey {
+export function getModuleFromPath(pathname: string): ModuleKey | null {
+	if (pathname === '/account/school-ownership')
+		return null;
 	if (/^\/(?:account\/inbox|school\/(?:messages|corrections))(?:\/|$)/.test(pathname))
 		return 'inbox';
 	if (isDashboardPath(pathname))
@@ -231,6 +247,8 @@ export function getModuleFromPath(pathname: string): ModuleKey {
 		return 'classes';
 	if (pathname.startsWith('/finance'))
 		return 'finance';
+	if (pathname === '/configuration/tools' || pathname.startsWith('/configuration/tools/'))
+		return 'tools';
 	if (pathname.startsWith('/configuration'))
 		return 'configuration';
 	return 'school';

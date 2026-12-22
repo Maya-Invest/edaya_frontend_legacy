@@ -31,7 +31,8 @@ test('X02 suspension restricts the workspace to support and reactivation restore
 test('X03 effective platform policy takes precedence over a saved school preference', async ({ scenario }) => {
   const admin = await operator(scenario, '/settings')
   const staff = await owner(scenario)
-  await staff.goto(`${scenario.staff}/school/administration`)
+  await staff.getByRole('button', { name: 'Configuration', exact: true }).click()
+  await staff.getByRole('link', { name: 'School preferences', exact: true }).click()
   const setting = staff.getByText('Automatic account invitations', { exact: true }).locator('+ dd')
   await expect(setting).toHaveText('Enabled')
   await admin.getByRole('button', { name: 'Edit Invitation delivery' }).click()
@@ -51,8 +52,10 @@ test('X03 effective platform policy takes precedence over a saved school prefere
 
 test('X05 transfer ownership, accept in another context and check both owners', async ({ scenario }) => {
   const from = await owner(scenario)
-  const ownership = `${scenario.staff}/school/administration?tab=ownership`
-  await from.goto(ownership)
+  const ownership = `${scenario.staff}/account/school-ownership`
+  await from.getByTestId('user-menu').click()
+  await from.getByTestId('user-menu-ownership').click()
+  await expect(from).toHaveURL(ownership)
   await from.getByRole('button', { name: 'Invite a new owner' }).click()
   await from.getByLabel('New owner email').fill('next-owner@edaya.test')
   await from.getByLabel('Keep my staff membership after transfer').check()
@@ -68,5 +71,9 @@ test('X05 transfer ownership, accept in another context and check both owners', 
   await expect(to.getByRole('button', { name: 'Invite a new owner' })).toBeVisible()
   await from.goto(`${scenario.staff}/school/administration`)
   await expect(from.getByRole('button', { name: 'Edit preferences' })).toBeVisible()
-  await expect(from.getByRole('button', { name: 'Ownership' })).toHaveCount(0)
+  await from.getByTestId('user-menu').click()
+  await expect(from.getByTestId('user-menu-support')).toBeVisible()
+  await expect(from.getByTestId('user-menu-ownership')).toHaveCount(0)
+  await from.goto(ownership)
+  await expect(from.getByRole('button', { name: 'Invite a new owner' })).toHaveCount(0)
 })

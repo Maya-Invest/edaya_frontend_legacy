@@ -4,6 +4,7 @@ import { loaderRedirectPaths } from '../../scripts/qa-matrix-exclusions';
 
 const query = '?q=lesson&gradeLevel=grade-6';
 const cases: [string, string, (301 | 307)?][] = [
+	['school/administration', '/configuration/school-preferences' + query],
 	['configuration/other/grade-scales', '/configuration/grade-scales' + query],
 	['school/students/[[id]]', '/school/students/record-2/profile' + query],
 	['school/staff/[[id]]', '/school/staff/record-2/profile' + query],
@@ -56,5 +57,18 @@ for (const [route, location, status = 307] of cases) {
 			return;
 		}
 		throw new Error(`Expected a redirect from ${route}`);
+	});
+}
+
+for (const [search, destination] of [
+	['?tab=ownership&schoolId=other', '/account/school-ownership'],
+	['?tab=support&case=abc&schoolId=other&offset=25', '/support?schoolId=school&case=abc&offset=25'],
+]) {
+	test(`legacy administration ${search} uses the active school`, async () => {
+		const route = 'school/administration';
+		const { load } = await import(`../../src/routes/(app)/${route}/+page.ts`);
+		const url = new URL('/school/administration' + search, 'http://localhost');
+		await expect(load({ url }, { bootstrapSession: async () => ({ session: { schoolId: 'school' } }) }))
+			.rejects.toMatchObject({ status: 307, location: destination });
 	});
 }

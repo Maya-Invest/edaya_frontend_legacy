@@ -93,6 +93,8 @@ async function invitePersonFromOwnerPage(
 	const command = commands[options.listPath];
 	if (!command)
 		throw new Error(`Unregistered invitation fixture: ${options.listPath}`);
+	// The Rust mailbox can still contain this recipient's school creation or first school invite.
+	const since = Date.now();
 	const [created] = await Promise.all([
 		page.waitForResponse(response => response.request().method() === 'POST'
 			&& response.url().includes(`/core/commands/${command}`), { timeout: 25000 }),
@@ -106,7 +108,7 @@ async function invitePersonFromOwnerPage(
 		throw new Error(`${command} failed: HTTP ${created.status()}`);
 	await page.waitForURL(options.idPattern, { timeout: 30000 });
 	await page.getByRole('dialog').waitFor({ state: 'visible', timeout: 15000 });
-	return recipientInvitationCode(options.email);
+	return recipientInvitationCode(options.email, since);
 }
 
 export async function inviteStaffFromOwnerPage(

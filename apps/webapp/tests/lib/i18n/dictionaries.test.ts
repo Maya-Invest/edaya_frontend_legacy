@@ -1,13 +1,22 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PERMISSION_SCOPE_GRAINS } from '$lib/api/grant-scopes';
-import { core as englishCore } from '$lib/i18n/dictionaries/en-core';
-import { core as frenchCore } from '$lib/i18n/dictionaries/fr-core';
 import { en } from '$lib/i18n/dictionaries/en';
+import { core as englishCore } from '$lib/i18n/dictionaries/en-core';
 import { fr } from '$lib/i18n/dictionaries/fr';
+import { core as frenchCore } from '$lib/i18n/dictionaries/fr-core';
+import { TOOL_NAV_DEFS } from '$lib/navigation/nav-catalog';
 import { describe, expect, it } from 'bun:test';
 
 describe('translation dictionaries', () => {
+	it('translates every Tools menu item on the initial dashboard load', () => {
+		for (const { labelKey } of TOOL_NAV_DEFS) {
+			for (const dict of [englishCore, frenchCore]) {
+				expect(dict[labelKey]?.trim()).toBeTruthy();
+				expect(dict[labelKey]).not.toBe(labelKey);
+			}
+		}
+	});
 	it('includes dynamic header roles in the startup language chunks', () => {
 		for (const key of Object.keys(en).filter(key => key.startsWith('staff.role.') || key.startsWith('account.kind.'))) {
 			expect(englishCore[key]).toBe(en[key]);

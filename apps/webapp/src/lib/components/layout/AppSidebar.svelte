@@ -78,6 +78,10 @@
 	}
 
 	function isActive(href: string): boolean {
+		if (href.includes('?task=')) {
+			const destination = new URL(href, $page.url);
+			return $page.url.pathname === destination.pathname && $page.url.searchParams.get('task') === destination.searchParams.get('task');
+		}
 		return $page.url.pathname === href || $page.url.pathname.startsWith(`${href}/`);
 	}
 
@@ -205,6 +209,8 @@
 									<li>
 										<a
 											href={it.href}
+											aria-current={active ? 'page' : undefined}
+											title={it.label}
 											class={cn(
 												'group flex w-full items-center justify-between rounded-collection px-3 py-1.5 text-sm transition-colors',
 												active

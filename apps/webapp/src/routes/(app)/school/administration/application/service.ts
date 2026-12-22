@@ -1,6 +1,8 @@
 import type { components } from '$lib/api/schema';
 import type { StaffSchoolMembership } from '$lib/auth/types';
 
+export type SchoolView = 'preferences' | 'ownership' | 'support';
+
 type Schema = components['schemas'];
 type Action<K extends string> = (input: Schema[`${K}Request` & keyof Schema]) => Promise<Schema[`${K}Response` & keyof Schema]>;
 
@@ -29,16 +31,26 @@ export function createSchoolAdministration(ports: SchoolPorts) {
 	return {
 		id: ports.id,
 		profiles: ports.profiles,
-		async load(membership: StaffSchoolMembership | undefined, tab: string, offset: number, signal: AbortSignal) {
+		async load(membership: StaffSchoolMembership | undefined, view: SchoolView, offset: number, signal: AbortSignal, schoolId: string) {
 			const school = ports.forSchool(membership);
 			const context = await school.schoolSupportContext({});
 			signal.throwIfAborted();
+			if (context.schoolId !== schoolId)
+				throw new Error('School context changed');
 			const page = { limit: 25, offset };
-			if (tab === 'preferences')
-				return { context, preferences: await school.schoolPreferences({}) };
-			if (tab === 'ownership' && context.isOwner)
-				return { context, transfers: (await school.listOwnershipTransfers({})).items };
-			if (tab === 'support') {
+			if (view === 'preferences' && context.active) {
+				const preferences = await school.schoolPreferences({});
+				if (preferences.effective.schoolId !== schoolId)
+					throw new Error('Preferences school changed');
+				return { context, preferences };
+			}
+			if (view === 'ownership' && context.active && context.isOwner) {
+				const { items } = await school.listOwnershipTransfers({});
+				if (items.some(item => item.schoolId !== schoolId))
+					throw new Error('Transfer school changed');
+				return { context, transfers: items };
+			}
+			if (view === 'support') {
 				const [cases, grants] = await Promise.all([school.schoolSupportCases(page), school.schoolSupportGrants(page)]);
 				return { context, cases: cases.items, grants: grants.items };
 			}

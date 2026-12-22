@@ -43,7 +43,7 @@ export async function assertViewSurface(page: Page, surface: Pick<ViewSurface, '
       await page.waitForURL(url => !url.searchParams.has('modal') && url.searchParams.get('task') === task
         && (!step || url.searchParams.get('taskStep') === step)
         && (!panel || url.searchParams.get('taskPanel') === panel));
-      await page.getByTestId(task === 'import' ? 'data-import-modal' : 'timetable-generate-submit').waitFor({ state: 'visible' });
+      await page.getByTestId(task === 'import' ? 'data-import-page' : 'timetable-generate-submit').waitFor({ state: 'visible' });
       return;
     }
     // The old grading deep link now opens the combined level editor.

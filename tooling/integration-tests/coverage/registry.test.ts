@@ -99,9 +99,9 @@ test('each visual group must compare its exact approved images once', () => {
 test('every provisioned action excluded by the matrix has a specific executable owner', async () => {
   const rows = await inventory()
   const actions = rows.filter(row => row.replacement.startsWith('provisioned/web.'))
-  expect(actions).toHaveLength(390)
+  expect(actions).toHaveLength(391)
   const redirects = rows.filter(row => row.layer === 'unit')
-  expect(new Set(redirects.map(row => row.replacement)).size).toBe(23)
+  expect(new Set(redirects.map(row => row.replacement)).size).toBe(24)
   expect(redirects.every(row => row.replacement.startsWith('tests/unit/legacy-redirects.test.ts#/'))).toBe(true)
   expect(rows.filter(row => row.layer === 'integration').map(row => row.replacement).sort()).toEqual([
     'W01/invite-landing', 'W01/session-ended', 'W02/onboarding-resumed',

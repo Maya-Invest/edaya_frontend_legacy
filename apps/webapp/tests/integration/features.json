@@ -2917,16 +2917,16 @@
   {
     "id": "web.administration.school.direct",
     "feature": "web.administration",
-    "module": "École",
-    "endpoint": "http://localhost:5173/school/administration",
+    "module": "Configuration",
+    "endpoint": "http://localhost:5173/configuration/school-preferences",
     "action": "Navigation directe — contenu visible"
   },
   {
     "id": "web.administration.school.sidebar",
     "feature": "web.administration",
-    "module": "École",
-    "endpoint": "http://localhost:5173/school/administration",
-    "action": "Sidebar — lien school.administration accessible"
+    "module": "Configuration",
+    "endpoint": "http://localhost:5173/configuration/school-preferences",
+    "action": "Sidebar — lien config.schoolPreferences accessible"
   },
   {
     "id": "web.administration.support.direct",
@@ -2934,5 +2934,20 @@
     "module": "Shell",
     "endpoint": "http://localhost:5173/support",
     "action": "Navigation directe — contenu visible"
+  },
+  {
+    "id": "web.administration.ownership.direct",
+    "feature": "web.administration",
+    "module": "Compte",
+    "endpoint": "http://localhost:5173/account/school-ownership",
+    "action": "Navigation directe — contenu visible"
+  },
+  {
+    "id": "web.administration.school.redirect",
+    "feature": "web.administration",
+    "module": "École",
+    "endpoint": "http://localhost:5173/school/administration",
+    "action": "Redirect — cible attendue",
+    "coverage": "loader"
   }
 ]

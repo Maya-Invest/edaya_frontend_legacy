@@ -14,7 +14,7 @@ bun run verify
 
 Local preparation defaults to backend `main` for production and `staging` for staging. CI selection follows the event rules below. Preparation resolves once and builds the TypeScript client from that immutable SHA into ignored `.generated/api-client`. Both apps consume that package. A moving backend branch cannot alter an already prepared client. The selected branch identifies tested source, not necessarily the deployed backend.
 
-For local preparation, `--ref <branch-or-commit>` overrides the backend input, or `--backend-root <clean-checkout>` uses an existing resolved checkout. They are mutually exclusive. The generated client pins this input independently of the Rust Worker revision. Real browser checks compare the Worker contract with the prepared OpenAPI fingerprint before startup. Development CI matches source branches with a `dev` fallback; release CI selects the destination branch. Manual validation exposes an explicit backend override.
+For local preparation, `--ref <branch-or-commit>` overrides the backend input, or `--backend-root <clean-checkout>` uses an existing resolved checkout. They are mutually exclusive. The client and release Worker share one Rust revision. The isolated generator in `tooling/codegen/typescript` installs its locked dependencies before the frontend workspace and reads only `contracts/openapi.json` from Rust for code generation. Real browser checks compare the Worker contract with the prepared OpenAPI fingerprint before startup. Development CI matches source branches with a `dev` fallback; release CI selects the destination branch. Manual validation exposes an explicit backend override.
 
 `generate dependencies` installs and verifies dependencies against the prepared client. `generate setup` prepares SvelteKit inputs. Checks do not create local environment files or rewrite generated sources. Repeat preparation explicitly when changing backend input. Client cache identities include backend SHA, generator/runtime inputs and lockfiles; invalid checksum entries are rebuilt. Turbo task caches include the prepared client record so a regenerated contract invalidates previous verification and build results. Package-registry credentials are unnecessary.
 
@@ -56,7 +56,7 @@ Entry points expose the graph directly, with every job calling a reusable workfl
 
 Deployment has no environment selector. The selected workflow branch fixes the destination: `staging` → staging and `main` → production. A `source_ref` override changes the tested revision, not the destination. In release mode, `_prepare.yml` rejects tags, other branches and mismatched targets before source checkout or backend acquisition. Deployment retains the `deploy-staging` and `deploy-production` concurrency groups with cancellation disabled.
 
-`_prepare.yml` resolves the frontend and generated-client backend commits once, prepares the checked API client and uploads `prepared-<run>-<attempt>` with `.generated/` and the frozen lockfile. Shared setup verifies the snapshot, installs frozen dependencies, checks both installed clients and synchronizes SvelteKit. Release preparation also resolves the destination branch of `Maya-Invest/edaya_backend_rust` to an immutable commit. Only preparation and the release compatibility job receive the backend checkout token.
+`_prepare.yml` resolves the frontend and generated-client backend commits once, prepares the checked API client and uploads `prepared-<run>-<attempt>` with `.generated/` and the frozen lockfile. Shared setup verifies the snapshot, installs frozen dependencies, checks both installed clients and synchronizes SvelteKit. The release Worker uses the same Rust commit as the client. Only preparation and the release compatibility job receive the backend checkout token.
 
 After preparation, quality and unit checks (including contracts) run in parallel. PRs, manual validation and releases also start the destination builds and mock browser journeys independently. The journeys use separate test builds. Only releases add the compatibility job. It checks out the pinned Rust revision, installs its Cloudflare tools with Bun 1.4.4 for the version 2 lockfile, then restores Bun 1.3.14 for the frontend. It runs the full browser catalog and production performance budgets against one Worker build.
 
@@ -70,11 +70,11 @@ Deployment proceeds automatically after successful qualification, subject to con
 
 Configuration required in GitHub:
 
-- Grant `BACKEND_CHECKOUT_TOKEN` read access to repository contents in `Maya-Invest/edaya_backend` for client preparation and `Maya-Invest/edaya_backend_rust` for release resolution and checkout.
+- Grant `BACKEND_CHECKOUT_TOKEN` read access to repository contents in `Maya-Invest/edaya_backend` for client preparation and release checks.
 - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`: environment deployment credentials/configuration.
 - Branch protection: caller ID `qualification` and inner name **Full validation** are retained. Extraction can change the displayed required-check context (for example `qualification / Full validation`). Confirm it on a non-deploying PR/manual rehearsal before any separately authorized required-check update. This consolidation does not change branch protection.
 
-Development pushes use the matching backend branch; PRs use their source branch while testing the frontend merge commit. If that backend branch is absent, CI selects backend `dev`. Authentication and network errors never trigger fallback. Missing `dev` fails. Manual validation overrides never fall back. Staging and production releases always use backend `staging` and `main`, respectively. The job summary records the requested ref, selected ref, fallback reason and immutable commit. Every selected backend must have completed the in-repository identity migration; retired sibling identity dependencies fail before installation or cache restoration.
+Development pushes use the matching backend branch; PRs use their source branch while testing the frontend merge commit. If that backend branch is absent, CI selects backend `dev`. Authentication and network errors never trigger fallback. Missing `dev` fails. Manual validation overrides never fall back. Staging and production releases always use backend `staging` and `main`, respectively. The job summary records the requested ref, selected ref, fallback reason and immutable commit. Preparation requires a valid Rust OpenAPI contract and Cargo lockfile before cache restoration.
 
 Both release branches must provide the Rust fixture commands and an OpenAPI contract matching the prepared client. Missing branches, mismatched schemas and failed budget checks block release qualification.
 
@@ -375,7 +375,7 @@ Options:
 
 Examples:
   bun repo generate client staging
-  bun repo generate client staging --backend-root ../edaya_backend
+  bun repo generate client staging --backend-root ../edaya_backend_rust
 
 Usage: bun repo generate dependencies
 
@@ -499,7 +499,7 @@ Commands:
   workflows                Validate workflow definitions.
   setup                    Prepare CI tools and framework files where applicable.
   archive-inputs           Copy lockfile inputs into release evidence.
-  browser-suites           Run browser suites against the configured services.
+  browser-suites           Run browser suites against a local Rust Worker.
   client-key               Emit the backend/client cache key.
 
 Options:
@@ -699,7 +699,7 @@ Examples:
 
 Usage: bun repo ci browser-suites [options]
 
-Run browser suites against the configured services.
+Run browser suites against a local Rust Worker.
 
 Options:
   -h, --help               Show help for this command.

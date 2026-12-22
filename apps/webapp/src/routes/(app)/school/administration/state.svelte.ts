@@ -1,7 +1,7 @@
 import type { components } from '$lib/api/schema';
 import type { StaffSchoolMembership } from '$lib/auth/types';
 import type { PageQueryRequest } from '$lib/queries/page-status';
-import type { createSchoolAdministration } from './application/service';
+import type { createSchoolAdministration, SchoolView } from './application/service';
 import { staffMembershipsFromProfiles } from '$lib/auth/school-membership';
 import { resolvePageLoad } from '$lib/queries/page-status';
 import { SvelteURL } from 'svelte/reactivity';
@@ -33,7 +33,7 @@ export class SchoolAdministrationState {
 		this.membership = undefined;
 	}
 
-	constructor(private readonly service: ReturnType<typeof createSchoolAdministration>, private readonly route: AdministrationRoute, readonly minimal = false) { }
+	constructor(private readonly service: ReturnType<typeof createSchoolAdministration>, private readonly route: AdministrationRoute, readonly view: SchoolView) { }
 	preferences = $state<Preferences>();
   channels = $state<Choice>({ enabled: [], preferred: null });
   toggleChannel(channel: Choice['enabled'][number], enabled: boolean) {
@@ -59,11 +59,10 @@ export class SchoolAdministrationState {
 	targetGrant = $state<Grant>();
 	draft = $state({ email: '', locale: 'fr' as 'fr' | 'en', retainOutgoingStaff: false, automaticInvitations: 'inherit', teacherCodes: 'inherit', subject: '', description: '', text: '' });
 	private intent = { fingerprint: '', requestId: '' };
-	get tab() { return this.minimal ? 'support' : this.route.url().searchParams.get('tab') ?? 'preferences'; }
 	get offset() { return Math.max(0, Number(this.route.url().searchParams.get('offset')) || 0); }
 	get detail() { return this.cases.find(row => row.id === this.route.url().searchParams.get('case')); }
 	query = (url: URL, request?: PageQueryRequest) => resolvePageLoad(url, {
-		waitForShell: !this.minimal,
+		waitForShell: this.view !== 'support',
 		empty: () => ({}),
 		hasItems: () => true,
 		load: async (signal) => {
@@ -71,6 +70,7 @@ export class SchoolAdministrationState {
 				return {};
 			const current = ++this.generation;
 			const school = this.route.school();
+			this.isOwner = false;
 			this.preferences = undefined;
 			this.transfers = [];
 			this.cases = [];
@@ -78,7 +78,7 @@ export class SchoolAdministrationState {
 			this.error = '';
 			this.editing = '';
 			let membership: StaffSchoolMembership | undefined;
-			if (this.minimal) {
+			if (this.view === 'support') {
 				const profiles = await this.service.profiles();
 				signal.throwIfAborted();
 				if (current !== this.generation || school !== this.route.school())
@@ -89,9 +89,11 @@ export class SchoolAdministrationState {
 				if (!membership)
 					return {};
 			}
-			const tab = this.minimal ? 'support' : url.searchParams.get('tab') ?? 'preferences';
+			const schoolId = membership?.schoolId ?? school;
+			if (!schoolId)
+				throw new Error('No school selected');
 			const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
-			const result = await this.service.load(membership, tab, offset, signal);
+			const result = await this.service.load(membership, this.view, offset, signal, schoolId);
 			signal.throwIfAborted();
 			if (current !== this.generation || school !== this.route.school())
 				return {};
@@ -117,7 +119,17 @@ export class SchoolAdministrationState {
 	}
 
 	refresh = () => this.navigate({ refresh: this.service.id() });
+	private permits(action: typeof this.editing) {
+		if (action === 'transfer' || action === 'resend' || action === 'revoke')
+			return this.view === 'ownership' && this.isOwner && this.active;
+		if (action === 'preferences' || action === 'notifications')
+			return this.view === 'preferences' && this.preferences && (action === 'preferences' || this.isOwner);
+		return this.view === 'support' && this.membership && action !== '';
+	}
+
 	edit(action: typeof this.editing, target?: Transfer | Case | Grant) {
+		if (!this.permits(action))
+			return;
 		this.error = '';
 		this.intent = { fingerprint: '', requestId: '' };
 		this.editing = action;
@@ -135,7 +147,7 @@ export class SchoolAdministrationState {
 	};
 
 	save = async () => {
-		if (this.disposed || this.busy)
+		if (this.disposed || this.busy || !this.permits(this.editing))
 			return;
 		const kind = this.editing;
 		const input = kind === 'notifications' && this.preferences && this.isOwner

@@ -20,7 +20,7 @@ export interface DevDemoLoginAccount {
 
 const SEED_SCHOOL_OWNER_STAFF_ID = 'ci-st8'
 
-/** Matches `DEV_CI_AUTH_STAFF_ACCOUNTS` in edaya_backend fixtures — no portal teachers. */
+/** Staff demo accounts for browser fixtures — no portal teachers. */
 const DEV_AUTH_STAFF_ACCOUNTS = [
   { staffId: 'ci-st8', email: 'a.kone@ecole-ci.edaya.dev', name: 'Aminata Koné' },
   { staffId: 'ci-st5', email: 'j.aka@ecole-ci.edaya.dev', name: 'Jean-Baptiste Aka' },

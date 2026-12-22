@@ -16,13 +16,13 @@ export async function openImportModal(ctx: DemoContext): Promise<boolean> {
 		return false;
 	}
 	await action.click();
-	const modal = ctx.page.getByTestId('data-import-modal');
+	const modal = ctx.page.getByTestId('data-import-page');
 	return modal.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true).catch(() => false);
 }
 
 export async function waitForImportModal(ctx: DemoContext, timeoutMs = 15_000): Promise<boolean> {
 	return ctx.page
-		.getByTestId('data-import-modal')
+		.getByTestId('data-import-page')
 		.waitFor({ state: 'visible', timeout: timeoutMs })
 		.then(() => true)
 		.catch(() => false);
@@ -37,10 +37,9 @@ export async function uploadStudentImportFile(ctx: DemoContext): Promise<boolean
 }
 
 export async function closeImportModal(ctx: DemoContext): Promise<boolean> {
-	await ctx.page.keyboard.press('Escape');
-	await ctx.page.waitForTimeout(400);
+	await ctx.page.goto(ctx.base + '/configuration/tools');
 	const hidden = await ctx.page
-		.getByTestId('data-import-modal')
+		.getByTestId('data-import-page')
 		.waitFor({ state: 'hidden', timeout: 5_000 })
 		.then(() => true)
 		.catch(() => false);

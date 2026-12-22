@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import ExcelJS from 'exceljs';
 import { chromium } from 'playwright';
 import { ensurePlaywrightChromium } from '../../scripts/playwright-browsers';
 import { waitForResolvedAcademicYearId } from '../../scripts/qa-harness-ui';
@@ -44,11 +45,59 @@ try {
 	const types = process.env.EDAYA_IMPORT_PROGRESS_ONLY === 'true'
 		? ['students'] as const
 		: (Object.keys(IMPORT_SCENARIOS) as (keyof typeof IMPORT_SCENARIOS)[])
-			.filter(type => type === 'students' || !provisionedActions.has(IMPORT_SCENARIOS[type]));
+			.filter(type => process.env.EDAYA_IMPORT_ALL_TYPES === 'true' || type === 'students' || !provisionedActions.has(IMPORT_SCENARIOS[type]));
 	for (const type of types) {
 		console.log(await exerciseImport(page, base, type, entities));
 	}
+	if (process.env.EDAYA_IMPORT_ALL_TYPES === 'true') {
+		await page.getByTestId('import-new').click();
+		await page.getByTestId('import-type-students').click();
+		const prefix = crypto.randomUUID().slice(0, 8);
+		const source = (i: number) => ({
+			name: `students-${i}.csv`,
+			mimeType: 'text/csv',
+			buffer: Buffer.from(`first_name;last_name;identifier;class_name\nAya;Essai;${prefix}-${i}-1;\nAwa;Essai;${prefix}-${i}-2;unknown-${prefix}\n`),
+		});
+		const progress = (state: string, blocked: number) => page.locator(`[data-testid="import-progress"][data-state="${state}"][data-blocked="${blocked}"]`).waitFor({ timeout: 60000 });
+		await page.getByTestId('import-file-input').setInputFiles([source(1), source(2)]);
+		await page.getByTestId('import-upload').click();
+		await progress('validated', 2);
+		assert.equal(await page.getByTestId('import-row').count(), 2);
+		await page.getByTestId('import-continue').click();
+		await page.getByTestId('import-confirm').click();
+		await progress('completed', 2);
+		assert.equal(await page.getByTestId('import-progress').getAttribute('data-created'), '2');
+		await page.getByTestId('import-retry').click();
+		await progress('validated', 2);
+		const download = page.waitForEvent('download');
+		await page.getByTestId('import-download-issues').click();
+		const book = new ExcelJS.Workbook();
+		await book.xlsx.readFile(await (await download).path());
+		const sheet = book.worksheets[0]!;
+		assert.equal(sheet.rowCount, 3, 'Only the two blocked rows should be exported');
+		const column = (sheet.getRow(1).values as ExcelJS.CellValue[]).indexOf('class_name');
+		assert(column > 0);
+		for (const row of [2, 3]) {
+			const cell = sheet.getCell(row, column);
+			assert.equal(cell.value, `unknown-${prefix}`);
+			cell.value = '';
+		}
+		await page.getByTestId('import-open-corrections').click();
+		await page.getByTestId('import-correction-input').setInputFiles({
+			name: 'corrections.xlsx',
+			mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+			buffer: Buffer.from(await book.xlsx.writeBuffer()),
+		});
+		await page.getByTestId('import-apply').click();
+		await progress('validated', 0);
+		await page.getByTestId('import-continue').click();
+		await page.getByTestId('import-confirm').click();
+		await progress('completed', 0);
+		assert.equal(await page.getByTestId('import-progress').getAttribute('data-created'), '4');
+		console.log('Two-file partial import, correction workbook and retry passed.');
+	}
 	await exerciseImportProgress(page, artifacts);
+	await page.getByTestId('import-progress').waitFor();
 	await page.screenshot({ path: resolve(artifacts, 'import-desktop.png'), fullPage: true });
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.screenshot({ path: resolve(artifacts, 'import-mobile.png'), fullPage: true });
