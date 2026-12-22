@@ -73,7 +73,6 @@ export interface ContextItem {
 type RouteId = Parameters<typeof appPath>[0];
 
 const SCHOOL_ICONS: Record<string, LucideIcon> = {
-	administration: Shield,
 	personal: Mail,
 	marksReview: ClipboardCheck,
 	messages: Mail,
@@ -105,6 +104,7 @@ const FINANCE_ICONS: Record<string, LucideIcon> = {
 
 const CONFIG_ICONS: Record<string, LucideIcon> = {
 	school: Building2,
+	schoolPreferences: Settings2,
 	academic: CalendarRange,
 	periodGrid: CalendarClock,
 	structure: Layers,
@@ -120,7 +120,6 @@ const CONFIG_ICONS: Record<string, LucideIcon> = {
 };
 
 const SCHOOL_ROUTES: Record<string, RouteId> = {
-	administration: '/(app)/school/administration',
 	personal: '/(app)/account/inbox/[[id]]',
 	messages: '/(app)/school/messages/[[id]]',
 	marksReview: '/(app)/school/corrections',
@@ -143,6 +142,7 @@ const FINANCE_ROUTES: Record<string, RouteId> = {
 
 const CONFIG_ROUTES: Record<string, RouteId> = {
 	school: '/(app)/configuration/school',
+	schoolPreferences: '/(app)/configuration/school-preferences',
 	academic: '/(app)/configuration/academic',
 	periodGrid: '/(app)/configuration/period-grid',
 	structure: '/(app)/configuration/structure',
@@ -236,7 +236,9 @@ export function isDashboardPath(pathname: string): boolean {
 	return pathname === '/dashboard' || pathname.startsWith('/dashboard/');
 }
 
-export function getModuleFromPath(pathname: string): ModuleKey {
+export function getModuleFromPath(pathname: string): ModuleKey | null {
+	if (pathname === '/account/school-ownership')
+		return null;
 	if (/^\/(?:account\/inbox|school\/(?:messages|corrections))(?:\/|$)/.test(pathname))
 		return 'inbox';
 	if (isDashboardPath(pathname))

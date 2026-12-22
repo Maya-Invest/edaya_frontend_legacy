@@ -105,9 +105,11 @@ test('W27 Administration and tools', async ({ scenario }) => {
   checkpoint('web.configuration.family-feedback-templates.direct')
   await visit('/configuration/notification-log', /Notification log/i)
   checkpoint('web.configuration.notification-log.navigation')
-  await visit('/school/administration', /School administration/i)
+  await visit('/configuration/school-preferences', /Effective preferences/i)
   checkpoint('web.administration.school.direct')
-  await visit('/support', /School administration/i)
+  await visit('/account/school-ownership', /Invite a new owner/i)
+  checkpoint('web.administration.ownership.direct')
+  await visit('/support', /Open support case/i)
   checkpoint('web.administration.support.direct')
 })
 

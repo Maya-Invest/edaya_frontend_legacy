@@ -84,7 +84,7 @@
 	{#if desktop.current}<div class="relative h-full shrink-0" style:width={shellContext.sidebarOpen ? '256px' : '56px'}><AppSidebar hierarchy={[]} studentCount={0} guardianCount={0} staffCount={0} teacherCount={0} /></div>
 	{:else}<MobileSidebar bind:open={mobileOpen} hierarchy={[]} studentCount={0} guardianCount={0} staffCount={0} teacherCount={0} />{/if}
 	<main class="min-w-0 flex-1">
-		<AppHeader bind:height={headerHeight} {actor} navigationOpen={desktop.current ? shellContext.sidebarOpen : mobileOpen} {profileOpen} onToggleNavigation={toggleNavigation} onOpenProfile={() => profileOpen = true} />
+		<AppHeader bind:height={headerHeight} {actor} schoolId={authSession.schoolId} canTransfer={authSession.schoolId === 'school'} navigationOpen={desktop.current ? shellContext.sidebarOpen : mobileOpen} {profileOpen} onToggleNavigation={toggleNavigation} onOpenProfile={() => profileOpen = true} />
 		<div class="space-y-4 p-4">
 		<Label for="fixture-draft">Fixture draft</Label><Input id="fixture-draft" bind:value={draft} />
 		<Button data-testid="seed-cache" onclick={() => { setPageQueryCache('/fixture', { status: 'ready', items: [{ id: 'old-scope' }] }); cacheVersion++; }}>Seed read cache</Button>

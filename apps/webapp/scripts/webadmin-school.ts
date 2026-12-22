@@ -47,7 +47,7 @@ export async function exerciseSchoolInvitation(browser: Browser, admin: Page, ap
 		await admin.keyboard.press('Escape');
 		await admin.getByRole('dialog').waitFor({ state: 'hidden' });
 		await page.goto(`${base}/school/administration`);
-		await page.getByRole('heading', { name: /School administration|Administration de l’école/i }).waitFor();
+		await page.getByRole('heading', { name: /School preferences|Préférences de l’école/i }).waitFor();
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.getByRole('button', { name: /Edit channels|Modifier les canaux/ }).click();
 		assert(await page.getByRole('dialog').getByRole('checkbox', { name: /WhatsApp/ }).isDisabled());
@@ -59,7 +59,8 @@ export async function exerciseSchoolInvitation(browser: Browser, admin: Page, ap
 		await page.getByRole('dialog').locator('select').first().selectOption('false');
 		await page.getByRole('dialog').getByRole('button', { name: /save|enregistrer/i }).click();
 		await page.getByRole('dialog').waitFor({ state: 'hidden' });
-		await page.getByRole('button', { name: /^(Ownership|Propriété)$/ }).click();
+		await page.getByTestId('user-menu').click();
+		await page.getByTestId('user-menu-ownership').click();
 		await page.getByRole('button', { name: /Invite a new owner|Inviter un nouveau propriétaire/i }).click();
 		await page.getByLabel(/New owner email|Courriel du nouveau propriétaire/).fill('next-owner@edaya.test');
 		await page.getByRole('dialog').getByRole('button', { name: /save|enregistrer/i }).click();

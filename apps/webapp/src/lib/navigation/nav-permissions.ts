@@ -78,11 +78,20 @@ export function findNavItemForPath(pathname: string, classId?: string): NavItemD
 	return null;
 }
 
+export function canAccessSchoolOwnership(grants: ActionGrantsSnapshot | null, schoolId?: string | null): boolean {
+	if (!schoolId || !grants)
+		return false;
+	const ownerGrants = grants.filter(grant => grant.source === 'owner' && grant.scopes.some(scope => scope.kind === 'school'));
+	return checkAnyPermission(ownerGrants, ['ACCESS_CONTROL_MANAGE'], { schoolId });
+}
+
 export function canAccessPath(
 	pathname: string,
 	grants: ActionGrantsSnapshot | null,
 	ctx: NavPermissionContext = {},
 ): boolean {
+	if (pathnameMatchesItem(pathname, '/account/school-ownership'))
+		return canAccessSchoolOwnership(grants, ctx.schoolId);
 	if (pathname.replace(/\/$/, '') === '/configuration/tools') {
 		return filterNavItems(NAV_MODULE_DEFS.tools, grants, ctx).length > 0;
 	}

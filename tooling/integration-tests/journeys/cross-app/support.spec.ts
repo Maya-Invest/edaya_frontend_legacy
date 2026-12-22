@@ -5,7 +5,6 @@ test.use({ seed: 'staff' })
 test('X04 support request, owner consent, limited read and revocation', async ({ scenario }) => {
   const admin = await operator(scenario)
   const owner = await signIn(scenario)
-  const base = scenario.staff
   const subject = 'Owner consent browser case'
   const saveOwner = async (path: string) => {
     const response = owner.waitForResponse(r => r.url().endsWith(path) && r.request().method() === 'POST')
@@ -15,7 +14,9 @@ test('X04 support request, owner consent, limited read and revocation', async ({
     await owner.getByRole('dialog').waitFor({ state: 'hidden' })
     return result.json()
   }
-  await owner.goto(`${base}/school/administration?tab=support`)
+  await owner.getByTestId('user-menu').click()
+  await owner.getByTestId('user-menu-support').click()
+  await expect(owner).toHaveURL(url => url.pathname === '/support' && url.searchParams.has('schoolId'))
   await owner.getByRole('button', { name: /Open support case|Ouvrir un dossier d’assistance/i }).click()
   await owner.getByLabel(/^(Subject|Objet)$/).fill(subject)
   await owner.getByLabel('Description', { exact: true }).fill('Verify consent and minimal support during suspension')

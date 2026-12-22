@@ -76,6 +76,7 @@ export const ROUTE_REDIRECTS: Record<string, string> = {
 	'/configuration/report-cards/:id?': '/configuration/structure/subjects',
 	'/configuration/other/grade-scales': '/configuration/grade-scales',
 	'/school/marks-review': '/school/corrections?workflow=grades',
+	'/school/administration': '/configuration/school-preferences',
 	'/': '/login',
 	'/login/demo': '/login',
 	'/onboarding': '/onboarding?step=1',
@@ -106,6 +107,7 @@ export const ROUTE_REDIRECTS: Record<string, string> = {
 };
 
 export const LEGACY_ROUTES = new Set([
+	'/school/administration',
 	'/configuration/report-cards/:id?',
 	'/school/staff/:id?/assignments',
 	'/configuration/subjects',
@@ -334,6 +336,7 @@ export const SIDEBAR_HREFS: readonly SidebarHref[] = [
 	...navDefsToSidebar('Classes', CLASS_NAV_DEFS),
 	...navDefsToSidebar('Finance', FINANCE_NAV_DEFS),
 	...navDefsToSidebar('Configuration', CONFIG_NAV_DEFS),
+	{ module: 'Configuration', labelKey: 'config.tools', href: '/configuration/tools' },
 	{ module: 'Dashboard', labelKey: 'nav.dashboard', href: '/dashboard' },
 ];
 

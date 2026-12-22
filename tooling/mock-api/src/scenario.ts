@@ -361,7 +361,7 @@ export function createScenario(seed: 'empty' | 'staff' | 'settings' | 'mfa' | 'i
       case '/core/entities/academic-periods/list': return ok(scope.academic.periods)
       case `/core/entities/schools/${scope.provision.schoolId}`: return ok(scope.academic.school)
       case '/core/authorization/effective-grants':
-        return ok({ kind: 'staff', actorId: scope.staff.id, schoolId: scope.staff.schoolId, assuranceLevel: 'verified', grants: scope.permissions.map(permission => ({ permission, scopes: [{ kind: 'school' }], source: 'owner' })) })
+        return ok({ kind: 'staff', actorId: scope.staff.id, schoolId: scope.staff.schoolId, assuranceLevel: 'verified', grants: scope.permissions.map(permission => ({ permission, scopes: [{ kind: 'school' }], source: actor === owner ? 'owner' : 'manual' })) })
       case `/core/entities/staff-members/${scope.staff.id}`: return ok(scope.staff)
       case '/core/onboarding/account-status': return ok(scope.provision.status)
       case '/core/queries/get-academic-context': return ok(scope.academic)

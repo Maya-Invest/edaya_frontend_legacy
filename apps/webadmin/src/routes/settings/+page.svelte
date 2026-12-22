@@ -51,8 +51,8 @@
 			</p>
 			<p>
 				{t(
-					'School-specific preferences are managed in the school app: School administration → Preferences. Schools can inherit, enable when allowed, or disable automatic invitations and teacher codes.',
-					'Les préférences propres à une école se gèrent dans l’application école : Administration de l’école → Préférences. Les écoles peuvent hériter, activer lorsque permis ou désactiver les invitations automatiques et les codes enseignant.',
+					'In the school app, open Configuration → School preferences. Schools can inherit, enable when allowed, or disable automatic invitations and teacher codes.',
+					'Dans l’application école, ouvrez Configuration → Préférences de l’école. Les écoles peuvent hériter, activer lorsque permis ou désactiver les invitations automatiques et les codes enseignant.',
 				)}
 			</p>
 		</aside>

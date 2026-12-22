@@ -21,6 +21,19 @@ function address(id: string) {
 	return new URL(endpoint.replace('[classId]', context.classId).replace(/\[\w+\]/g, 'record-2'), origin);
 }
 
+test('only an active school owner can open school ownership from Account', () => {
+	const path = '/account/school-ownership';
+	const owner = { permission: 'ACCESS_CONTROL_MANAGE', scopes: [{ kind: 'school' }], source: 'owner' } satisfies ActionGrantsSnapshot[number];
+	expect(findNavItemForPath('/school/administration')).toBeNull();
+	expect(findNavItemForPath(path)).toBeNull();
+	expect(NAV_MODULE_DEFS.configuration[1]?.href).toBe('/configuration/school-preferences');
+	expect(canAccessPath(path, grants, context)).toBe(false);
+	expect(canAccessPath(path, [owner], {})).toBe(false);
+	expect(canAccessPath(path, [owner], context)).toBe(true);
+	expect(canAccessPath(path, [{ ...owner, endsAt: '2020-01-01T00:00:00Z' }], context)).toBe(false);
+	expect(canAccessPath(path, [{ ...owner, scopes: [{ kind: 'student', studentId: 'a' }] }], context)).toBe(false);
+});
+
 test('sidebar web.scenario.0400', () => {
 	const url = address('web.scenario.0400');
 	const tools = NAV_MODULE_DEFS.tools;
@@ -63,7 +76,7 @@ for (const [id, expected] of [
 	['web.scenario.0406', 'config.structure'],
 	['web.configuration.family-feedback-templates.sidebar', 'config.familyFeedbackTemplates'],
 	['web.configuration.notification-log.sidebar', 'config.notificationLog'],
-	['web.administration.school.sidebar', 'school.administration'],
+	['web.administration.school.sidebar', 'config.schoolPreferences'],
 ] as const) {
 	test(`sidebar ${id}`, () => {
 		const url = address(id);

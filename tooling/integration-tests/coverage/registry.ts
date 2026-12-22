@@ -102,6 +102,7 @@ const candidates: Record<string, { journey: string, checkpoints: string[] }> = {
   'web.scenario.0397': { journey: 'W27', checkpoints: ['web.scenario.0397'] },
   'web.configuration.family-feedback-templates.direct': { journey: 'W27', checkpoints: ['web.configuration.family-feedback-templates.direct'] },
   'web.configuration.notification-log.navigation': { journey: 'W27', checkpoints: ['web.configuration.notification-log.navigation'] },
+  'web.administration.ownership.direct': { journey: 'W27', checkpoints: ['web.administration.ownership.direct'] },
   'web.administration.school.direct': { journey: 'W27', checkpoints: ['web.administration.school.direct'] },
   'web.administration.support.direct': { journey: 'W27', checkpoints: ['web.administration.support.direct'] },
   'web.scenario.0202': { journey: 'W28', checkpoints: ['web.scenario.0202'] },

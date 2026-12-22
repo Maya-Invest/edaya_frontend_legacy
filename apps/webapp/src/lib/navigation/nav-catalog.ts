@@ -23,7 +23,6 @@ export const INBOX_NAV_DEFS: NavItemDefinition[] = [
 ];
 
 export const SCHOOL_NAV_DEFS: NavItemDefinition[] = [
-	{ key: 'administration', labelKey: 'school.administration', href: '/school/administration', permissions: ['ACCESS_CONTROL_MANAGE'] },
 	{
 		key: 'students',
 		labelKey: 'school.students',
@@ -135,6 +134,12 @@ export const CONFIG_NAV_DEFS: NavItemDefinition[] = [
 		labelKey: 'config.school',
 		href: '/configuration/school',
 		permissions: ['SCHOOL_LIFECYCLE_MANAGE', 'SCHOOL_STRUCTURE_READ'],
+	},
+	{
+		key: 'schoolPreferences',
+		labelKey: 'config.schoolPreferences',
+		href: '/configuration/school-preferences',
+		permissions: ['ACCESS_CONTROL_MANAGE'],
 	},
 	{
 		key: 'academic',

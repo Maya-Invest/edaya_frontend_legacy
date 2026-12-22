@@ -1,11 +1,12 @@
 <script lang="ts">
 	import type { AccountActor } from '$lib/auth/account-actor';
+	import { resolve } from '$app/paths';
 	import { academicContext } from '$lib/academic/context.svelte';
 	import LanguageSelector from '$lib/components/layout/LanguageSelector.svelte';
 	import PersonAvatar from '$lib/components/school/shared/PersonAvatar.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { t } from '$lib/i18n';
-	import { Bell, ChevronDown, LogOut, PanelLeft, PanelLeftClose, Shield, User } from '$lib/icons';
+	import { Bell, ChevronDown, Crown, HeartHandshake, LogOut, PanelLeft, PanelLeftClose, Shield, User } from '$lib/icons';
 	import { getDirtyWork } from '$lib/interaction/dirty-work.svelte';
 	import { cn } from '$lib/utils';
 
@@ -14,6 +15,8 @@
 	let {
 		height = $bindable(),
 		actor,
+		schoolId,
+		canTransfer,
 		navigationOpen,
 		profileOpen,
 		onToggleNavigation,
@@ -22,6 +25,8 @@
 	}: {
 		height?: number;
 		actor: AccountActor;
+		schoolId: string | null;
+		canTransfer: boolean;
 		navigationOpen: boolean;
 		profileOpen: boolean;
 		onToggleNavigation: () => void;
@@ -127,7 +132,7 @@
 					role="menu"
 					data-testid="user-menu-dropdown"
 					style:translate={`${popupOffset}px 0`}
-					class="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-2xl border border-border bg-card shadow-panel animate-fade-in"
+					class="absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-5rem)] w-56 overflow-y-auto rounded-2xl border border-border bg-card shadow-panel animate-fade-in"
 				>
 					<div class="border-b border-border/70 px-4 py-2.5">
 						<p class="truncate text-xs font-semibold text-foreground">{actor.name}</p>
@@ -146,6 +151,16 @@
 							<Shield class="h-4 w-4 text-muted-foreground" />
 							<span>{$t('account.settings.tab.security')}</span>
 						</button>
+						{#if canTransfer}
+							<a role="menuitem" data-testid="user-menu-ownership" href={resolve('/account/school-ownership')} onclick={() => menuOpen = false} class="flex w-full items-center gap-2.5 px-4 py-2 text-sm text-foreground transition-colors hover:bg-secondary/60">
+								<Crown class="h-4 w-4 shrink-0 text-muted-foreground" />
+								<span>{$t('account.schoolOwnership')}</span>
+							</a>
+						{/if}
+						<a role="menuitem" data-testid="user-menu-support" href={resolve('/support') + (schoolId ? `?schoolId=${encodeURIComponent(schoolId)}` : '')} onclick={() => menuOpen = false} class="flex w-full items-center gap-2.5 px-4 py-2 text-sm text-foreground transition-colors hover:bg-secondary/60">
+							<HeartHandshake class="h-4 w-4 shrink-0 text-muted-foreground" />
+							<span>{$t('account.support')}</span>
+						</a>
 					</div>
 					{#if onLogout}
 						<div class="border-t border-border/70 py-1">

@@ -1,5 +1,10 @@
 [
   {
+    "surface": "/school/administration",
+    "kind": "redirect",
+    "reason": "The previous tabs redirect to school preferences, ownership and support."
+  },
+  {
     "surface": "/account_linking/:role/:token",
     "kind": "redirect",
     "reason": "Redirect has no independent view; capture its destination."
