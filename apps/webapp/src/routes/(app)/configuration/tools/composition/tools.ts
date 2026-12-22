@@ -19,6 +19,7 @@ export function composeTools(): ToolsDependencies {
 		loadSchool: id => fetchSchoolById(getBrowserSchoolClient(), id),
 		updateDefaults: updateSchoolTimetableDefaultsMutation,
 		imports: {
+			workbook: () => import('../adapters/import-workbook'),
 			service: importService(() => getBrowserSchoolClient().imports, {
 				...browserImportFiles,
 				limitMessage: () => get(t)('durableImport.fileLimit'),

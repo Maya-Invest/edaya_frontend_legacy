@@ -21,6 +21,7 @@ function createState(api: Partial<ImportPort>, errors: string[] = [], overrides:
 		translate: key => key,
 	});
 	return new DataImportState({
+		workbook: () => import('../../../../../src/routes/(app)/configuration/tools/adapters/import-workbook'),
 		service: importService(() => port, {
 			encode: browserImportFiles.encode,
 			limitMessage: () => 'durableImport.fileLimit',

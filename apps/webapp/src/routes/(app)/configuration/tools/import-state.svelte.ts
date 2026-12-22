@@ -1,7 +1,7 @@
 import type { runMutation } from '$lib/api/mutations/run-mutation';
 import type { components } from '$lib/api/schema';
 import type { PageLoadState } from '$lib/page/load-state';
-import type { Replacement } from './application/import-corrections';
+import type { Cells, Replacement } from './application/import-corrections';
 import type { ImportRow } from './application/import-review';
 import type { importService } from './application/imports';
 import { SvelteMap } from 'svelte/reactivity';
@@ -15,7 +15,15 @@ export type ImportMode = Batch['defaultOnExisting'];
 export type DurableImportType = Detail['files'][number]['type'];
 const IMPORT_VERSIONS = ['students', 'guardians', 'teachers', 'staff', 'subjects', 'planning', 'enrollments', 'billing', 'payments'] as const;
 
+interface Workbook {
+	countSourceRows: (file: File) => Promise<number>;
+	readCorrections: (files: File[]) => Promise<Cells[]>;
+	saveCorrections: (rows: Cells[], format: 'csv' | 'xlsx', current: () => boolean) => Promise<void>;
+	writeTable: (rows: Cells[], name: string, external: boolean) => Promise<File>;
+}
+
 export interface ImportDependencies {
+	workbook: () => Promise<Workbook>;
 	service: ReturnType<typeof importService>;
 	runMutation: typeof runMutation;
 	translate: (key: string) => string;
@@ -387,9 +395,14 @@ export class DataImportState {
 		}
 	}
 
+	async countSourceRows(file: File) {
+		const workbook = await this.dependencies.workbook();
+		return workbook.countSourceRows(file);
+	}
+
 	downloadSelection(rows: ImportRow[], format: 'csv' | 'xlsx') {
 		return this.transfer(async (detail, current) => {
-			const { saveCorrections } = await import('./adapters/import-workbook');
+			const { saveCorrections } = await this.dependencies.workbook();
 			const selection = correctionRows(detail, rows, this.dependencies.translate('guided.noClass'));
 			if (current() && selection.length)
 				await saveCorrections(selection, format, current);
@@ -399,7 +412,7 @@ export class DataImportState {
 	prepareCorrections(files: File[]) {
 		this.discardCorrections();
 		return this.transfer(async (detail, current) => {
-			const { readCorrections } = await import('./adapters/import-workbook');
+			const { readCorrections } = await this.dependencies.workbook();
 			const changes = await readCorrections(files);
 			if (!current())
 				return;
@@ -416,7 +429,7 @@ export class DataImportState {
 		const plan = this.corrections;
 		this.transferring = true;
 		try {
-			const { writeTable } = await import('./adapters/import-workbook');
+			const { writeTable } = await this.dependencies.workbook();
 			const uploads = [];
 			for (const part of plan) {
 				const file = await writeTable(part.rows, part.file.fileName, false);

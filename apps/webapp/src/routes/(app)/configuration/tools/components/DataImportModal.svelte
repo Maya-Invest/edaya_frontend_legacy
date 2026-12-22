@@ -137,7 +137,7 @@
 			}
 			if (!pendingUploads.some(item => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) {
 				pendingUploads.push(file);
-				void import('../adapters/import-workbook').then(module => module.countSourceRows(file)).then((n) => {
+				void importState.countSourceRows(file).then((n) => {
 					if (pendingUploads.includes(file))
 						rowCounts.set(file, n);
 				}).catch(() => {
