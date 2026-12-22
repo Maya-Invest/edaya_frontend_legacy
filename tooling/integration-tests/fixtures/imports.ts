@@ -41,8 +41,8 @@ export async function executeImport(page: Page) {
   await page.getByTestId('import-confirm').click()
   const progress = page.getByTestId('import-progress')
   await expect(progress).toHaveAttribute('data-state', 'running')
-  // The refresh action becomes available once the confirmation read scheduled polling.
-  await expect(page.getByTestId('form-modal').getByRole('button', { name: /^(Refresh|Actualiser)$/ })).toBeEnabled()
+  // Wait for the confirmation read to schedule polling before advancing the clock.
+  await expect(progress.getByRole('button', { name: /^(Refresh|Actualiser)$/ })).toBeEnabled()
   const [poll] = await Promise.all([
     page.waitForResponse(res => res.url().endsWith('/imports/status') && res.request().method() === 'POST'),
     page.clock.fastForward(3000),
