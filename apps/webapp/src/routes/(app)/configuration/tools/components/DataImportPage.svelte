@@ -2,18 +2,16 @@
 	import type { ImportTypeKey } from '$lib/import/catalog/types';
 	import type { ImportMode } from '../import-state.svelte';
 	import type { ImportWorkflowStep } from '../lib/tools-workflow';
-	import { base } from '$app/paths';
 	import { page as route } from '$app/stores';
 	import { academicContext } from '$lib/academic/context.svelte';
 	import { authSession } from '$lib/auth/session.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import DataState from '$lib/components/ui/DataState.svelte';
-	import * as Dialog from '$lib/components/ui/dialog';
 	import InfiniteList from '$lib/components/ui/InfiniteList.svelte';
 	import SelectField from '$lib/components/ui/SelectField.svelte';
 	import TaskSteps from '$lib/components/ui/TaskSteps.svelte';
 	import { locale, t } from '$lib/i18n';
-	import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, Check, CloudUpload, Download, FileSpreadsheet, FileUp, FolderOpen, History, Info, PencilLine, Plus, School, X } from '$lib/icons';
+	import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, Check, CloudUpload, Download, FileSpreadsheet, FileUp, FolderOpen, History, Info, PencilLine, Plus, X } from '$lib/icons';
 	import { getImportTypeDefinition } from '$lib/import/catalog/import-types';
 	import { getDirtyWork } from '$lib/interaction/dirty-work.svelte';
 	import { onDestroy, untrack } from 'svelte';
@@ -27,8 +25,7 @@
 	import ImportSearch from './ImportSearch.svelte';
 	import './guided-import.css';
 
-	let { open = $bindable(false), step = 'settings', importType = 'students', onStepChange, onInvalidStep }: {
-		open?: boolean;
+	const { step = 'settings', importType = 'students', onStepChange, onInvalidStep }: {
 		step?: string;
 		importType?: ImportTypeKey;
 		onStepChange?: (step: ImportWorkflowStep) => void;
@@ -54,6 +51,7 @@
 	let settingsIdentity: string | undefined;
 	let settingsBaseline = $state('');
 	let previousScope = '';
+	let mounted = true;
 	let previousTarget: string | null = null;
 	const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	function dateLabel(value: string) {
@@ -67,7 +65,7 @@
 	const finished = $derived(detail && ['completed', 'cancelled'].includes(detail.batch.state));
 	const busy = $derived(importState.busy || importState.transferring);
 	const totals = $derived(reviewCounts(detail ? activeRows(detail) : []));
-	const settingsDirty = $derived(open && settingsBaseline !== '' && draftSignature() !== settingsBaseline);
+	const settingsDirty = $derived(settingsBaseline !== '' && draftSignature() !== settingsBaseline);
 	const dirty = $derived(settingsDirty || pendingUploads.length > 0 || importState.corrections.length > 0);
 	const typeLabel = (key: ImportTypeKey) => $t(key === 'teacher_assignments' ? 'guided.assignments' : getImportTypeDefinition(key).labelKey);
 	const selectedType = $derived(files[0]?.type ?? importType);
@@ -180,7 +178,7 @@
 				next = 'preview';
 		}
 		finally {
-			if (open && importState.detail?.batch.id === batch.id) {
+			if (mounted && importState.detail?.batch.id === batch.id) {
 				if (!existing)
 					page.selectImportBatch(batch.id, next, type);
 				else if (next === 'preview')
@@ -202,7 +200,7 @@
 	$effect(() => {
 		const scope = JSON.stringify([authSession.schoolId, authSession.subjectId, authSession.userId, academicContext.yearId, academicContext.scopeGeneration, authSession.grants]);
 		const batchId = page.modals.target;
-		if (!open || !authSession.schoolId || !authSession.subjectId) {
+		if (!authSession.schoolId || !authSession.subjectId) {
 			importState.disconnect();
 			editor = reports = uploadCorrections = false;
 			query = '';
@@ -220,7 +218,7 @@
 	});
 
 	$effect(() => {
-		if (!open || busy || stage === 'settings' || stage === 'history' || workingStatus !== 'ready')
+		if (busy || stage === 'settings' || stage === 'history' || workingStatus !== 'ready')
 			return;
 		if (!page.modals.target) {
 			if (stage !== 'files')
@@ -242,7 +240,7 @@
 
 	$effect(() => {
 		const batch = detail?.batch;
-		const identity = JSON.stringify([open, authSession.schoolId, academicContext.scopeGeneration, importType, batch?.id]);
+		const identity = JSON.stringify([authSession.schoolId, academicContext.scopeGeneration, importType, batch?.id]);
 		const year = batch?.academicYearId ?? academicContext.yearId;
 		const incoming = JSON.stringify([year, batch?.defaultOnExisting ?? 'M', batch?.enrollmentEffectiveDate ?? '']);
 		untrack(() => {
@@ -256,8 +254,6 @@
 		});
 	});
 
-	const actor = $derived(authSession.accountActor);
-	const school = $derived(authSession.school?.shortName?.trim() || authSession.activeStaffMembership?.schoolShortName || authSession.activeStaffMembership?.schoolName);
 	const year = $derived(academicContext.years.find(item => item.id === yearId)?.label ?? '');
 	const student = $derived(selectedType === 'students');
 	const title = $derived(stage === 'settings' ? $t('import.card.title') : stage === 'history' ? $t('durableImport.history') : student ? $t('guided.title') : $t('guided.other', { type: typeLabel(selectedType) }));
@@ -278,15 +274,18 @@
 	}
 	const unregister = dirtyWork?.register({
 		retainsDraft: destination => retainsImportDraft($route.url, destination),
-		isDirty: () => open && dirty,
+		isDirty: () => dirty,
 		discard: resetDraft,
 	});
-	onDestroy(() => unregister?.());
+	onDestroy(() => {
+		mounted = false;
+		unregister?.();
+	});
 
 	$effect(() => {
-		if (open && heading && stage) {
+		if (heading && stage) {
 			const element = heading;
-			element.closest('[role="dialog"]')?.scrollTo(0, 0);
+			element.closest('[data-workspace-scroll]')?.scrollTo(0, 0);
 			element.focus({ preventScroll: true });
 			if (stage === 'settings')
 				query = '';
@@ -377,166 +376,142 @@
 	</div>
 {/snippet}
 
-<Dialog.Root {open} onOpenChange={(next) => {
-	if (!next)
-		leave(() => open = false);
-}}>
-	<Dialog.Content data-testid="form-modal" class="import-canvas inset-0 block h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 rounded-none border-0 p-0" onOpenAutoFocus={(event) => {
-		event.preventDefault();
-		heading?.focus();
-	}}>
-		<Dialog.Title class="sr-only">{title}</Dialog.Title>
-		<div class="guided-import" data-testid="data-import-modal">
-			<header>
-				<div class="top">
-					<div class="row">
-						<button type="button" aria-label={$t('common.close')} title={$t('common.close')} disabled={busy} onclick={() => leave(() => open = false)}>
-							<img class="logo" src={`${base}/brand/edaya-horizontal-couleur.svg`} alt="edaya" />
-						</button>
-						<span class="divider"></span>
-						<div class="row school"><School size={19} />{school}</div>
-					</div>
-					{#if actor}
-						<div class="row menu"><div class="identity"><b>{actor.name}</b><small>{$t(actor.subtitleKey)}</small></div><span class="user">{actor.initials}</span></div>
-					{/if}
-				</div>
-			</header>
-			<div class="wrap">
-				<div class="heading" class:catalogHead={stage === 'settings'}>
-					<div>
-						<h1 tabindex="-1" bind:this={heading}>{title}</h1>
-						<div class="muted row"><CalendarDays size={16} />{$t('durableImport.year')} {year.replace('—', '–')}</div>
-					</div>
-					{#if stage === 'settings'}
-						<ImportSearch bind:value={query} label={$t('guided.searchTypes')} />
-					{:else if stage === 'history'}
-						<button type="button" class="btn plain" onclick={catalog}><ArrowLeft size={17} />{$t('guided.back')}</button>
-					{:else}
-						<button type="button" class="btn plain" aria-label={$t('guided.history')} data-testid="import-history" disabled={busy} onclick={() => chooseStep('history')}><History size={17} />{$t('guided.history')}</button>
-					{/if}
-				</div>
-				{#if stage !== 'history'}
-					<TaskSteps guided label={$t('durableImport.stages')} steps={stages} current={stage} onSelect={chooseStep} />
-				{/if}
-				{#if notice || importState.mutationError}
-					<div class="feedback danger" role="alert"><AlertCircle size={17} />{notice || importState.mutationError}</div>
-				{/if}
-				{#if importState.savedRefreshFailed}<p role="status">{$t('mutation.savedRefreshFailed')}</p>{/if}
-				{#if detail && importState.error}<div role="alert" class="feedback danger">{importState.error}<Button variant="outline" onclick={() => importState.refresh()}>{$t('dataState.retry')}</Button></div>{/if}
-				<DataState status={workingStatus} errorMessage={importState.error} onRetry={() => { void importState.refresh(); }}>
-					{#if stage === 'settings'}
-						<ImportCatalog {query} allowed={page.allowedImportTabs} select={selectType} resumed={key => importState.drafts.has(key)} {busy} />
-					{:else if stage === 'files'}
-						<div class="layout">
-							<div class="card main">
-								<div class="pad">
-									<h2>{student ? $t('guided.studentFiles') : `${$t('durableImport.files')} · ${typeLabel(selectedType)}`}</h2>
-									<p>{$t('guided.uploadHint')}</p>
-									<div class="drop filePicker">
-										<div class="bigico"><CloudUpload size={30} /></div>
-										<h3>{$t('guided.drop')}</h3>
-										<p>{$t('guided.formats')}</p>
-										<span class="btn"><FolderOpen size={17} />{$t('guided.select')}</span>
-										<input data-testid="import-file-input" aria-label={$t('guided.select')} type="file" accept=".csv,.xlsx" multiple disabled={busy || running || Boolean(finished)}
-											onchange={(event) => {
-												addFiles(event.currentTarget.files);
-												event.currentTarget.value = '';
-											}} />
-									</div>
-									{#each files as file (file.fileId)}
-										<div class="fileline"><div class="file"><span class="sheet"><FileSpreadsheet size={24} /></span><div><strong>{file.fileName}</strong><small>{$t('guided.version', { n: file.revision })}</small></div></div></div>
-									{/each}
-									{#each pendingUploads as file (file)}
-										<div class="fileline">
-											<div class="file"><span class="sheet"><FileSpreadsheet size={24} /></span><div><strong>{file.name}</strong><small>{rowCounts.has(file) ? amount(rowCounts.get(file)!) : `${file.size.toLocaleString($locale)} B`}</small></div></div>
-											<button type="button" class="iconBtn" aria-label={`${$t('guided.remove')} ${file.name}`} disabled={busy} onclick={() => pendingUploads = pendingUploads.filter(item => item !== file)}><X size={17} /></button>
-										</div>
-									{/each}
-								</div>
-								{@render footer()}
-							</div>
-							<aside>
-								<section class="card pad">
-									<h3>{$t('guided.templates')} · {typeLabel(selectedType)}</h3>
-									<p>{$t(student ? 'guided.required' : 'guided.useTemplate')}</p>
-									<div class="actions">
-										<button type="button" class="link" data-testid="import-template-xlsx" onclick={() => importState.template(selectedType, 'xlsx')}><Download size={17} />{$t('guided.excel')}</button>
-										<button type="button" class="link" onclick={() => importState.template(selectedType, 'csv')}><Download size={17} />{$t('guided.csv')}</button>
-									</div>
-								</section>
-								{@render settings()}
-							</aside>
-						</div>
-					{:else if stage === 'history'}
-						<section class="card pad mt-6">
-							{#if importState.historyError}<p role="alert">{importState.historyError}</p><Button variant="outline" onclick={() => importState.loadHistory()}>{$t('dataState.retry')}</Button>{/if}
-							<InfiniteList hasMore={importState.hasOlder && !importState.historyError} loading={importState.loading} onLoadMore={() => { void importState.moreHistory(); }}>
-								<ul class="divide-y">
-									{#each importState.history as batch (batch.id)}
-										<li><button type="button" class="control-focus flex min-h-12 w-full flex-wrap items-center justify-between gap-2 py-3 text-left text-sm hover:text-primary" onclick={() => chooseBatch(batch.id)}>
-											<span>{dateLabel(batch.createdAt)} · {academicContext.years.find(year => year.id === batch.academicYearId)?.label ?? batch.academicYearId}</span>
-											<span>{$t(`durableImport.status.${batch.state}`)} · {batch.id.slice(0, 8)}</span>
-										</button></li>
-									{:else}<li>{$t(importState.loading ? 'durableImport.loading' : 'durableImport.empty')}</li>{/each}
-								</ul>
-							</InfiniteList>
-						</section>
-					{:else if detail}
-						<section data-testid="import-progress" data-state={detail.batch.state} data-created={detail.counts.created ?? 0} data-blocked={totals.errors}>
-							{#if importState.previewStale}<p role="status" class="callout orange">{$t('durableImport.previewStale')}</p>{/if}
-							{#key detail.batch.id + stage + detail.batch.revision}
-								<ImportRows {importState} {detail} {student} {amount} {settings} {footer} {openCorrections} review={stage === 'preview'} results={stage === 'results'} addFiles={() => chooseStep('files')} showReports={() => reports = true} />
-							{/key}
-						</section>
-					{/if}
-				</DataState>
+<div class="guided-import" data-testid="data-import-page">
+	<div class="wrap">
+		<div class="heading" class:catalogHead={stage === 'settings'}>
+			<div>
+				<h1 tabindex="-1" bind:this={heading}>{title}</h1>
+				<div class="muted row"><CalendarDays size={16} />{$t('durableImport.year')} {year.replace('—', '–')}</div>
 			</div>
-		</div>
-		<ImportDialog bind:open={uploadCorrections} title={$t('guided.reupload')}>
-			<p>{$t('guided.patchHint')}</p>
-			<div class="drop filePicker">
-				<div class="bigico"><FileUp size={28} /></div>
-				<h3>{$t('guided.dropFixes')}</h3>
-				<p>{$t('durableImport.fileLimit')}</p>
-				<span class="btn"><FolderOpen size={17} />{$t('guided.select')}</span>
-				<input type="file" multiple accept=".xlsx,.csv" disabled={busy} data-testid="import-correction-input" aria-label={$t('guided.select')}
-					onchange={event => receiveCorrections(event.currentTarget)} />
-			</div>
-			<div class="callout blue"><Info size={17} />{$t('guided.patchScope')}</div>
-		</ImportDialog>
-		<ImportDialog bind:open={editor} title={$t('guided.settingsTitle')}>
-			<p>{$t('guided.settingsHint')}</p>
-			<label class="setting">{$t('durableImport.year')}
-				<SelectField bind:value={editYear} disabled={!!detail || busy}>
-					{#each academicContext.years as item (item.id)}<option value={item.id}>{item.label}</option>{/each}
-				</SelectField>
-			</label>
-			<label class="setting">{$t(student ? 'guided.existing' : 'durableImport.mode')}
-				<SelectField data-testid="import-mode" bind:value={editMode} disabled={busy}>
-					<option value="M">{$t('guided.merge')}</option><option value="S">{$t('durableImport.skip')}</option><option value="O">{$t('durableImport.overwrite')}</option>
-				</SelectField>
-			</label>
-			<small>{$t(`durableImport.modeHelp.${editMode}`)}</small>
-			{#if student}
-				<label class="setting">{$t('guided.date')}<small>{$t('guided.dateHelp')}</small>
-					<input data-testid="import-enrollment-date" type="date" bind:value={editDate} disabled={busy} />
-				</label>
-				<div class="callout blue"><Info size={17} />{$t('guided.hint.students')}</div>
+			{#if stage === 'settings'}
+				<ImportSearch bind:value={query} label={$t('guided.searchTypes')} />
+			{:else if stage === 'history'}
+				<button type="button" class="btn plain" onclick={catalog}><ArrowLeft size={17} />{$t('guided.back')}</button>
+			{:else}
+				<button type="button" class="btn plain" aria-label={$t('guided.history')} data-testid="import-history" disabled={busy} onclick={() => chooseStep('history')}><History size={17} />{$t('guided.history')}</button>
 			{/if}
-			<button type="button" class="link" disabled={!editYear || busy} onclick={() => importState.export(selectedType, editYear, 'xlsx')}><Download size={17} />{$t('durableImport.exportExisting')}</button>
-			<div class="end">
-				<button type="button" class="btn plain" data-testid="import-dismiss-settings" onclick={() => editor = false}>{$t('common.cancel')}</button>
-				<button type="button" class="btn" disabled={!editYear || busy} onclick={applySettings}>{$t('guided.save')}</button>
-			</div>
-		</ImportDialog>
-		<ImportDialog bind:open={reports} title={$t('durableImport.corrections')}>
-			{#each files as file (file.fileId)}
-				<div class="fileline">
-					<strong>{file.fileName}</strong>
-					<button type="button" class="link" data-testid="import-corrections-xlsx" onclick={() => importState.report(file.fileId)}>XLSX</button>
-					<button type="button" class="link" onclick={() => importState.report(file.fileId, 'csv')}>CSV</button>
+		</div>
+		{#if stage !== 'history'}
+			<TaskSteps guided label={$t('durableImport.stages')} steps={stages} current={stage} onSelect={chooseStep} />
+		{/if}
+		{#if notice || importState.mutationError}
+			<div class="feedback danger" role="alert"><AlertCircle size={17} />{notice || importState.mutationError}</div>
+		{/if}
+		{#if importState.savedRefreshFailed}<p role="status">{$t('mutation.savedRefreshFailed')}</p>{/if}
+		{#if detail && importState.error}<div role="alert" class="feedback danger">{importState.error}<Button variant="outline" onclick={() => importState.refresh()}>{$t('dataState.retry')}</Button></div>{/if}
+		<DataState status={workingStatus} errorMessage={importState.error} onRetry={() => { void importState.refresh(); }}>
+			{#if stage === 'settings'}
+				<ImportCatalog {query} allowed={page.allowedImportTabs} select={selectType} resumed={key => importState.drafts.has(key)} {busy} />
+			{:else if stage === 'files'}
+				<div class="layout">
+					<div class="card main">
+						<div class="pad">
+							<h2>{student ? $t('guided.studentFiles') : `${$t('durableImport.files')} · ${typeLabel(selectedType)}`}</h2>
+							<p>{$t('guided.uploadHint')}</p>
+							<div class="drop filePicker">
+								<div class="bigico"><CloudUpload size={30} /></div>
+								<h3>{$t('guided.drop')}</h3>
+								<p>{$t('guided.formats')}</p>
+								<span class="btn"><FolderOpen size={17} />{$t('guided.select')}</span>
+								<input data-testid="import-file-input" aria-label={$t('guided.select')} type="file" accept=".csv,.xlsx" multiple disabled={busy || running || Boolean(finished)}
+									onchange={(event) => {
+										addFiles(event.currentTarget.files);
+										event.currentTarget.value = '';
+									}} />
+							</div>
+							{#each files as file (file.fileId)}
+								<div class="fileline"><div class="file"><span class="sheet"><FileSpreadsheet size={24} /></span><div><strong>{file.fileName}</strong><small>{$t('guided.version', { n: file.revision })}</small></div></div></div>
+							{/each}
+							{#each pendingUploads as file (file)}
+								<div class="fileline">
+									<div class="file"><span class="sheet"><FileSpreadsheet size={24} /></span><div><strong>{file.name}</strong><small>{rowCounts.has(file) ? amount(rowCounts.get(file)!) : `${file.size.toLocaleString($locale)} B`}</small></div></div>
+									<button type="button" class="iconBtn" aria-label={`${$t('guided.remove')} ${file.name}`} disabled={busy} onclick={() => pendingUploads = pendingUploads.filter(item => item !== file)}><X size={17} /></button>
+								</div>
+							{/each}
+						</div>
+						{@render footer()}
+					</div>
+					<aside>
+						<section class="card pad">
+							<h3>{$t('guided.templates')} · {typeLabel(selectedType)}</h3>
+							<p>{$t(student ? 'guided.required' : 'guided.useTemplate')}</p>
+							<div class="actions">
+								<button type="button" class="link" data-testid="import-template-xlsx" onclick={() => importState.template(selectedType, 'xlsx')}><Download size={17} />{$t('guided.excel')}</button>
+								<button type="button" class="link" onclick={() => importState.template(selectedType, 'csv')}><Download size={17} />{$t('guided.csv')}</button>
+							</div>
+						</section>
+						{@render settings()}
+					</aside>
 				</div>
-			{/each}
-		</ImportDialog>
-	</Dialog.Content>
-</Dialog.Root>
+			{:else if stage === 'history'}
+				<section class="card pad mt-6">
+					{#if importState.historyError}<p role="alert">{importState.historyError}</p><Button variant="outline" onclick={() => importState.loadHistory()}>{$t('dataState.retry')}</Button>{/if}
+					<InfiniteList hasMore={importState.hasOlder && !importState.historyError} loading={importState.loading} onLoadMore={() => { void importState.moreHistory(); }}>
+						<ul class="divide-y">
+							{#each importState.history as batch (batch.id)}
+								<li><button type="button" class="control-focus flex min-h-12 w-full flex-wrap items-center justify-between gap-2 py-3 text-left text-sm hover:text-primary" onclick={() => chooseBatch(batch.id)}>
+									<span>{dateLabel(batch.createdAt)} · {academicContext.years.find(year => year.id === batch.academicYearId)?.label ?? batch.academicYearId}</span>
+									<span>{$t(`durableImport.status.${batch.state}`)} · {batch.id.slice(0, 8)}</span>
+								</button></li>
+							{:else}<li>{$t(importState.loading ? 'durableImport.loading' : 'durableImport.empty')}</li>{/each}
+						</ul>
+					</InfiniteList>
+				</section>
+			{:else if detail}
+				<section data-testid="import-progress" data-state={detail.batch.state} data-created={detail.counts.created ?? 0} data-blocked={totals.errors}>
+					{#if importState.previewStale}<p role="status" class="callout orange">{$t('durableImport.previewStale')}</p>{/if}
+					{#key detail.batch.id + stage + detail.batch.revision}
+						<ImportRows {importState} {detail} {student} {amount} {settings} {footer} {openCorrections} review={stage === 'preview'} results={stage === 'results'} addFiles={() => chooseStep('files')} showReports={() => reports = true} />
+					{/key}
+				</section>
+			{/if}
+		</DataState>
+	</div>
+</div>
+
+<ImportDialog bind:open={uploadCorrections} title={$t('guided.reupload')}>
+	<p>{$t('guided.patchHint')}</p>
+	<div class="drop filePicker">
+		<div class="bigico"><FileUp size={28} /></div>
+		<h3>{$t('guided.dropFixes')}</h3>
+		<p>{$t('durableImport.fileLimit')}</p>
+		<span class="btn"><FolderOpen size={17} />{$t('guided.select')}</span>
+		<input type="file" multiple accept=".xlsx,.csv" disabled={busy} data-testid="import-correction-input" aria-label={$t('guided.select')}
+			onchange={event => receiveCorrections(event.currentTarget)} />
+	</div>
+	<div class="callout blue"><Info size={17} />{$t('guided.patchScope')}</div>
+</ImportDialog>
+<ImportDialog bind:open={editor} title={$t('guided.settingsTitle')}>
+	<p>{$t('guided.settingsHint')}</p>
+	<label class="setting">{$t('durableImport.year')}
+		<SelectField bind:value={editYear} disabled={!!detail || busy}>
+			{#each academicContext.years as item (item.id)}<option value={item.id}>{item.label}</option>{/each}
+		</SelectField>
+	</label>
+	<label class="setting">{$t(student ? 'guided.existing' : 'durableImport.mode')}
+		<SelectField data-testid="import-mode" bind:value={editMode} disabled={busy}>
+			<option value="M">{$t('guided.merge')}</option><option value="S">{$t('durableImport.skip')}</option><option value="O">{$t('durableImport.overwrite')}</option>
+		</SelectField>
+	</label>
+	<small>{$t(`durableImport.modeHelp.${editMode}`)}</small>
+	{#if student}
+		<label class="setting">{$t('guided.date')}<small>{$t('guided.dateHelp')}</small>
+			<input data-testid="import-enrollment-date" type="date" bind:value={editDate} disabled={busy} />
+		</label>
+		<div class="callout blue"><Info size={17} />{$t('guided.hint.students')}</div>
+	{/if}
+	<button type="button" class="link" disabled={!editYear || busy} onclick={() => importState.export(selectedType, editYear, 'xlsx')}><Download size={17} />{$t('durableImport.exportExisting')}</button>
+	<div class="end">
+		<button type="button" class="btn plain" data-testid="import-dismiss-settings" onclick={() => editor = false}>{$t('common.cancel')}</button>
+		<button type="button" class="btn" disabled={!editYear || busy} onclick={applySettings}>{$t('guided.save')}</button>
+	</div>
+</ImportDialog>
+<ImportDialog bind:open={reports} title={$t('durableImport.corrections')}>
+	{#each files as file (file.fileId)}
+		<div class="fileline">
+			<strong>{file.fileName}</strong>
+			<button type="button" class="link" data-testid="import-corrections-xlsx" onclick={() => importState.report(file.fileId)}>XLSX</button>
+			<button type="button" class="link" onclick={() => importState.report(file.fileId, 'csv')}>CSV</button>
+		</div>
+	{/each}
+</ImportDialog>

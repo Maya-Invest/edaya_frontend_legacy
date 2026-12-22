@@ -8,15 +8,14 @@
 	import ListSearchField from '$lib/components/ui/ListSearchField.svelte';
 	import PermissionGate from '$lib/components/ui/PermissionGate.svelte';
 	import { t } from '$lib/i18n';
-	import { ArrowLeft, Plus, Trash2 } from '$lib/icons';
+	import { Plus, Trash2 } from '$lib/icons';
 	import { bindUrlModal, createUrlSyncedModals } from '$lib/modal/modal-state.svelte';
-	import { appGoto, appPath } from '$lib/navigation/app-navigation';
+	import { appPath } from '$lib/navigation/app-navigation';
 	import { get } from 'svelte/store';
 	import { getTeacherAssignmentsPageState } from '../teacher-assignments-page.svelte';
 	import TeacherAssignmentHubFormModal from './TeacherAssignmentHubFormModal.svelte';
 
 	const hubPage = getTeacherAssignmentsPageState();
-	const toolsHref = appPath('/(app)/configuration/tools');
 
 	const modals = createUrlSyncedModals({ allowed: ['create'], getUrl: () => $page.url });
 	$effect(() => {
@@ -118,16 +117,6 @@
 </script>
 
 <div class="space-y-4">
-	<Button
-		variant="ghost"
-		size="sm"
-		class="-ml-2 mb-1"
-		onclick={() => void appGoto(toolsHref)}
-	>
-		<ArrowLeft class="mr-1.5 h-4 w-4" />
-		{$t('tools.teacherAssignments.backToTools')}
-	</Button>
-
 	<ListPageHeader
 		eyebrow={$t('tools.eyebrow')}
 		title={$t('tools.teacherAssignments.title')}

@@ -47,7 +47,7 @@
 	});
 </script>
 
-{#if $page.url.pathname.endsWith('/finance-checks')}
+{#if $page.url.pathname !== toolsHref}
 	{@render pageChildren()}
 {:else}
 	<PageQuery {query} cacheKey={listRouteCacheKey} loadingTitle={$t('tools.title')}>

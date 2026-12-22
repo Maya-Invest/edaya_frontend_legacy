@@ -45,13 +45,13 @@ Specialized body composition must not authorize extra colors, button variants, p
 
 ### 1.2 Inbox navigation
 
-Sidebar order must be Dashboard, Inbox, School, Classes, Finance, Configuration. Inbox / Boîte de réception contains, in order, My inbox / Ma boîte de réception, School messages / Messages de l’école, and Corrections / Corrections. Their existing routes remain `/account/inbox`, `/school/messages` and `/school/corrections`; their names and group placement must not merge their data or permissions.
+Sidebar order must be Dashboard, Inbox, School, Classes, Finance, Tools, Configuration. Inbox / Boîte de réception contains, in order, My inbox / Ma boîte de réception, School messages / Messages de l’école, and Corrections / Corrections. Their existing routes remain `/account/inbox`, `/school/messages` and `/school/corrections`; their names and group placement must not merge their data or permissions.
 
 All three Inbox collections use their declared Table columns, the shared collection header and table-header Customize control; no per-page table toolbar or automatic List replacement is permitted.
 
 The Inbox group is the authoritative navigation location for these queues; School and the account dialog must not repeat them as competing navigation entries. My inbox belongs to the signed-in account and selected recipient profile. School messages keeps school conversations and independently authorized teacher oversight. Corrections keeps each workflow's authorization. A child without read authority is omitted; an empty group is omitted. A temporary query failure must not remove an authorized destination. Each existing child count must retain its own scope and meaning; there is no aggregate Inbox badge combining unread deliveries, conversations and corrections.
 
-Activity log belongs under Configuration → Tools, not Inbox. Tools navigation must be available to a caller with dedicated school-scoped audit-read authority independently of import, timetable or finance-check authority. The log page uses the standard Table/detail composition; the Tools landing-page exception does not authorize a specialized log layout.
+Activity log belongs under Tools. Tools navigation must be available to a caller with dedicated school-scoped audit-read authority independently of import, timetable or finance-check authority. The log page uses the standard Table/detail composition; the Tools landing-page exception does not authorize a specialized log layout.
 
 ### 1.3 Account dialog
 
@@ -181,7 +181,7 @@ The cancellation control remains persistently reachable; confirmations must not 
 
 ### 4.2 Focused task workspace
 
-Imports and timetable generation use a URL-addressable inset workspace with persistent header and footer. Timetable has one tabbed setup screen and execution/results; import retains horizontal workflow steps. Both use the shared assistant presentation with a visible, inactive application backdrop. Grade-entry sessions across students and class/session attendance recording retain the URL-addressable full-screen task surface. It replaces ordinary inspection while active; it must not stack another drawer. It has context/name, Return/Close, a step or progress region when the task requires one, a flexible working region and persistent task actions. No unrelated navigation or competing primary action appears inside it.
+The Tools menu links directly to authorized pages for data import, timetable generation, teacher assignments and finance checks. Each tool replaces only the workspace content. The app sidebar and header stay usable, with no duplicate identity header or overlay. Imports keep horizontal workflow steps. Timetable generation has one tabbed setup page and dedicated execution and result states. Bounded changes such as saving school defaults use dialogs. Grade-entry sessions across students and class/session attendance recording retain the URL-addressable full-screen task surface. It replaces ordinary inspection while active; it must not stack another drawer. It has context/name, Return/Close, a step or progress region when the task requires one, a flexible working region and persistent task actions. No unrelated navigation or competing primary action appears inside it.
 
 The task must declare its unit of save, validation, pending work and completion. Presentation must not imply atomic batch save where commands are per-record, or create new batch APIs. Partial completion must identify saved versus unsaved work. Bulk archive/delete confirmation and a bounded selection applied to several records remain confirmations/forms, not workspaces merely due to record count.
 

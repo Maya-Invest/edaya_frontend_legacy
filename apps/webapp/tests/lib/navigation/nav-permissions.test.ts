@@ -58,11 +58,12 @@ describe('nav-permissions — professeur (phase 3.2)', () => {
 });
 
 describe('nav-permissions — prof principal (phase 3.3)', () => {
-	it('shows Inbox, school, classes and configuration modules', () => {
+	it('shows Inbox, school, classes, tools and configuration modules', () => {
 		expect(visibleNavModuleKeys(coordinatorGrants, schoolCtx)).toEqual([
 			'inbox',
 			'school',
 			'classes',
+			'tools',
 			'configuration',
 		]);
 	});
@@ -123,7 +124,7 @@ describe('nav-permissions — éducateur (phase 3.4)', () => {
 
 describe('nav-permissions — directeur (phase 3.1)', () => {
 	it('shows every module when those actions are granted', () => {
-		expect(visibleNavModuleKeys(elevatedGrants, schoolCtx)).toHaveLength(5);
+		expect(visibleNavModuleKeys(elevatedGrants, schoolCtx)).toHaveLength(6);
 		expect(filterNavItems(SCHOOL_NAV_DEFS, elevatedGrants)).toHaveLength(SCHOOL_NAV_DEFS.length);
 	});
 
@@ -204,4 +205,16 @@ it('gates the notification log on its own read permission', () => {
 	expect(filterNavItems(CONFIG_NAV_DEFS, settingsOnly).map(item => item.key)).not.toContain('notificationLog');
 	expect(canAccessPath('/configuration/notification-log', settingsOnly)).toBe(false);
 	expect(canAccessPath('/configuration/notification-log/delivery-1', settingsOnly)).toBe(false);
+});
+
+it('matches the tools menu to each staff profile and protects direct links', () => {
+	const keys = (permissions: PermissionCode[]) => filterNavItems(NAV_MODULE_DEFS.tools, mockGrants(permissions), schoolCtx).map(item => item.key);
+	expect(keys(['TIMETABLE_MANAGE'])).toEqual(['timetable']);
+	expect(keys(['STUDENT_MANAGE'])).toEqual(['import']);
+	expect(keys(['PAYMENT_RECORD'])).toEqual(['import']);
+	expect(keys(['STAFF_READ'])).toEqual(['assignments']);
+	expect(keys(['FINANCIAL_REPORT_READ'])).toEqual(['reconciliation']);
+	expect(keys([])).toEqual([]);
+	expect(canAccessPath('/configuration/tools', mockGrants(['TIMETABLE_MANAGE']), schoolCtx)).toBe(true);
+	expect(canAccessPath('/configuration/tools/teacher-assignments', mockGrants(['TIMETABLE_MANAGE']), schoolCtx)).toBe(false);
 });

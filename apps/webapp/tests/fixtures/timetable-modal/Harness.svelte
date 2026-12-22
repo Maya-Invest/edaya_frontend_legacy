@@ -5,7 +5,7 @@
 	import ConfirmModal from '../../../src/lib/components/ui/ConfirmModal.svelte';
 	import { setLang, t } from '../../../src/lib/i18n';
 	import { provideDirtyWork } from '../../../src/lib/interaction/dirty-work.svelte';
-	import SchoolTimetableGenerationModal from '../../../src/routes/(app)/configuration/tools/components/SchoolTimetableGenerationModal.svelte';
+	import SchoolTimetablePage from '../../../src/routes/(app)/configuration/tools/components/SchoolTimetablePage.svelte';
 	import { academicContext } from './academic-context.svelte';
 
 	const dirtyWork = provideDirtyWork();
@@ -38,6 +38,7 @@
 	});
 </script>
 
+<button data-testid="fixture-leave" onclick={() => open = false}>Leave</button>
 <button data-testid="fixture-open" onclick={() => {
 	open = true;
 	phase = 'setup';
@@ -64,10 +65,14 @@
 <button data-testid="fixture-fr" onclick={() => setLang('fr')}>French</button>
 <button data-testid="fixture-en" onclick={() => setLang('en')}>English</button>
 <pre data-testid="fixture-requests">{JSON.stringify(requests)}</pre>
-<SchoolTimetableGenerationModal bind:open state={planning as unknown as TimetablePlanningPageState} {phase} {setupTab}
-	onPhaseChange={(next) => { phase = next; }}
-	onSetupTabChange={(next) => { setupTab = next; }}
-	onInvalidPhase={(next) => { phase = next; }} />
+<main data-workspace-scroll style="height:100dvh;overflow:auto">
+	{#if open}
+		<SchoolTimetablePage state={planning as unknown as TimetablePlanningPageState} {phase} {setupTab}
+			onPhaseChange={(next) => { phase = next; }}
+			onSetupTabChange={(next) => { setupTab = next; }}
+			onInvalidPhase={(next) => { phase = next; }} />
+	{/if}
+</main>
 
 <ConfirmModal open={dirtyWork.pending !== null} title={$t('form.discardTitle')} description={$t('form.discardDescription')}
 	confirmLabel={$t('form.discard')} cancelLabel={$t('form.keepEditing')} variant="destructive"

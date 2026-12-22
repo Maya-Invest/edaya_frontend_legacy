@@ -132,10 +132,10 @@ export async function exerciseImport(page: Page, base: string, type: keyof typeo
     await navigateSpaPage(page, `${base}/configuration/tools`);
     await waitForPageQuery(page);
     await page.getByTestId('import-action').click();
-    const modal = page.getByTestId('data-import-modal');
+    const modal = page.getByTestId('data-import-page');
     await modal.waitFor({ state: 'visible', timeout: 15000 });
-    const bounds = await page.getByTestId('form-modal').boundingBox();
-    assert(bounds && bounds.width === page.viewportSize()?.width && bounds.height === page.viewportSize()?.height, 'The guided import must fill the viewport');
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    assert(await page.getByTestId('app-shell').getByTestId('data-import-page').isVisible());
     assert.equal(await modal.locator('nav [data-testid^="task-step-"]').count(), 5);
     await page.getByTestId(`import-type-${type}`).click();
     await page.getByTestId('import-edit-settings').click();
@@ -169,7 +169,6 @@ export async function exerciseImport(page: Page, base: string, type: keyof typeo
     await page.getByTestId('import-row').first().waitFor();
     assert.equal(await page.getByTestId('import-continue').count(), 0, 'Invalid row must prevent execution');
     assert(Number(await page.getByTestId('import-progress').getAttribute('data-blocked')) > 0);
-    await page.keyboard.press('Escape');
   }
   const modal = await upload(csv);
   if (selectedClassId) {

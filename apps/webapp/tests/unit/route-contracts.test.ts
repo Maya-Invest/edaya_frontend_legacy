@@ -21,6 +21,20 @@ function address(id: string) {
 	return new URL(endpoint.replace('[classId]', context.classId).replace(/\[\w+\]/g, 'record-2'), origin);
 }
 
+test('sidebar web.scenario.0400', () => {
+	const url = address('web.scenario.0400');
+	const tools = NAV_MODULE_DEFS.tools;
+	expect(tools.map(item => item.key)).toEqual(['import', 'timetable', 'assignments', 'reconciliation']);
+	expect(tools.map(item => new URL(item.href, origin).pathname)).toEqual([
+		url.pathname, url.pathname, url.pathname + '/teacher-assignments', url.pathname + '/finance-checks',
+	]);
+	expect(tools.slice(0, 2).map(item => new URL(item.href, origin).searchParams.get('task'))).toEqual(['import', 'generate-timetable']);
+	expect(filterNavItems(tools, grants, context)).toEqual(tools);
+	expect(filterNavItems(tools, [], context)).toEqual([]);
+	expect(canAccessPath(url.pathname, grants, context)).toBe(true);
+	expect(canAccessPath(url.pathname, [], context)).toBe(false);
+});
+
 for (const [id, expected] of [
 	['web.configuration.grade-scales.navigation', 'config.gradeScales'],
 	['web.scenario.0366', 'school.students'],
@@ -46,7 +60,6 @@ for (const [id, expected] of [
 	['web.scenario.0392', 'config.notificationTemplates'],
 	['web.scenario.0393', 'config.other'],
 	['web.scenario.0394', 'config.permissionProfiles'],
-	['web.scenario.0400', 'config.tools'],
 	['web.scenario.0406', 'config.structure'],
 	['web.configuration.family-feedback-templates.sidebar', 'config.familyFeedbackTemplates'],
 	['web.configuration.notification-log.sidebar', 'config.notificationLog'],

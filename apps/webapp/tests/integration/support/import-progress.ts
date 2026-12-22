@@ -80,7 +80,8 @@ export async function exerciseImportProgress(page: Page, artifacts: string) {
 			const started = new Promise<void>((resolve) => { entered = resolve; });
 			holdStatus = async () => { entered(); await held; };
 			await started;
-			await page.getByRole('button', { name: language === 'fr' ? 'Fermer' : 'Close', exact: true }).last().click();
+			await page.locator('#app-sidebar a[href="/dashboard"]').click();
+			await page.waitForURL('**/dashboard');
 			const stale = page.waitForResponse(response => response.url().endsWith('/imports/status'));
 			release();
 			await stale;

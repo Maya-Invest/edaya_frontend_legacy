@@ -1,9 +1,6 @@
 import type { ActionGrantsSnapshot, PermissionCode } from '$lib/auth/types';
 import type { NavItemDefinition, NavModuleKey } from '$lib/navigation/nav-catalog';
-import {
-	NAV_MODULE_DEFS,
-
-} from '$lib/navigation/nav-catalog';
+import { NAV_MODULE_DEFS } from '$lib/navigation/nav-catalog';
 import { checkAnyPermission } from '$lib/permission-check';
 
 export interface NavPermissionContext {
@@ -11,7 +8,7 @@ export interface NavPermissionContext {
 	schoolId?: string;
 }
 
-const MODULE_ORDER: NavModuleKey[] = ['inbox', 'school', 'classes', 'finance', 'configuration'];
+const MODULE_ORDER: NavModuleKey[] = ['inbox', 'school', 'classes', 'finance', 'tools', 'configuration'];
 
 function resolveNavContext(ctx: NavPermissionContext = {}) {
 	return {
@@ -86,6 +83,9 @@ export function canAccessPath(
 	grants: ActionGrantsSnapshot | null,
 	ctx: NavPermissionContext = {},
 ): boolean {
+	if (pathname.replace(/\/$/, '') === '/configuration/tools') {
+		return filterNavItems(NAV_MODULE_DEFS.tools, grants, ctx).length > 0;
+	}
 	if (pathname === '/configuration/tools/finance-checks' || pathname === '/finance/reconciliation') {
 		return canAccessNavItem({ permissions: ['FINANCIAL_REPORT_READ'] }, grants, ctx);
 	}

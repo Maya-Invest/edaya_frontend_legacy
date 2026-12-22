@@ -13,10 +13,11 @@
 	import { formatDateInput, parseCivilDate } from '$lib/date/format';
 	import { locale, t } from '$lib/i18n';
 	import { LoaderCircle } from '$lib/icons';
+	import { getDirtyWork } from '$lib/interaction/dirty-work.svelte';
 	import { hasPermission } from '$lib/permissions';
 	import { eligiblePreferredPeriodIds } from '$lib/scheduling/preferred-periods';
 	import { resolvedPeriodSpanPlaceholder } from '$lib/scheduling/timetable-placement-parameters';
-	import { tick, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { buildTimetableRangePresets } from '../lib/timetable-generation-ui';
 	import { scopedTimetableOverrides, timetableTaskOptions, validTimetableTaskNumbers } from '../lib/timetable-task';
 	import { activeTimetableClassId, sortTimetableClasses } from '../timetable-planning';
@@ -32,8 +33,7 @@
 
 	const actionState = getToolsPageState();
 
-	let {
-		open = $bindable(false),
+	const {
 		state: planningPage,
 		phase,
 		setupTab,
@@ -42,7 +42,6 @@
 		onInvalidPhase,
 		retainsDraft,
 	}: {
-		open?: boolean;
 		state: TimetablePlanningPageState;
 		phase: TimetableGenerationStep;
 		setupTab: TimetableSetupTab;
@@ -90,7 +89,7 @@
 	let baseline = $state('');
 	let savingDefaults = $state(false);
 	let defaultsOpen = $state(false);
-	const dirty = $derived(open && !generating && baseline !== '' && (draftSignature() !== baseline));
+	const dirty = $derived(!generating && baseline !== '' && (draftSignature() !== baseline));
 
 	function draftSignature() {
 		return JSON.stringify([startDate, endDate, selectedClassGroupIds, buildOptions(), overrides, minSpanOverrides, maxSpanOverrides]);
@@ -116,22 +115,30 @@
 		? `${new Intl.DateTimeFormat($locale, { dateStyle: 'medium' }).format(parseCivilDate(startDate))} – ${new Intl.DateTimeFormat($locale, { dateStyle: 'medium' }).format(parseCivilDate(endDate))}`
 		: '');
 	const viewPhase = $derived(generating ? 'generating' as const : phase);
-	const modalTitle = $derived(
+	const pageTitle = $derived(
 		viewPhase === 'error'
 			? $t('timetable.schoolGenerateErrorTitle')
 			: viewPhase === 'success'
 			? $t('timetable.schoolGenerateResultTitle')
-			: $t('timetable.schoolGenerateTitle'),
+			: $t('tools.timetableTitle'),
 	);
-	const modalDescription = $derived(
-		viewPhase === 'error'
-			? $t('timetable.errorReviewHint')
-			: viewPhase === 'success'
-			? $t('timetable.resultReviewHint')
-			: viewPhase === 'generating'
-			? ''
-			: $t('timetable.schoolGenerateHint'),
-	);
+	const busy = $derived(planningPage.busy || savingDefaults || generating);
+	const unregister = getDirtyWork()?.register({
+		retainsDraft: destination => retainsDraft?.(destination) ?? false,
+		isDirty: () => dirty,
+		discard: initializeForm,
+	});
+	onDestroy(() => {
+		formGeneration += 1;
+		unregister?.();
+	});
+	let titleElement = $state<HTMLHeadingElement>();
+	$effect(() => {
+		if (titleElement && viewPhase) {
+			titleElement.closest('[data-workspace-scroll]')?.scrollTo(0, 0);
+			titleElement.focus({ preventScroll: true });
+		}
+	});
 
 	function initializeForm() {
 		const generation = ++formGeneration;
@@ -139,6 +146,7 @@
 		generating = false;
 		unavailableResult = false;
 		savingDefaults = false;
+		defaultsOpen = false;
 		({ startDate, endDate } = planningPage.range);
 		selectedClassId = orderedClasses[0]?.id ?? '';
 		selectedClassGroupIds = planningPage.classes.map(row => row.id);
@@ -161,19 +169,17 @@
 		baseline = draftSignature();
 		if (school) {
 			void actionState.loadSchoolForForm(school.id).then((raw) => {
-				if (generation === formGeneration && open)
+				if (generation === formGeneration)
 					schoolRaw = raw;
 			});
 		}
 	}
 
 	$effect(() => {
-		const isOpen = open;
-		// Reset drafts when academic scope changes while the form is open.
 		const scope = `${academicContext.schools[0]?.id ?? ''}:${academicContext.yearId}:${authSession.subjectId ?? ''}`;
 		untrack(() => {
-			const changedScope = isOpen && formScope && scope !== formScope;
-			handleModalOpenChange(isOpen);
+			const changedScope = formScope && scope !== formScope;
+			initializeForm();
 			if (changedScope)
 				onPhaseChange('setup');
 		});
@@ -184,18 +190,6 @@
 		if (nextId !== selectedClassId)
 			selectedClassId = nextId;
 	});
-
-	function handleModalOpenChange(isOpen: boolean) {
-		if (isOpen) {
-			initializeForm();
-			return;
-		}
-		formGeneration += 1;
-		savingDefaults = false;
-		schoolResult = null;
-		generationError = null;
-		generating = false;
-	}
 
 	function buildOptions(): TimetableGenerationOptions {
 		return timetableTaskOptions({ generationMode, preferredPeriodDefinitionIds: eligiblePreferredPeriodIds(periods, preferredIds), minDayGapSameSubject, enforceWorkloadFulfillment, excludeBreakSlots, allowUnassignedTeacherPlacements, useHomeroomTeacherFallback });
@@ -210,8 +204,10 @@
 	const validRules = $derived(validTimetableTaskNumbers(minDayGapSameSubject, {}, {}, {}));
 	const validNumbers = $derived(!invalidSubject && validRules);
 
+	const submitDisabled = $derived(phase !== 'setup' || !validNumbers || !validRange || !selectedClasses.length || !planningPage.canGenerateSchoolInitial);
+
 	async function submit() {
-		if (phase !== 'setup' || !validNumbers || !validRange || !selectedClasses.length || generating || planningPage.busy || savingDefaults || !planningPage.canGenerateSchoolInitial) {
+		if (submitDisabled || busy) {
 			return;
 		}
 		generating = true;
@@ -228,7 +224,7 @@
 				minPeriodSpanByClassSubjectId: includedOverrides(minSpanOverrides),
 				maxPeriodSpanByClassSubjectId: includedOverrides(maxSpanOverrides),
 			});
-			if (formScope !== runScope || generation !== formGeneration || !open)
+			if (formScope !== runScope || generation !== formGeneration)
 				return;
 			if (outcome.ok) {
 				schoolResult = outcome.value;
@@ -264,9 +260,6 @@
 	}
 
 	$effect(() => {
-		if (!open) {
-			return;
-		}
 		if (phase === 'success' && !schoolResult) {
 			unavailableResult = true;
 			onInvalidPhase('setup');
@@ -277,19 +270,22 @@
 	});
 </script>
 
-<FormModal
-	presentation="assistant"
-	bind:open
-	title={modalTitle}
-	description={viewPhase === 'success' || viewPhase === 'error' ? modalDescription : undefined}
-	{dirty}
-	{retainsDraft}
-	bodyClass={viewPhase === 'setup' ? 'timetable-setup-body' : viewPhase === 'generating' ? 'timetable-progress-body' : undefined}
-	busy={planningPage.busy || savingDefaults}
-	submitDisabled={phase !== 'setup' || !validNumbers || !validRange || !selectedClasses.length || !planningPage.canGenerateSchoolInitial}
-	onSubmit={submit}
->
-
+<section class="resolver" data-testid="timetable-page" aria-labelledby="resolver-heading">
+	<header class="flex flex-wrap items-center justify-between gap-3">
+		<div class="min-w-0">
+			<h1 id="resolver-heading" bind:this={titleElement} tabindex="-1" class="font-display text-2xl font-semibold tracking-tight focus:outline-none">{pageTitle}</h1>
+			{#if viewPhase === 'setup'}
+				<p class="mt-1 text-sm text-muted-foreground">{[rangeLabel, academicContext.schools[0]?.timeZone].filter(Boolean).join(' · ')}</p>
+			{:else if viewPhase === 'error' || viewPhase === 'success'}
+				<p class="mt-1 text-sm text-muted-foreground">{$t(viewPhase === 'error' ? 'timetable.errorReviewHint' : 'timetable.resultReviewHint')}</p>
+			{/if}
+		</div>
+		{#if viewPhase === 'setup'}
+			<Button data-testid="timetable-generate-submit" onclick={submit} disabled={busy || submitDisabled}>{$t(selectedClasses.length === 1 ? 'timetable.generateSelectedClass' : 'timetable.generateSelectedClasses', { count: selectedClasses.length })}</Button>
+		{:else if viewPhase === 'success' || viewPhase === 'error'}
+			<Button onclick={runAgain} disabled={busy}>{$t('timetable.modifyConfiguration')}</Button>
+		{/if}
+	</header>
 	{#if unavailableResult}<p role="status" class="rounded-collection border p-4">{$t('timetable.resultUnavailable')}</p>{/if}
 	{#if viewPhase === 'error' && generationError}
 		<TimetableGenerationErrorPanel
@@ -310,12 +306,13 @@
 	{:else}
 		<div class="timetable-setup">
 			<div class="timetable-setup-top">
-				<TimetableRangeSelector bind:startDate bind:endDate bind:generationMode showGenerationMode presets={rangePresets} {validRange} />
-				<p class="text-xs text-muted-foreground">{academicContext.schools[0]?.timeZone}</p>
-				<p class="compact-impact text-xs text-muted-foreground">{$t('timetable.assistantImpact')}</p>
+				<div class="rounded-collection border border-border bg-card p-4">
+					<TimetableRangeSelector bind:startDate bind:endDate bind:generationMode showGenerationMode presets={rangePresets} {validRange} />
+					<p class="mt-3 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">{$t('timetable.assistantImpact')}</p>
+				</div>
 				<TimetableGenerationSetupTabs id="timetable-setup" activeTab={setupTab} onTabChange={onSetupTabChange} invalidTabs={[...(!selectedClasses.length || invalidSubject ? ['subjects' as const] : []), ...(!validRules ? ['advanced' as const] : [])]} />
 			</div>
-			<div class="timetable-setup-panel" id={`timetable-setup-panel-${setupTab}`} role="tabpanel" aria-labelledby={`timetable-setup-${setupTab}`}>
+			<div class="timetable-setup-panel" class:settings-panel={setupTab !== 'subjects'} id={`timetable-setup-panel-${setupTab}`} role="tabpanel" aria-labelledby={`timetable-setup-${setupTab}`}>
 				{#if setupTab === 'subjects' && planningPage.loadStatus === 'loading'}
 					<p role="status">{$t('dataState.loading')}</p>
 				{:else if setupTab === 'subjects' && planningPage.loadStatus === 'error'}
@@ -367,16 +364,7 @@
 		</div>
 	{/if}
 
-	{#snippet footer({ close, submit, busy, submitDisabled })}
-		{#if viewPhase === 'success' || viewPhase === 'error'}
-			<Button variant="ghost" onclick={close}>{$t('common.close')}</Button>
-			<Button onclick={runAgain} disabled={busy}>{$t('timetable.modifyConfiguration')}</Button>
-		{:else if viewPhase === 'setup'}
-			<div class="setup-footer-summary flex min-w-0 flex-1 flex-col gap-1 text-xs text-muted-foreground"><span>{rangeLabel}</span><span>{$t('timetable.assistantImpact')}</span></div>
-			<Button data-testid="timetable-generate-submit" onclick={submit} disabled={busy || submitDisabled}>{$t(selectedClasses.length === 1 ? 'timetable.generateSelectedClass' : 'timetable.generateSelectedClasses', { count: selectedClasses.length })}</Button>
-		{:else}<p class="text-sm text-muted-foreground">{$t('timetable.progressCloseHint')}</p>{/if}
-	{/snippet}
-</FormModal>
+</section>
 
 {#if defaultsOpen}
 	<FormModal bind:open={defaultsOpen} title={$t('timetable.saveSchoolDefaults')} onSubmit={() => {}}>
@@ -386,7 +374,7 @@
 {/if}
 
 <style>
- :global(.timetable-progress-body) { display:flex; flex-direction:column; }
+ .resolver { container-type:inline-size; display:flex; flex-direction:column; gap:1rem; min-width:0; }
  .generation-progress { margin:auto 0; width:100%; display:flex; flex-direction:column; align-items:center; gap:16px; padding:24px 0; text-align:center; }
  .generation-progress-bar { width:100%; max-width:320px; height:8px; border:0; border-radius:8px; overflow:hidden; accent-color:hsl(var(--primary)); background:hsl(var(--secondary)); }
  .generation-progress-bar::-webkit-progress-bar { background:hsl(var(--secondary)); border-radius:8px; }
@@ -395,21 +383,14 @@
  @keyframes generation-pulse { from { background-position:100% 0; } to { background-position:-100% 0; } }
  @media(prefers-reduced-motion:reduce) { .generation-progress-bar:indeterminate { animation:none; } }
 
- .compact-impact { display:none; }
- @media(max-width:900px), (max-height:700px) {
-  .setup-footer-summary { display:none; }
-  .compact-impact { display:block; }
- }
-
- :global(.timetable-setup-body) { container-type:inline-size; }
- .timetable-setup { display:flex; flex-direction:column; gap:16px; min-height:0; }
- .timetable-setup-top { display:flex; flex-direction:column; gap:8px; }
+ .timetable-setup { display:flex; flex:1; flex-direction:column; gap:1rem; min-height:0; }
+ .timetable-setup-top { display:grid; grid-template-columns:minmax(0,1fr); gap:.75rem; }
  .timetable-setup-panel { min-width:0; }
- @container (min-width:768px) {
-  @media(min-height:700px) {
-   .timetable-setup { height:100%; }
-   .timetable-setup-top { flex-shrink:0; }
-   .timetable-setup-panel { flex:1; min-height:0; overflow:auto; }
+ .settings-panel { padding:1rem; background:hsl(var(--card)); border:1px solid hsl(var(--border)); border-radius:var(--radius); }
+ @media (min-height: 700px) {
+  .resolver { height:100%; }
+  @container (min-width: 768px) {
+   .timetable-setup-panel { flex:1; min-height:18rem; overflow:auto; }
   }
  }
 </style>

@@ -56,7 +56,7 @@ All dimensions below are CSS pixels at the default text size. Text sizes must us
 | Textareas | Same field treatment; multiline height follows required content |
 | Collection containers / cards | 8px outer corners; square rows and row activation regions within the shared outline |
 | Dialog / menu or popover | 12px / 8px radius |
-| Inset assistant | Maximum width 900px; 32px viewport gutters from 1024px, 16px below; 12px corners; height equals the viewport minus the gutters. Persistent header and footer; Wrapping horizontal import steps; timetable uses underlined setup tabs without a step rail. Simple forms are at most 560px wide. Timetable uses a 200px class column from 768px working width, stacking below. Below 768px working width or 700px viewport height, setup dates and tabs scroll with the body; selection calendars use a 320px viewport. |
+| Tool pages | The workspace uses the full available content width inside the app shell. Import steps use a horizontal rail. Timetable setup uses underlined tabs and a class column of 15–20rem at working widths from 768px and viewport heights from 700px. Below either threshold, stack classes above subjects and scroll dates and tabs with the page. |
 | Drawer / full-screen workspace | Square corners; no artificial outer gutter |
 | Menu items / tabs / record activation regions | Square corners; full-width row or tab treatment, not action capsules |
 | Status badges / conversation bubbles | 4px / 12px radius; never styled as action buttons |

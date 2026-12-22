@@ -203,7 +203,7 @@ Messaging has one initial/identity query owner: the identity-keyed `PageQuery`. 
 
 ### Timetable generation
 
-Configuration Tools owns the generation workspace and submits the selected class IDs in one `generateSchoolTimetable` request. The backend transaction preserves protected sessions and replaces only eligible slots. On success invalidate planning once and show generated-session results. On failure retain the previous timetable; there is no partial class-by-class success or publication phase. Unsupported publish/republish URLs canonicalize to Tools because generation has no publication phase. `timetableGenerated` is a boolean provenance marker, not a lifecycle state.
+The Tools menu links to the in-shell timetable page with `task=generate-timetable`. The page retains `taskStep` and `taskPanel` in the URL and submits the selected class IDs in one `generateSchoolTimetable` request. The backend transaction preserves protected sessions and replaces only eligible slots. On success invalidate planning once and show generated-session results. On failure retain the previous timetable; there is no partial class-by-class success or publication phase. Unsupported publish/republish URLs canonicalize to Tools because generation has no publication phase. `timetableGenerated` is a boolean provenance marker, not a lifecycle state.
 
 ### School and grading-scale editors
 

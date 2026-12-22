@@ -33,7 +33,7 @@ export async function exerciseTimetable(page: Page, base: string, classId: strin
 		await page.getByTestId('timetable-planning-action').waitFor({ state: 'visible' });
 		assert.equal(await page.getByTestId('timetable-publish-action').count(), 0);
 		await page.getByTestId('timetable-planning-action').click();
-		const dialog = page.getByRole('dialog');
+		const dialog = page.getByTestId('timetable-page');
 		await dialog.waitFor({ state: 'visible' });
 		const inputs = dialog.locator('input[type="date"]');
 		const startDate = await inputs.nth(0).inputValue();
