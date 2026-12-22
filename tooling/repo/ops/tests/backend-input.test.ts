@@ -44,7 +44,7 @@ test('fixed refs resolve once and never use branch fallback', async () => {
   await expect(resolveBackend('missing', false, fail)).rejects.toThrow('missing explicit ref')
 })
 test('only a Rust contract works, and edits at the same revision invalidate the cache', () => {
-  expect(repository).toBe('https://github.com/Maya-Invest/edaya_backend_rust.git')
+  expect(repository).toBe('https://github.com/Maya-Invest/edaya_backend.git')
   const directory = mkdtempSync(resolve(tmpdir(), 'rust-input-'))
   try {
     writeFileSync(resolve(directory, 'Cargo.lock'), 'one')

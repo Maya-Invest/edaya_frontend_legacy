@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { backendBranch, gitEnvironment, githubOutput, run, sha } from './runtime'
 
-export const repository = 'https://github.com/Maya-Invest/edaya_backend_rust.git'
+export const repository = 'https://github.com/Maya-Invest/edaya_backend.git'
 export async function resolveBackend(requested: string, matching: boolean, execute = run) {
   const env = gitEnvironment(process.env.BACKEND_CHECKOUT_TOKEN)
   if (!requested || requested.startsWith('-') || /[\r\n]/.test(requested))
@@ -22,7 +22,7 @@ export async function resolveBackend(requested: string, matching: boolean, execu
       selected = 'dev'
     const found = branches.get(`refs/heads/${selected}`)
     if (!found)
-      throw new Error(`Backend branch ${requested} is absent and fallback dev is absent in Maya-Invest/edaya_backend_rust`)
+      throw new Error(`Backend branch ${requested} is absent and fallback dev is absent in Maya-Invest/edaya_backend`)
     commit = sha(found)
   }
   else {

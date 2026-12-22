@@ -35,7 +35,7 @@ There is no published or committed vendored client. Prepare the client before de
 
 ## Local development
 
-Start a local API using the [backend development instructions](https://github.com/Maya-Invest/edaya_backend_rust/blob/main/README.md). Run `cargo xtask seed local` in `../edaya_backend_rust` for disposable demo schools. Configure each app from its `.env.example`; `API_URL` and `PUBLIC_API_URL` must refer to the same API origin (default `http://localhost:9999`).
+Start a local API using the [backend development instructions](https://github.com/Maya-Invest/edaya_backend/blob/main/README.md). Run `cargo xtask seed local` in `../edaya_backend_rust` for disposable demo schools. Configure each app from its `.env.example`; `API_URL` and `PUBLIC_API_URL` must refer to the same API origin (default `http://localhost:9999`).
 
 ```sh
 bun repo dev

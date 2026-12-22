@@ -360,7 +360,7 @@ test('frontend automation only reads Rust as an external EDaya repository', () =
   const github = resolve(root, '.github')
   for (const file of readdirSync(github, { recursive: true, encoding: 'utf8' })) {
     if (/\.(?:ya?ml|m?js|ts|sh)$/.test(file))
-      expect(readFileSync(resolve(github, file), 'utf8'), file).not.toMatch(/edaya_backend\b|staff-client|rust_sha|edaya_mobile|MOBILE_CHECKOUT_TOKEN|\.ci\/mobile/i)
+      expect(readFileSync(resolve(github, file), 'utf8'), file).not.toMatch(/Maya-Invest\/edaya_backend[_-]|staff-client|rust_sha|edaya_mobile|MOBILE_CHECKOUT_TOKEN|\.ci\/mobile/i)
   }
 })
 
@@ -368,7 +368,7 @@ test('the generator and release Worker share one immutable Rust checkout revisio
   const deploy = workflow('deploy.yml').jobs
   const prep = workflow('_prepare.yml')
   const sources = prep.jobs.preparation.steps.filter((step: any) => step.with?.repository)
-  expect(sources.map((step: any) => step.with.repository)).toEqual(['Maya-Invest/edaya_backend_rust'])
+  expect(sources.map((step: any) => step.with.repository)).toEqual(['Maya-Invest/edaya_backend'])
   for (const job of [deploy.integration, deploy.qualification]) {
     expect(job.with.release_mode).toBe(true)
     expect(job.with.backend_sha).toBe('${{ needs.preparation.outputs.backend_sha }}')
@@ -382,7 +382,7 @@ test('the generator and release Worker share one immutable Rust checkout revisio
   expect(job.steps[installer + 1].uses).toBe('./.github/actions/setup')
   expect(action('setup').runs.steps.find((step: any) => step.uses?.startsWith('oven-sh/setup-bun@')).with['bun-version']).toBe('1.3.14')
   const checkout = job.steps.find((step: any) => step.with?.repository)
-  expect(checkout.with.repository).toBe('Maya-Invest/edaya_backend_rust')
+  expect(checkout.with.repository).toBe('Maya-Invest/edaya_backend')
   expect(checkout.with.ref).toBe(job.env.CI_BACKEND_SHA)
   expect(workflow('_finalize.yml').jobs.qualification.env.CI_BACKEND_SHA).toBe(job.env.CI_BACKEND_SHA)
   expect(job.steps.find((step: any) => step.with?.name?.startsWith('browser-results-')).with.path).toContain('rust-performance.json')

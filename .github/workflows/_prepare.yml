@@ -86,7 +86,7 @@ jobs:
       - name: Checkout backend input
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: Maya-Invest/edaya_backend_rust
+          repository: Maya-Invest/edaya_backend
           ref: ${{ steps.backend-input.outputs.commit }}
           path: .ci/edaya_backend_rust
           token: ${{ secrets.BACKEND_CHECKOUT_TOKEN }}

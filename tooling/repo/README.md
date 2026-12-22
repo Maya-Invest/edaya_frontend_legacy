@@ -70,7 +70,7 @@ Deployment proceeds automatically after successful qualification, subject to con
 
 Configuration required in GitHub:
 
-- Grant `BACKEND_CHECKOUT_TOKEN` read access to repository contents in `Maya-Invest/edaya_backend_rust` for client preparation and release checks.
+- Grant `BACKEND_CHECKOUT_TOKEN` read access to repository contents in `Maya-Invest/edaya_backend` for client preparation and release checks.
 - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`: environment deployment credentials/configuration.
 - Branch protection: caller ID `qualification` and inner name **Full validation** are retained. Extraction can change the displayed required-check context (for example `qualification / Full validation`). Confirm it on a non-deploying PR/manual rehearsal before any separately authorized required-check update. This consolidation does not change branch protection.
 
