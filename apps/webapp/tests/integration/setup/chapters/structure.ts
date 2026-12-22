@@ -95,7 +95,11 @@ export async function runStructureChapter(journey: UiJourney): Promise<boolean> 
 			return false;
 		}
 
-		const label = await fillAcademicYearCreateDialog(page);
+		// Keep the first trimester open for new enrollments, lessons and grades
+		// even during school holidays. A 15-week year yields three five-week terms.
+		const today = Date.now();
+		const day = (offset: number) => new Date(today + offset * 86_400_000).toISOString().slice(0, 10);
+		const label = await fillAcademicYearCreateDialog(page, { start: day(-7), end: day(97) });
 		await submitDialog(page);
 		const yearClosed = await waitForDialogClosed(page);
 		if (!yearClosed) {

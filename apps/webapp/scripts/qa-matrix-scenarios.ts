@@ -447,6 +447,7 @@ async function expandSidebarModuleForPath(
 		{ prefix: '/school', pattern: /école|school/i },
 		{ prefix: '/classes/', pattern: /classes|classe/i },
 		{ prefix: '/finance', pattern: /finance|finances/i },
+		{ prefix: '/configuration/tools', pattern: /outils|tools/i },
 		{ prefix: '/configuration', pattern: /config/i },
 	];
 	const moduleMatch = modulePatterns.find(entry => resolvedPath.startsWith(entry.prefix));
@@ -780,7 +781,7 @@ async function runPageScenario(row: QaTemplateRow, ctx: DemoContext, browser: Br
 		await ensureSidebarLabelsVisible(page);
 		await expandSidebarModuleForPath(sidebar, resolvedPath);
 
-		const link = sidebar.locator(`a[href="${resolvedPath}"], a[href^="${resolvedPath}/"]`).first();
+		const link = sidebar.locator(`a[href="${resolvedPath}"], a[href^="${resolvedPath}?"], a[href^="${resolvedPath}/"]`).first();
 		// Class-specific links can arrive after the shell resolves the academic year.
 		if (!(await link.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false))) {
 			if (isClassDailyAttendanceSidebarPath(resolvedPath)) {
@@ -1161,7 +1162,7 @@ async function runPageScenario(row: QaTemplateRow, ctx: DemoContext, browser: Br
 
 	// ── Publish / generate / payment / toggle — smoke only ──
 	if (row.endpoint.includes('/configuration/academic') && /publier année/i.test(action)) {
-		const label = defaultAcademicYearPreset().label;
+		const label = entities.filterFixtures.academicYearsByStatus?.published?.label ?? defaultAcademicYearPreset().label;
 		const yearHeading = page.getByRole('heading', { name: label, exact: true });
 		const section = yearHeading.locator('xpath=ancestor::section[1]');
 		const publishedBadge = section.getByText(/publié|published/i).first();
