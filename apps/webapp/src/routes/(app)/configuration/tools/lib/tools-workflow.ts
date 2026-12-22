@@ -8,8 +8,8 @@ export const TOOL_MODAL_NAMES = [
 
 export type ToolsModalName = (typeof TOOL_MODAL_NAMES)[number];
 
-export const IMPORT_WORKFLOW_STEPS = ['settings', 'files', 'preview', 'execution', 'history'] as const;
-export type ImportWorkflowStep = (typeof IMPORT_WORKFLOW_STEPS)[number];
+export const IMPORT_WORKFLOW_STEPS = ['settings', 'files', 'preview', 'execution', 'results'] as const;
+export type ImportWorkflowStep = (typeof IMPORT_WORKFLOW_STEPS)[number] | 'history';
 const LEGACY_IMPORT_STEPS: Record<string, ImportWorkflowStep> = {
 	download: 'settings',
 	upload: 'files',
@@ -18,7 +18,7 @@ const LEGACY_IMPORT_STEPS: Record<string, ImportWorkflowStep> = {
 };
 
 export function canonicalImportStep(step: string | null): ImportWorkflowStep {
-	return isValue(step, IMPORT_WORKFLOW_STEPS) ? step : LEGACY_IMPORT_STEPS[step ?? ''] ?? 'settings';
+	return step === 'history' || isValue(step, IMPORT_WORKFLOW_STEPS) ? step : LEGACY_IMPORT_STEPS[step ?? ''] ?? 'settings';
 }
 
 /** Only changing steps preserves the same owner/draft. Batch, type and scope changes do not. */
@@ -60,6 +60,7 @@ export const TIMETABLE_SETUP_TABS = ['subjects', 'periods', 'advanced'] as const
 
 export const TOOL_WORKFLOW_STEPS = [
 	...IMPORT_WORKFLOW_STEPS,
+	'history',
 	...Object.keys(LEGACY_IMPORT_STEPS),
 	...TIMETABLE_GENERATION_STEPS,
 	'range',

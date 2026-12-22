@@ -51,6 +51,7 @@
 	},
 	"dependencies": {
 		"@edaya/web-api": "workspace:*",
+		"@edaya/web-auth": "workspace:*",
 		"@internationalized/date": "^3.12.2",
 		"@maya-invest/edaya-api-client": "file:../../.generated/api-client",
 		"@svar-ui/calendar-locales": "^2.6.0",
@@ -59,9 +60,12 @@
 		"@svar-ui/svelte-calendar": "^2.6.0",
 		"bits-ui": "^2.18.1",
 		"clsx": "^2.1.1",
+		"csv-parse": "6.1.0",
+		"exceljs": "4.4.0",
+		"jszip": "3.10.2",
 		"lucide-svelte": "^1.0.1",
-		"tailwind-merge": "^3.6.0",
-		"@edaya/web-auth": "workspace:*"
+		"saxes": "5.0.1",
+		"tailwind-merge": "^3.6.0"
 	},
 	"devDependencies": {
 		"@edaya/web-testing": "workspace:*",

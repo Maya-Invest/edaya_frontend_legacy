@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type {
-		ImportWorkflowStep,
 		TimetableGenerationStep,
 	} from '../lib/tools-workflow';
 	import { page } from '$app/stores';
@@ -13,7 +12,7 @@
 	import { appGoto } from '$lib/navigation/app-navigation';
 	import {
 		IMPORT_TYPE_TABS,
-		IMPORT_WORKFLOW_STEPS,
+		canonicalImportStep,
 		TIMETABLE_GENERATION_STEPS,
 		TIMETABLE_SETUP_TABS,
 		retainsGenerationDraft,
@@ -27,11 +26,7 @@
 	const importOpen = bindUrlModal(modals, 'import');
 	const generationOpen = bindUrlModal(modals, 'generate-timetable');
 
-	const importStep = $derived(
-		IMPORT_WORKFLOW_STEPS.includes(modals.step as ImportWorkflowStep)
-			? modals.step as ImportWorkflowStep
-			: 'settings',
-	);
+	const importStep = $derived(canonicalImportStep(modals.step));
 	const importType = $derived(
 		IMPORT_TYPE_TABS.includes(modals.tab as (typeof IMPORT_TYPE_TABS)[number])
 			? modals.tab as (typeof IMPORT_TYPE_TABS)[number]
@@ -68,7 +63,6 @@
 				<div class="min-w-0 flex-1">
 					<h3 class="font-display text-lg font-semibold">{$t('import.card.title')}</h3>
 					<p class="mt-1 text-sm text-muted-foreground">{$t('import.card.description')}</p>
-					<p class="mt-2 text-sm text-muted-foreground">{$t('import.recommendedOrder')}</p>
 				</div>
 			</div>
 
@@ -131,7 +125,6 @@
 	step={importStep}
 	importType={importType}
 	onStepChange={step => modals.setStep(step)}
-	onImportTypeChange={tab => modals.setTab(tab)}
 	onInvalidStep={step => toolsPage.replaceWorkflowStep(step)}
 />
 <SchoolTimetableGenerationModal
