@@ -37,7 +37,6 @@
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { AccountState, setAccountState } from './account-state.svelte';
-	import AccountProfileModal from './components/AccountProfileModal.svelte';
 
 	const messageCount = new MessageCountState(counter);
 	provideMessageCount(messageCount);
@@ -134,6 +133,7 @@
 		accountModals.hydrate();
 	});
 	const profileOpen = bindUrlModal(accountModals, ACCOUNT_PROFILE_MODAL);
+	let profileAttempt = $state(0);
 
 	$effect(() => {
 		if (!authSession.ready) {
@@ -254,7 +254,23 @@
 		</div>
 	</div>
 
-	<AccountProfileModal bind:open={profileOpen.open} actor={me} section={accountModals.tab ?? 'profile'} onSectionChange={section => accountModals.setTab(section)} onLogout={() => accountState.logout()} />
+	{#if profileOpen.open}
+		{#snippet profileStatus(status: 'loading' | 'error')}
+			<div class="fixed inset-x-4 top-4 z-50 mx-auto flex max-w-md items-center justify-between gap-4 rounded-collection border border-border bg-card p-4 shadow-panel">
+				<DataState compact {status} onRetry={() => profileAttempt++} />
+				<Button variant="outline" onclick={() => profileOpen.open = false}>{$t('common.close')}</Button>
+			</div>
+		{/snippet}
+		{#key profileAttempt}
+			{#await import('./components/AccountProfileModal.svelte')}
+				{@render profileStatus('loading')}
+			{:then profile}
+				<profile.default bind:open={profileOpen.open} actor={me} section={accountModals.tab ?? 'profile'} onSectionChange={section => accountModals.setTab(section)} onLogout={() => accountState.logout()} />
+			{:catch}
+				{@render profileStatus('error')}
+			{/await}
+		{/key}
+	{/if}
 {:else}
 	<AppLoading />
 {/if}
