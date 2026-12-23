@@ -1,12 +1,13 @@
-import { academicContext } from '$lib/academic/context.svelte';
 import { clearAuthGate, hasAuthGatePassed, markAuthGatePassed } from '$lib/auth/auth-gate';
-import { bootstrapAuthOnly, resetBootstrapSession } from '$lib/auth/bootstrap';
-import { authClient } from '$lib/auth/client';
 import { identity } from '$lib/composition/identity';
 import { clearPendingPreferences } from '$lib/preferences/storage';
 import { deferred } from '@edaya/web-testing';
 import { ApiError } from '@maya-invest/edaya-api-client';
 import { afterEach, expect, spyOn, test } from 'bun:test';
+
+const { academicContext } = await import('$lib/academic/context.svelte');
+const { bootstrapAuthOnly, resetBootstrapSession } = await import('$lib/auth/bootstrap');
+const { authClient } = await import('$lib/auth/client');
 
 afterEach(() => {
 	resetBootstrapSession();
