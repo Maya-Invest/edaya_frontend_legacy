@@ -1540,8 +1540,10 @@ export async function ensureGeneratedTeacherTimetableSession(
 		catalogSubjectId: options.catalogSubjectId,
 	}, apiUrl);
 	assert(classSubjectId, 'Teacher timetable requires an offered class subject');
-	const scheduleDate = new Date().toISOString().slice(0, 10);
-	const endDate = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+	// An 08:00 lesson today can precede the students' enrollment timestamps.
+	const now = Date.now();
+	const scheduleDate = new Date(now + 86_400_000).toISOString().slice(0, 10);
+	const endDate = new Date(now + 7 * 86_400_000).toISOString().slice(0, 10);
 	const classGroup = await getClassGroup(page, appOrigin, options.classGroupId, apiUrl);
 	const academicYearId = (typeof classGroup?.academicYearId === 'string' ? classGroup.academicYearId : null)
 		?? await readStoredAcademicYearId(page);

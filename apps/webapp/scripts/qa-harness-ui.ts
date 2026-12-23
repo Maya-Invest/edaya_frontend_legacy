@@ -1140,7 +1140,10 @@ export async function generateReportCardForStudent(
  const response = page.waitForResponse(result => result.request().method() === 'POST' && result.url().includes('/core/commands/generate-report-card-result'), { timeout: 30000 });
  await button.click();
  const generated = await response;
- if (!generated.ok()) throw new Error(`Report generation HTTP ${generated.status()}`);
+ if (!generated.ok()) {
+  const error = await generated.json().catch(() => ({}));
+  throw new Error(`Report generation HTTP ${generated.status()} ${error.code ?? ''} ${error.message ?? ''}`.trim());
+ }
  const body = await generated.json() as { id?: string };
  if (!body.id) throw new Error('Report generation returned no result ID');
  await scope.locator('.ui-record-target').waitFor({ state: 'visible' });

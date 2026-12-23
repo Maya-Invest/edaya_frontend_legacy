@@ -324,6 +324,7 @@ async function main() {
       assert(box && box.x >= 15 && box.x + box.width <= width - 15, 'Dialog keeps shared gutters');
       assert(box.y >= 15 && box.y + box.height <= 885, 'Dialog fits short content area');
       assert(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth), `${language}/${width}/${scale}: dialog content reflows`);
+      await page.locator('[data-testid="academic-year-choice"]:focus').waitFor();
       await choice.click();
       const listbox = page.getByRole('listbox');
       await listbox.waitFor();
@@ -331,6 +332,7 @@ async function main() {
       assert(optionBox && optionBox.x >= -1 && optionBox.x + optionBox.width <= width + 1, 'Year options stay in the viewport');
       await page.keyboard.press('Escape');
       await listbox.waitFor({ state: 'hidden' });
+      assert(await dialog.isVisible(), 'Escape dismisses only the year list');
       await page.evaluate(() => document.fonts.ready);
       await page.screenshot({ path: resolve(output, `${language}-${width}-${scale}.png`) });
       if (language === 'fr' && width === 360 && scale === 2) {
@@ -355,7 +357,7 @@ async function main() {
     writeFileSync(resolve(output, 'capture-conditions.json'), JSON.stringify({ tokenVersion: JSON.parse(readFileSync(resolve(root, '../../design-system/tokens.json'), 'utf8')).version, locales: ['en', 'fr'], viewportWidths: [360, 768, 1280], viewportHeights: [900, 560], textScales: [1, 2], source: 'execution.json', data: 'isolated fixture with production header/sidebar, academic context and dirty-work owner' }, null, 2));
     console.log('PASS: school-year dialog preview/confirm/cancel, all year states, dirty guards, identity/catalog safety, scoped persistence/cache/periods, collapsed/hover/mobile focus, right-pinned header controls and EN/FR 200% text');
   } catch (error) {
-    await page.screenshot({ path: resolve(output, 'failure.png') });
+    await page.screenshot({ path: resolve(output, 'failure.png') }).catch(console.error);
     console.error('Page errors:', errors);
     console.error((await page.locator('body').innerText()).slice(-5000));
     throw error;
