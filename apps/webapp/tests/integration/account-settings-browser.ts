@@ -72,10 +72,12 @@ try {
   assert.deepEqual(await dialog.getByRole('tab').allTextContents(), ['Profile', 'Notifications', 'Security']);
   assert.equal(await dialog.locator('input[type=email]').count(), 0);
   const profile = dialog.getByRole('tab', { name: 'Profile', exact: true });
-  await profile.focus();
-  await page.keyboard.press('ArrowRight');
+  await dialog.locator('[data-account-heading]:focus').waitFor();
+  await profile.press('ArrowRight');
+  const notifications = dialog.getByRole('tab', { name: 'Notifications', exact: true });
+  assert(await notifications.evaluate(tab => tab === document.activeElement), 'Arrow navigation focuses Notifications');
   assert.equal(await profile.getAttribute('aria-selected'), 'true', 'Arrow navigation does not discard or activate another tab');
-  await page.keyboard.press('Enter');
+  await notifications.press('Enter');
   await dialog.getByRole('heading', { name: 'Notifications', exact: true }).waitFor();
   assert.equal(await dialog.getByTestId('notification-save-actions').count(), 0);
   await dialog.getByRole('radio', { name: 'Use a different email', exact: true }).check();
