@@ -1,4 +1,5 @@
 import { clearAuthGate, hasAuthGatePassed, markAuthGatePassed } from '$lib/auth/auth-gate';
+import { clearPendingPreferences, readPreference, writePreference } from '$lib/preferences/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 function mockSessionStorage() {
@@ -29,6 +30,7 @@ describe('auth-gate', () => {
 
 	afterEach(() => {
 		clearAuthGate();
+		clearPendingPreferences();
 	});
 
 	it('starts closed and opens after explicit sign-in', () => {
@@ -46,6 +48,21 @@ describe('auth-gate', () => {
 		for (const key of keys)
 			expect(sessionStorage.getItem(key)).toBeNull();
 		expect(sessionStorage.getItem('locale')).toBe('en');
+	});
+
+	it('clears in-memory school and academic selections when the browser denies storage', () => {
+		Object.defineProperty(globalThis, 'sessionStorage', {
+			configurable: true,
+			get: () => { throw new Error('Storage unavailable'); },
+		});
+		const keys = ['edaya:schoolId:user', 'edaya:yearId', 'edaya:periodId:school', 'edaya:yearId:school'];
+		for (const key of keys)
+			writePreference('session', key, 'stale');
+		writePreference('session', 'locale', 'en');
+		clearAuthGate();
+		for (const key of keys)
+			expect(readPreference('session', key)).toBeNull();
+		expect(readPreference('session', 'locale')).toBe('en');
 	});
 
 	it('still clears the login gate if the browser denies storage', () => {

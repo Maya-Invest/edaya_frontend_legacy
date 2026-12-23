@@ -14,7 +14,7 @@ bun run verify
 
 Local preparation defaults to backend `main` for production and `staging` for staging. CI selection follows the event rules below. Preparation resolves once and builds the TypeScript client from that immutable SHA into ignored `.generated/api-client`. Both apps consume that package. A moving backend branch cannot alter an already prepared client. The selected branch identifies tested source, not necessarily the deployed backend.
 
-For local preparation, `--ref <branch-or-commit>` overrides the backend input, or `--backend-root <clean-checkout>` uses an existing resolved checkout. They are mutually exclusive. The client and release Worker share one Rust revision. The isolated generator in `tooling/codegen/typescript` installs its locked dependencies before the frontend workspace and reads only `contracts/openapi.json` from Rust for code generation. Real browser checks compare the Worker contract with the prepared OpenAPI fingerprint before startup. Development CI matches source branches with a `dev` fallback; release CI selects the destination branch. Manual validation exposes an explicit backend override.
+For local preparation, `--ref <branch-or-commit>` overrides the backend input, or `--backend-root <clean-checkout>` uses an existing resolved checkout. They are mutually exclusive. The client and release Worker share one Rust revision. The isolated generator in `tooling/codegen/typescript` installs its locked dependencies before the frontend workspace and reads only `contracts/openapi.json` from Rust for code generation. Real browser checks compare the Worker contract with the prepared OpenAPI fingerprint before startup. Development CI matches source branches with a `dev` fallback. Release CI uses the [reviewed Rust commit and schema fingerprint](ops/release-backend.json). Manual validation exposes an explicit backend override.
 
 `generate dependencies` installs and verifies dependencies against the prepared client. `generate setup` prepares SvelteKit inputs. Checks do not create local environment files or rewrite generated sources. Repeat preparation explicitly when changing backend input. Client cache identities include backend SHA, generator/runtime inputs and lockfiles; invalid checksum entries are rebuilt. Turbo task caches include the prepared client record so a regenerated contract invalidates previous verification and build results. Package-registry credentials are unnecessary.
 
@@ -40,8 +40,8 @@ Use `bun repo test integration --suite onboarding` for onboarding and `bun repo 
 | --- | --- |
 | PR into `main` or `staging` | Quality, unit and contract tests, destination builds and mock journeys |
 | Push to another branch | Preparation, then parallel quality and unit/tooling tests; no build, browser qualification or deployment |
-| Push to `staging` / `main` | Qualify that revision, then deploy to staging / production subject to configured environment approvals |
-| Manual deployment | Run `deploy.yml` on workflow branch `staging` or `main`; optionally override the source revision |
+| Push to `staging` / `main` | Qualify the pushed revision without publishing |
+| Manual deployment | Qualify the exact workflow commit on `staging` or `main`. Only a fresh dispatch with `publish` selected and protected approval for both commits can publish |
 | Manual validation | Run `pr_validation.yml`; select target (default `staging`), source revision and optional backend override; never deploy |
 
 Entry points expose the graph directly, with every job calling a reusable workflow and no inline execution jobs:
@@ -50,7 +50,7 @@ Entry points expose the graph directly, with every job calling a reusable workfl
 | --- | --- |
 | `branch_check.yml` / `branche_check` | `_prepare` → `_quality_check` + `_unit_test` |
 | `pr_validation.yml` / `pr_validation` | `_prepare` → quality + unit + build + integration → `_finalize` |
-| `deploy.yml` / `deploy` | Full qualification → `_deploy` (both applications) |
+| `deploy.yml` / `deploy` | Full qualification → `_deploy` for both applications on an approved first manual attempt with `publish` selected |
 
 `pr_validation.yml` combines PR and manual validation; there is no dedicated manual-validation workflow or frontend maintenance workflow. PRs use their merge SHA and base-branch target (`main` → production, `staging` → staging). Manual validation accepts `target`, `source_ref` and `backend_ref`. Branch and PR runs cancel superseded runs; manual validation uses its own `validation-<workflow-ref>-<target>` cancellation group.
 
@@ -77,7 +77,7 @@ Configuration required in GitHub:
 
 Development pushes use the matching backend branch; PRs use their source branch while testing the frontend merge commit. If that backend branch is absent, CI selects backend `dev`. Authentication and network errors never trigger fallback. Missing `dev` fails. Manual validation overrides never fall back. Both release branches use the reviewed [Rust commit and SHA-256 of contracts/openapi.json](ops/release-backend.json). To advance the pin, update both frontend pins together, regenerate both clients, requalify the exact three commits and renew approvals. CI checks the canonical repository, commit and schema before generation and fixture installation. The job summary records the requested ref, selected ref, fallback reason and immutable commit. Preparation requires a valid Rust OpenAPI contract and Cargo lockfile before cache restoration.
 
-Both release branches must provide the Rust fixture commands and an OpenAPI contract matching the prepared client. Missing branches, mismatched schemas and failed budget checks block release qualification.
+The pinned Rust commit must provide the fixture commands and an OpenAPI contract matching the prepared client. An unavailable commit, a mismatched schema or a failed budget check blocks release qualification.
 
 ```sh
 bun repo ci qualify staging

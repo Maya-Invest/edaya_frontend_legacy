@@ -5,6 +5,7 @@
 	import FormModal from '$lib/components/ui/FormModal.svelte';
 	import { t } from '$lib/i18n';
 	import { onMount, untrack } from 'svelte';
+	import { editPhonePolicy, savedPhonePolicy } from '../lib/phone-policy';
 	import { getNotificationsPageState } from '../notifications-page.svelte';
 
 	let { open = $bindable(false), settings }: { open?: boolean; settings: SchoolNotificationSettings } = $props();
@@ -14,17 +15,18 @@
 	type Method = 'sms' | 'whatsapp';
 	const purposes = ['business', 'invitation'] as const;
 	const initial = untrack(() => settings);
-	function supported(purpose: Purpose): Policy[Purpose] {
-		return initial.phonePolicy?.[purpose].allowed.includes('whatsapp')
-			? { allowed: ['whatsapp'], default: 'whatsapp' }
-			: { allowed: [], default: null };
-	}
-	const original: Policy = { business: supported('business'), invitation: supported('invitation') };
-	const draft = $state<Policy>($state.snapshot(original));
+	const original = untrack(() => $state.snapshot(savedPhonePolicy(initial)));
+	let draft = $state<Policy>(original);
 	let available = $state<Record<Purpose, Method[]> | null>(null);
 	let failed = $state(false);
 	let busy = $state(false);
 	const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(original));
+
+	function choose(purpose: Purpose, enabled: boolean) {
+		if (available && !busy)
+			draft = editPhonePolicy(draft, purpose, enabled, available[purpose]);
+	}
+
 	/** Health from the adapters that send; a configured but unhealthy method is flagged, not hidden. */
 	function unhealthyReason(purpose: Purpose, method: Method): string | undefined {
 		const row = pageState.availability?.adapters.find(entry => entry.purpose === purpose && entry.channel === method);
@@ -63,14 +65,28 @@
 		<p role="status">{$t('dataState.loading')}</p>
 	{:else}
 		{#each purposes as purpose (purpose)}
+			{@const whatsappAvailable = available[purpose].includes('whatsapp')}
+			{@const whatsappSaved = draft[purpose].allowed.includes('whatsapp')}
 			<fieldset disabled={busy} class="space-y-2">
 				<legend class="text-sm font-semibold">{$t(purpose === 'business' ? 'notificationTemplates.businessMethods' : 'notificationTemplates.invitationMethods')}</legend>
-				<label class="flex min-h-11 items-center gap-2 text-sm">
-					<Checkbox checked={draft[purpose].allowed.includes('whatsapp')} disabled={!available[purpose].includes('whatsapp') && !draft[purpose].allowed.length} onCheckedChange={checked => draft[purpose] = checked ? { allowed: ['whatsapp'], default: 'whatsapp' } : { allowed: [], default: null }} />
-					WhatsApp
-					{#if !available[purpose].includes('whatsapp')}<span class="text-muted-foreground">{$t('notificationTemplates.methodUnavailable')}</span>
-					{:else if unhealthyReason(purpose, 'whatsapp')}<span class="text-destructive">{$t(`notificationTemplates.availabilityReason.${unhealthyReason(purpose, 'whatsapp')}`)}</span>{/if}
-				</label>
+				{#if draft[purpose].allowed.includes('sms')}
+					<p class="text-sm">{$t(whatsappSaved ? 'notificationTemplates.savedSmsAndWhatsApp' : 'notificationTemplates.savedSms')}</p>
+					{#if whatsappAvailable}
+						<Button variant="outline" onclick={() => choose(purpose, true)}>{$t('notificationTemplates.replaceSms')}</Button>
+					{:else}
+						<p class="text-sm text-muted-foreground">WhatsApp · {$t('notificationTemplates.methodUnavailable')}</p>
+					{/if}
+					<Button variant="ghost" onclick={() => choose(purpose, false)}>{$t('notificationTemplates.disablePhone')}</Button>
+				{:else}
+					<label class="flex min-h-11 items-center gap-2 text-sm">
+						<Checkbox checked={whatsappSaved} disabled={!whatsappAvailable && !whatsappSaved} onCheckedChange={checked => choose(purpose, checked)} />
+						WhatsApp
+						{#if !whatsappAvailable}<span class="text-muted-foreground">{$t('notificationTemplates.methodUnavailable')}</span>{/if}
+					</label>
+				{/if}
+				{#if whatsappAvailable && unhealthyReason(purpose, 'whatsapp')}
+					<p class="text-sm text-destructive">{$t(`notificationTemplates.availabilityReason.${unhealthyReason(purpose, 'whatsapp')}`)}</p>
+				{/if}
 			</fieldset>
 		{/each}
 	{/if}
