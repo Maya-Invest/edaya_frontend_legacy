@@ -60,9 +60,11 @@
 			return false;
 		return actionState.performUpdateStaffProfilePhoto({ staffId: staffProfile.id, file, successMessage: get(t)('profilePhoto.updateSuccess') });
 	}
+	// Let the dialog mount its focus scope before focusing the active panel.
+	let focusReady = $state(false);
 	$effect(() => {
 		const selected = activeSection;
-		if (!open)
+		if (!open || !focusReady)
 			return;
 		void tick().then(() => {
 			const panel = document.getElementById(`${uid}-panel-${selected}`);
@@ -79,7 +81,7 @@
 }}>
 	<Dialog.Content onOpenAutoFocus={(event) => {
 		event.preventDefault();
-		void tick().then(() => document.getElementById(`${uid}-panel-${activeSection}`)?.querySelector<HTMLElement>('[data-account-heading]')?.focus({ preventScroll: true }));
+		focusReady = true;
 	}} data-testid="account-profile-dialog" class="ui-account-dialog flex h-dvh max-h-dvh w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 shadow-panel md:h-[min(40rem,80dvh)] md:max-h-[80dvh] md:w-[calc(100%-3rem)] md:max-w-[52rem]">
 		<header class="flex shrink-0 items-center justify-between gap-4 border-b border-border p-4 md:px-6">
 			<div class="min-w-0"><Dialog.Title class="font-display text-xl font-semibold">{$t('account.settings.title')}</Dialog.Title><Dialog.Description class="mt-1 text-sm text-muted-foreground">{$t('account.settings.description')}</Dialog.Description></div>
