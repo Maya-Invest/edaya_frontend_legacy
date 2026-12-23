@@ -12,6 +12,8 @@ on:
         required: true
         type: string
     secrets:
+      EDAYA_WEB_APPROVAL:
+        required: false
       CLOUDFLARE_API_TOKEN:
         required: false
 permissions:
