@@ -75,3 +75,4 @@ jobs:
       target: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      EDAYA_WEB_APPROVAL: ${{ secrets.EDAYA_WEB_APPROVAL }}

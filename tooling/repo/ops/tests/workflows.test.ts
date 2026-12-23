@@ -265,14 +265,22 @@ test('development matches backend source branches, while manual validation and r
   expect(steps.find((step: any) => step.name === 'Upload frozen inputs').with.name).toBe('prepared-${{ github.run_id }}-${{ github.run_attempt }}')
 })
 
-test('all stages share immutable inputs and only preparation and integration receive backend credentials', () => {
+test('all stages share immutable inputs and only deployment receives publication credentials', () => {
   for (const entry of entries) {
     const jobs = workflow(entry).jobs
     for (const [name, job] of Object.entries(jobs) as [string, any][]) {
-      if (name === 'preparation' || (entry === 'deploy.yml' && name === 'integration'))
+      if (name === 'preparation' || (entry === 'deploy.yml' && name === 'integration')) {
         expect(job.secrets).toEqual({ BACKEND_CHECKOUT_TOKEN: '${{ secrets.BACKEND_CHECKOUT_TOKEN }}' })
-      else
-        expect(JSON.stringify(job.secrets ?? {})).not.toMatch(/BACKEND_CHECKOUT_TOKEN|inherit/)
+      }
+      else if (entry === 'deploy.yml' && name === 'deploy') {
+        expect(job.secrets).toEqual({
+          CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}',
+          EDAYA_WEB_APPROVAL: '${{ secrets.EDAYA_WEB_APPROVAL }}',
+        })
+      }
+      else {
+        expect(job.secrets).toBeUndefined()
+      }
       if (['quality', 'unit', 'build', 'integration', 'qualification'].includes(name))
         expect(job.with.backend_sha).toBe('${{ needs.preparation.outputs.backend_sha }}')
     }
@@ -297,13 +305,18 @@ test('deployment requires successful qualification and explicit dispatch, restor
       }
     }
   }
-  expect(deploy.secrets).toEqual({ CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' })
-  const deployment = workflow('_deploy.yml').jobs.deploy
+  expect(deploy.uses).toBe('./.github/workflows/_deploy.yml')
+  const publisher = workflow('_deploy.yml')
+  expect(publisher.on.workflow_call.secrets.EDAYA_WEB_APPROVAL).toBeDefined()
+  const deployment = publisher.jobs.deploy
   for (const key of ['source_sha', 'backend_sha']) {
     expect(deploy.with[key]).toBe(`\${{ needs.preparation.outputs.${key} }}`)
     expect(deployment.env[`CI_${key.toUpperCase()}`]).toBe(`\${{ inputs.${key} }}`)
   }
   expect(deployment.environment).toBe('${{ inputs.target }}')
+  const publish = deployment.steps.find((step: any) => step.run === 'bun run repo ci deploy "$TARGET"')
+  expect(publish.env.EDAYA_WEB_APPROVAL).toBe('${{ secrets.EDAYA_WEB_APPROVAL }}')
+  expect(publish.env.CLOUDFLARE_API_TOKEN).toBe('${{ secrets.CLOUDFLARE_API_TOKEN }}')
   const commands = deployment.steps.map((step: any) => step.run ?? '').join('\n')
   expect(commands).toContain('restore.ts')
   expect(commands).not.toMatch(/generate client|ci build|ci qualify|test integration/)
