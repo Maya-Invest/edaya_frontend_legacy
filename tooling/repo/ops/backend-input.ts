@@ -1,6 +1,7 @@
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
+import { releaseBackend } from './publication'
 import { backendBranch, gitEnvironment, githubOutput, run, sha } from './runtime'
 
 export const repository = 'https://github.com/Maya-Invest/edaya_backend.git'
@@ -48,7 +49,13 @@ export function rustContract(backend: string) {
 }
 
 if (import.meta.main) {
-  const result = await resolveBackend(process.env.BACKEND_REF || backendBranch(process.env.TARGET!), process.env.MATCH_BRANCH === 'true')
+  const release = process.env.RELEASE_MODE === 'true'
+  if (release && (process.env.BACKEND_REF || process.env.MATCH_BRANCH === 'true'))
+    throw new Error('Cannot override the reviewed Rust release')
+  const requested = release ? sha(releaseBackend.commit) : process.env.BACKEND_REF || backendBranch(process.env.TARGET!)
+  const result = await resolveBackend(requested, process.env.MATCH_BRANCH === 'true')
+  if (release && result.commit !== requested)
+    throw new Error('Rust release revision mismatch')
   githubOutput('commit', result.commit)
   const summary = `Backend input: ${JSON.stringify(result)}\n`
   process.stdout.write(summary)

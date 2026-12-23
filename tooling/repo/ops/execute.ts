@@ -133,11 +133,7 @@ export async function executeCommand(args: string[]): Promise<void> {
       record.emergency = true
       writeJson(resolve(root, '.release/manifest.json'), record)
     }
-    const { recordDeployment } = await import('./github')
-    if (dry)
-      await deployRelease(target, true)
-    else
-      await recordDeployment(target, () => deployRelease(target))
+    await deployRelease(target, dry)
     return
   }
   if (group === 'ci') {
@@ -223,11 +219,7 @@ export async function executeCommand(args: string[]): Promise<void> {
     }
     if (name === 'deploy') {
       checkClient()
-      const { recordDeployment } = await import('./github')
-      if (rest.includes('--dry-run'))
-        await deployRelease(environment(rest[0]), true)
-      else
-        await recordDeployment(environment(rest[0]), () => deployRelease(environment(rest[0])))
+      await deployRelease(environment(rest[0]), rest.includes('--dry-run'))
       return
     }
     if (name === 'qualify') {

@@ -4,10 +4,10 @@ on:
     branches: [main, staging]
   workflow_dispatch:
     inputs:
-      source_ref:
-        description: Source revision (empty uses selected workflow revision)
-        type: string
-        default: ''
+      publish:
+        description: Request protected publication of both Svelte sites
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -20,7 +20,7 @@ jobs:
     uses: ./.github/workflows/_prepare.yml
     with:
       target: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
-      source_ref: ${{ inputs.source_ref || github.sha }}
+      source_ref: ${{ github.sha }}
       release_mode: true
     secrets:
       BACKEND_CHECKOUT_TOKEN: ${{ secrets.BACKEND_CHECKOUT_TOKEN }}
@@ -66,6 +66,7 @@ jobs:
       release_mode: true
       job_results: ${{ toJSON(needs) }}
   deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.run_attempt == '1'
     needs: [preparation, qualification]
     uses: ./.github/workflows/_deploy.yml
     with:

@@ -79,6 +79,7 @@ jobs:
         id: backend-input
         env:
           TARGET: ${{ inputs.target }}
+          RELEASE_MODE: ${{ inputs.release_mode }}
           BACKEND_REF: ${{ inputs.backend_ref }}
           MATCH_BRANCH: ${{ inputs.match_backend_branch }}
           BACKEND_CHECKOUT_TOKEN: ${{ secrets.BACKEND_CHECKOUT_TOKEN }}
@@ -93,8 +94,11 @@ jobs:
           persist-credentials: false
       - name: Pin backend evidence
         env:
-          BACKEND_SHA: ${{ steps.backend-input.outputs.commit }}
-        run: echo "CI_BACKEND_SHA=$BACKEND_SHA" >> "$GITHUB_ENV"
+          CI_BACKEND_SHA: ${{ steps.backend-input.outputs.commit }}
+          RELEASE_MODE: ${{ inputs.release_mode }}
+        run: |
+          bash tooling/repo/ci/check-rust.sh
+          echo "CI_BACKEND_SHA=$CI_BACKEND_SHA" >> "$GITHUB_ENV"
       - name: Identify immutable client cache
         id: client-cache
         run: bun run repo ci client-key .ci/edaya_backend_rust
