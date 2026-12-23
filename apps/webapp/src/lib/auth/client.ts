@@ -1,10 +1,23 @@
+import { academicContext } from '$lib/academic/context.svelte';
 import { apiBaseUrl } from '$lib/env/api-target';
 import { identity } from '../composition/identity';
-import { hasAuthGatePassed } from './auth-gate';
+import { clearAuthGate, hasAuthGatePassed } from './auth-gate';
 import { accessTokens } from './bearer-fetch';
 
 export type { AccountIdentifier, AccountUser, AuthFailure, AuthOutcome, AuthSnapshot, AuthTerms, NotificationLanguage, OtpStart, PrimaryStatus } from '@edaya/web-auth';
-export const { authClient, authRequest } = identity;
+export const { authRequest } = identity;
+export const authClient = {
+	...identity.authClient,
+	async getSession() {
+		const account = await identity.authClient.getSession();
+		if (account.error?.status === 401) {
+			identity.tokens.clear();
+			clearAuthGate();
+			academicContext.reset();
+		}
+		return account;
+	},
+};
 
 let firstVisit = true;
 

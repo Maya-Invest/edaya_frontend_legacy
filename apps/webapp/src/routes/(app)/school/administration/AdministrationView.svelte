@@ -20,7 +20,7 @@
 	function tr(en: string, fr: string) {
 		return $lang === 'fr' ? fr : en;
 	}
-	function channelName(channel: typeof channels[number]) {
+	function channelName(channel: typeof state.channels.enabled[number]) {
 		return { email: tr('Email', 'Courriel'), sms: 'SMS', whatsapp: 'WhatsApp', push: 'Push' }[channel];
 	}
 	function status(value: string) {

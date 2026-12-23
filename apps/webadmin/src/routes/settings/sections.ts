@@ -3,7 +3,7 @@ import type { components } from '@maya-invest/edaya-api-client/schema';
 export type SettingsSnapshot = components['schemas']['GetSettingsResponse'];
 export type SettingsTab = 'platform' | 'schools';
 type Copy = readonly [english: string, french: string];
-type ToggleKey = 'notifyEmail' | 'notifySms' | 'notifyWhatsapp' | 'notifyPush' | 'accountInvitationsEnabled' | 'creationInvitationsEnabled' | 'automaticInvitationsDefault' | 'teacherCodesEnabled' | 'teacherCodesDefault';
+type ToggleKey = 'notifyEmail' | 'notifyWhatsapp' | 'notifyPush' | 'accountInvitationsEnabled' | 'creationInvitationsEnabled' | 'automaticInvitationsDefault' | 'teacherCodesEnabled' | 'teacherCodesDefault';
 type NumberKey = 'profilePhotoMaxBytes' | 'accountInvitationTtlDays' | 'creationInvitationTtlDays' | 'ownershipTransferTtlDays';
 export type SettingsField = { label: Copy; description: Copy } & (
 	| { kind: 'toggle'; key: ToggleKey }
@@ -74,7 +74,6 @@ export const settingsSections: readonly SettingsSection[] = [
 		description: ['Allow schools to use these channels for messages and alerts. The inbox, sign-in codes and invitations are unaffected.', 'Autorisez ces canaux pour les messages et alertes des écoles. La boîte de réception, les codes de connexion et les invitations restent inchangés.'],
 		fields: ([
 			['notifyEmail', 'Email', 'Courriel'],
-			['notifySms', 'SMS', 'SMS'],
 			['notifyWhatsapp', 'WhatsApp', 'WhatsApp'],
 			['notifyPush', 'Push', 'Push'],
 		] as const).map(([key, en, fr]) => ({ kind: 'toggle', key, label: [en, fr], description: ['Disabling pauses this channel even for queued school messages.', 'La désactivation bloque aussi les messages scolaires en attente.'] })),

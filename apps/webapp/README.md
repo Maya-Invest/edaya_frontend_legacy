@@ -14,13 +14,9 @@ PUBLIC_TEST_OTP_ACCESS=true PUBLIC_APP_ENV=development bun run dev:webapp
 
 The staff UI is available at http://localhost:5173. Normal release builds disable test-OTP access.
 
-### Switch between staging APIs
+### API routing
 
-In staging or development, open **API settings** on the sign-in page or under **Account → Profile**. Choose **Staging** (`https://staging.api.edayaplus.com`) or **Staging (Rust)** (`https://staging.api-rs.edayaplus.com`), then select **Switch API**. Development also offers localhost on port 9999. Select the option marked **default** to clear the override.
-
-The browser saves the preset and reopens sign-in. Reload other open tabs to use the new API. Accounts and school records are separate across environments. Production ignores developer presets.
-
-Invitation links use `b=1` for Rust or `b=0` for TypeScript. The WebApp remembers the selected issuer across sign-in and reloads. A production invitation can select only `https://api.edayaplus.com` or `https://api-rs.edayaplus.com`. A configured local fixture API stays pinned. WebAdmin has its own selection.
+Browser authentication and application requests use the same build-time `PUBLIC_API_URL` across reloads. Releases use `https://staging.api.edayaplus.com` in staging and `https://api.edayaplus.com` in production. For local development set both API variables to `http://localhost:9999` or an isolated fixture origin and restart the dev server. Old saved API choices and invitation hints cannot change the origin.
 
 ## Local demo access
 

@@ -37,28 +37,23 @@ test('A05 concurrent policy change preserves a conflicted draft and permits reco
   checkpoint('policy-recovered')
 })
 
-test('A10 account theme restoration and rejected API switch keep the current session', async ({ scenario }) => {
+test('A10 account theme and platform access survive stale API preferences', async ({ scenario }) => {
   const page = await operator(scenario, '/account')
   await expect(page.getByText('Authenticator enabled', { exact: true })).toBeVisible()
   const theme = page.getByRole('combobox', { name: 'Color mode', exact: true })
   await theme.selectOption('dark')
   await page.reload()
   await expect(theme).toHaveValue('dark')
-  await page.getByRole('button', { name: /API settings/ }).last().click()
-  const server = page.getByRole('combobox', { name: 'API server' })
-  await expect(server).toHaveValue('configured')
-  await server.selectOption('staging')
   await page.evaluate(() => {
-    const original = Storage.prototype.setItem
-    Storage.prototype.setItem = function (key, value) {
-      if (key === 'edaya:api-target')
-        throw new Error('Storage unavailable')
-      original.call(this, key, value)
-    }
+    localStorage.setItem('edaya:api-target', 'rust')
+    localStorage.setItem('edaya:production-invitation-backend', '1')
   })
-  await page.getByRole('button', { name: 'Switch API' }).click()
-  await expect(page.getByRole('alert')).toContainText('Could not save your choice')
+  await page.goto(`${scenario.admin}/account?b=1`)
+  await expect(page.getByText('Authenticator enabled', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /API settings/ })).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('edaya:api-target'))).toBeNull()
   await page.reload()
   await expect(page.getByText('Authenticator enabled', { exact: true })).toBeVisible()
-  await expect(page).toHaveURL(`${scenario.admin}/account`)
+  await expect(theme).toHaveValue('dark')
+  await expect(page).toHaveURL(`${scenario.admin}/account?b=1`)
 })

@@ -11,7 +11,7 @@
 	const { templateKey, defaultLocale }: { templateKey: NotificationTemplateKey; defaultLocale: 'fr' | 'en' } = $props();
 
 	const notificationsPage = getNotificationsPageState();
-	const channels = $derived<NotificationPreviewChannel[]>(isInvitationTemplateKey(templateKey) ? ['email', 'sms', 'whatsapp'] : ['inbox', 'email', 'push', 'sms', 'whatsapp']);
+	const channels = $derived<NotificationPreviewChannel[]>(isInvitationTemplateKey(templateKey) ? ['email', 'whatsapp'] : ['inbox', 'email', 'push', 'whatsapp']);
 	let channel = $state<NotificationPreviewChannel>(untrack(() => (isInvitationTemplateKey(templateKey) ? 'email' : 'inbox')));
 	/** Starts on the school default; switching it only changes this preview and never saves. */
 	let locale = $state<'fr' | 'en'>(untrack(() => defaultLocale));

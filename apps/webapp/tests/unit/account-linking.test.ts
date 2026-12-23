@@ -90,14 +90,15 @@ describe('account invitation workflow ownership', () => {
 		expect(state.deliveryOpen).toBe(true);
 		expect(state.pendingInvitationId).toBe('pending');
 		expect(submissions).toBe(0);
+		expect(state.phoneMethods).toEqual(['whatsapp']);
 		state.chooseMethod('sms');
 		expect(state.address).toBe('+2250712345678');
 		await state.submitDelivery();
-		expect(submissions).toBe(1);
-		expect(state.pendingInvitationId).toBe('replacement');
+		expect(submissions).toBe(0);
+		expect(state.pendingInvitationId).toBe('pending');
 	});
 	test('reissues to the saved phone when staff change only its delivery method', async () => {
-		load = async () => ({ id: 'pending', contactChannel: 'phone', contactValue: '•••5678', phoneMethod: 'whatsapp' });
+		load = async () => ({ id: 'pending', contactChannel: 'phone', contactValue: '•••5678', phoneMethod: 'sms' });
 		const writes: NonNullable<Parameters<typeof mutation>[0]>[] = [];
 		mutation = async (input) => {
 			writes.push(input!);
@@ -106,12 +107,13 @@ describe('account invitation workflow ownership', () => {
 		const state = new AccountLinkingState(() => target('guardian'), service);
 		await state.loadPending();
 		state.openDelivery('resend');
-		state.chooseMethod('sms');
+		expect(state.eligible).toBe(false);
+		state.chooseMethod('whatsapp');
 		expect(state.canKeepDestination).toBe(true);
 		expect(state.address).toBe('');
 		await state.submitDelivery();
 		expect(writes).toHaveLength(1);
-		expect(writes[0]?.phoneMethod).toBe('sms');
+		expect(writes[0]?.phoneMethod).toBe('whatsapp');
 		expect(writes[0]?.contactValue).toBeUndefined();
 		expect(state.pendingDelivery?.address).toBe('•••5678');
 	});

@@ -1,5 +1,4 @@
 import type { PageLoad } from './$types';
-import { invitationBackend } from '@edaya/web-auth/api-targets';
 import { redirect } from '@sveltejs/kit';
 
 export const prerender = false;
@@ -10,7 +9,7 @@ export const prerender = false;
  * this keeps the same behavior where that file does not apply, such as local dev.
  */
 export const load: PageLoad = ({ params, url }) => {
-	const backend = invitationBackend(url);
-	const query = backend ? `?b=${backend}` : '';
-	redirect(307, `/invite/${encodeURIComponent(params.role)}/${encodeURIComponent(params.token)}${query}`);
+	const target = new URL(url.href);
+	target.pathname = `/invite/${encodeURIComponent(params.role)}/${encodeURIComponent(params.token)}`;
+	redirect(307, target.pathname + target.hash);
 };

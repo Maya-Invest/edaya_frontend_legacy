@@ -20,7 +20,7 @@
 	</div>
 	<p class="text-xs text-muted-foreground">{$t('guardian.contacts.deliveryHint')}</p>
 	<div class="space-y-3">
-		{#each (['email', 'sms', 'push'] as const) as channel (channel)}
+		{#each (['email', 'push'] as const) as channel (channel)}
 			<Label class="flex items-center gap-2" for={`${uid}-${channel}-enabled`}>
 				<Checkbox id={`${uid}-${channel}-enabled`} bind:checked={contacts[`${channel}NotificationsEnabled`]} {disabled} />
 				{$t(`account.notifications.${channel}`)}

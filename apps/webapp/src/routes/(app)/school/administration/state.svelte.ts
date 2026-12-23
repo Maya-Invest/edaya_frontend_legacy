@@ -7,7 +7,7 @@ import { resolvePageLoad } from '$lib/queries/page-status';
 import { SvelteURL } from 'svelte/reactivity';
 
 type Preferences = components['schemas']['SchoolPreferencesResponse'];
-export const channels = ['email', 'sms', 'whatsapp', 'push'] as const;
+export const channels = ['email', 'whatsapp', 'push'] as const;
 type Choice = NonNullable<Preferences['preferences']['notifications']>;
 type Transfer = components['schemas']['ListOwnershipTransfersResponse']['items'][number];
 type Case = components['schemas']['SchoolSupportCasesResponse']['items'][number];
@@ -37,7 +37,7 @@ export class SchoolAdministrationState {
 	preferences = $state<Preferences>();
   channels = $state<Choice>({ enabled: [], preferred: null });
   toggleChannel(channel: Choice['enabled'][number], enabled: boolean) {
-    if (!this.preferences?.effective.allowedChannels.includes(channel))
+    if (channel === 'sms' || !this.preferences?.effective.allowedChannels.includes(channel))
         return;
     this.channels.enabled = enabled ? [...this.channels.enabled, channel] : this.channels.enabled.filter(c => c !== channel);
     if (!enabled && this.channels.preferred === channel)
@@ -134,7 +134,7 @@ export class SchoolAdministrationState {
 		this.intent = { fingerprint: '', requestId: '' };
 		this.editing = action;
     const saved = this.preferences?.preferences.notifications;
-    this.channels = saved ? { enabled: [...saved.enabled], preferred: saved.preferred } : { enabled: [...channels], preferred: null };
+    this.channels = saved ? { enabled: saved.enabled.filter(channel => channel !== 'sms'), preferred: saved.preferred === 'sms' ? null : saved.preferred } : { enabled: [...channels], preferred: null };
 		this.targetTransfer = target && 'delivery' in target ? target : undefined;
 		this.targetCase = target && 'replies' in target ? target : undefined;
 		this.targetGrant = target && 'operatorId' in target ? target : undefined;

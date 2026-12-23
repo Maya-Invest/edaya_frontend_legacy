@@ -165,13 +165,8 @@ async function run(api: string) {
 			await page.getByRole('button', { name: 'Continue', exact: true }).click();
 			await page.getByLabel('Verification code', { exact: true }).waitFor();
 			assert.equal(await page.getByTestId('auth-test-reveal').count(), 0, 'Unsupported backends must not expose OTP capture');
-			await page.getByRole('button', { name: /API settings/ }).click();
-			const server = page.getByRole('combobox', { name: 'API server' });
-			assert.equal(await server.inputValue(), 'configured');
-			await server.selectOption('rust');
-			await page.getByRole('button', { name: 'Switch API' }).click();
-			await page.getByRole('alert').filter({ hasText: 'Could not save your choice' }).waitFor();
-			assert(await page.getByLabel('Verification code', { exact: true }).isVisible(), 'Failed API switch must preserve the challenge');
+			assert.equal(await page.getByRole('button', { name: /API settings/ }).count(), 0);
+			assert.equal(await page.getByRole('combobox', { name: 'API server' }).count(), 0);
 		}
 		finally { await unsupported.close(); }
 		const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });

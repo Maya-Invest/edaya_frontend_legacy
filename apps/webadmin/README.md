@@ -16,11 +16,9 @@ Run `PUBLIC_TEST_OTP_ACCESS=true bun run dev:webadmin` to enable **Enter test co
 
 A verified identity in `PLATFORM_BOOTSTRAP_EMAILS` receives every current platform permission, including when an active operator record already exists. The backend reconciles missing permissions on platform requests; inactive operators remain blocked. Other verified accounts receive explicit grants through the app or the backend reviewed-grant CLI. Removing an email from the allowlist does not revoke its persisted grants.
 
-### Switch APIs
+### API routing
 
-In staging or development, open **API settings** on the sign-in page or under **My account**. The picker is also available if platform access is denied or cannot be verified. Choose **Staging**, **Staging (Rust)** or the configured server and select **Switch API**. Development also offers `http://localhost:9999`.
-
-Switching reopens sign-in and clears any pending verification code. The browser remembers the preset for this admin site. Select the option marked **default** to clear the override. Reload other open tabs to use the new API. Production hides the picker and always uses `PUBLIC_API_URL`.
+Browser authentication and application requests use the same build-time `PUBLIC_API_URL` across reloads. Releases use `https://staging.api.edayaplus.com` in staging and `https://api.edayaplus.com` in production. For local development set both API variables to `http://localhost:9999` or an isolated fixture origin and restart the dev server. Old saved API choices and invitation hints cannot change the origin.
 
 ## UI maintenance
 

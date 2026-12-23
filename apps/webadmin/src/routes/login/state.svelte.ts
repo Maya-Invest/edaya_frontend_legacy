@@ -59,7 +59,10 @@ export function createLoginState(dependencies: Pick<Administration, 'navigation'
 				error = m.error?.message ?? policy.error?.message ?? '';
 				return;
 			}
-			methods = m.data;
+			methods = m.data && {
+				...m.data,
+				methods: m.data.methods.filter(method => method.kind !== 'phone' || !method.channels || method.channels.includes('whatsapp')),
+			};
 			terms = policy.data;
 			loaded = true;
 			if (!methods?.methods.some(m => m.kind === kind && m.available !== false)) {
@@ -132,6 +135,7 @@ export function createLoginState(dependencies: Pick<Administration, 'navigation'
 			if (!outcome) {
 				return authClient.startOtp({
 					kind,
+					...(kind === 'phone' ? { channel: 'whatsapp' as const } : {}),
 					value: value.trim(),
 					locale: ui.locale,
 					requestId: dependencies.id(),

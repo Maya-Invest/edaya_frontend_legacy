@@ -121,6 +121,12 @@ test('both browser outputs must be present and free of fixture code', () => {
     for (const app of ['webapp', 'webadmin'])
       writeJson(resolve(repository, 'apps', app, 'build/index.js'), 'https://right.example.test')
     assertProductionAssets(repository, 'https://right.example.test')
+    writeJson(resolve(repository, 'apps/webapp/build/index.js'), 'https://api.edayaplus.com')
+    for (const other of ['https://staging.api-rs.edayaplus.com', 'https://api-rs.edayaplus.com', 'https://staging.api.edayaplus.com']) {
+      writeJson(resolve(repository, 'apps/webadmin/build/index.js'), ['https://api.edayaplus.com', other])
+      expect(() => assertProductionAssets(repository, 'https://api.edayaplus.com')).toThrow('Unexpected API origin')
+    }
+    writeJson(resolve(repository, 'apps/webadmin/build/index.js'), 'https://right.example.test')
     writeJson(resolve(repository, 'apps/webapp/build/index.js'), ['http://127.0.0.1:14881', 'https://right.example.test'])
     expect(() => assertProductionAssets(repository, 'https://right.example.test')).toThrow('Unexpected loopback API')
     for (const app of ['webapp', 'webadmin']) {

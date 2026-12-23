@@ -24,10 +24,13 @@ export function assertProductionAssets(repository = root, expectedOrigin?: strin
     let foundOrigin = !expectedOrigin
     for (const file of scripts) {
       const source = readFileSync(file, 'utf8')
-      // The local API preset can coexist with an unintended test origin.
       if (expectedOrigin) {
         if (source.includes(expectedOrigin))
           foundOrigin = true
+        for (const [origin] of source.matchAll(/https?:\/\/(?:staging\.)?api(?:-rs)?\.edayaplus\.com\b/g)) {
+          if (origin !== expectedOrigin)
+            throw new Error(`Unexpected API origin in built application ${app}`)
+        }
         for (const [origin] of source.matchAll(/https?:\/\/127\.0\.0\.1:\d+/g)) {
           if (origin !== new URL(expectedOrigin).origin)
             throw new Error(`Unexpected loopback API in built application ${app}`)
