@@ -146,12 +146,19 @@ export class SchoolAdministrationState {
 			this.editing = '';
 	};
 
+	private notificationChoice(preferences: Preferences): Choice {
+		// The API locks unavailable channels at their stored value. Inherited membership includes all channels.
+		if (!preferences.effective.allowedChannels.includes('sms') && (preferences.preferences.notifications?.enabled.includes('sms') ?? true))
+			return { ...this.channels, enabled: [...this.channels.enabled, 'sms'] };
+		return this.channels;
+	}
+
 	save = async () => {
 		if (this.disposed || this.busy || !this.permits(this.editing))
 			return;
 		const kind = this.editing;
 		const input = kind === 'notifications' && this.preferences && this.isOwner
-      ? { revision: this.preferences.revision, preferences: { ...this.preferences.preferences, notifications: this.channels } }
+      ? { revision: this.preferences.revision, preferences: { ...this.preferences.preferences, notifications: this.notificationChoice(this.preferences) } }
       : kind === 'preferences' && this.preferences
 			? { revision: this.preferences.revision, preferences: { automaticInvitations: this.draft.automaticInvitations === 'inherit' ? null : this.draft.automaticInvitations === 'true', teacherCodes: this.draft.teacherCodes === 'inherit' ? null : this.draft.teacherCodes === 'true' } }
 			: kind === 'transfer'
