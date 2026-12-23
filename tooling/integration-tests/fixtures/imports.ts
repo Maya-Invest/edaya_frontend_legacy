@@ -30,6 +30,11 @@ export async function reviewImport(page: Page, staff: string) {
   expect(uploaded.status()).toBe(200)
   const progress = page.getByTestId('import-progress')
   await expect(progress).toHaveAttribute('data-state', 'validated')
+  // Validation updates the panel before navigation commits the resumable batch URL.
+  const { batchId } = uploaded.request().postDataJSON()
+  await expect(page).toHaveURL(url =>
+    url.searchParams.get('taskTarget') === batchId && url.searchParams.get('taskStep') === 'preview',
+  )
   await page.reload()
   await expect(progress).toHaveAttribute('data-state', 'validated')
   await expect(progress).toHaveAttribute('data-blocked', '0')
