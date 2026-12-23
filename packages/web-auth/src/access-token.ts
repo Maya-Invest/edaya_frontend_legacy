@@ -62,7 +62,14 @@ export function createAccessTokenManager(
       tokens.delete(origin)
     }
   }
-  return { get, clear, invalidate, get generation() { return generation } }
+  return {
+    get,
+    clear,
+    invalidate,
+    get generation() {
+      return generation
+    },
+  }
 }
 
 export function isUnauthorizedCredentialError(error: unknown): boolean {
