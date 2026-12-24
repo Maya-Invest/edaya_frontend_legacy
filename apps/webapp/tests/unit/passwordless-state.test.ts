@@ -156,20 +156,23 @@ test('discarding account verification clears transient secrets and recovery code
 	expect(state.secret).toBe(''); expect(state.code).toBe(''); expect(state.recoveryCodes).toEqual([]); expect(state.reauthenticationRequired).toBe(false);
 });
 
-test('phone sign in prefers WhatsApp and sends SMS only when the challenge permits switching', async () => {
+test('phone sign in excludes SMS even when discovery and the challenge advertise it', async () => {
 	const state = new PasswordlessPanelState(dependencies());
 	await state.loadTerms('en');
-	state.phoneAvailable = true;
-	state.phoneMethods = ['whatsapp', 'sms'];
+	await state.loadMethods(async () => ({
+		data: { teacherCodesAvailable: false, publicAccountRegistration: false, methods: [{ key: 'phone', kind: 'phone', available: true, channels: ['whatsapp', 'sms'], defaultChannel: 'sms' }] },
+		error: null,
+	}));
+	expect(state.eligiblePhoneMethods('+2250712345678')).toEqual(['whatsapp']);
 	outcome = { data: { ...primary(), channel: 'whatsapp', actions: { resend: true, sms: true } }, error: null };
 	await state.submit({ ...input, email: '+2250712345678' });
 	expect(calls[0]?.args[0]).toMatchObject({ kind: 'phone', channel: 'whatsapp', value: '+2250712345678' });
 	await state.resend('sms', input.onComplete);
 	expect(calls).toHaveLength(1);
 	state.now += 100;
-	expect(state.canSms).toBe(true);
+	expect(state.canSwitch('sms')).toBe(false);
 	await state.resend('sms', input.onComplete);
-	expect(calls[1]).toMatchObject({ method: 'resendOtp', args: ['first', 'sms', expect.any(String)] });
+	expect(calls).toHaveLength(1);
 });
 
 test('email challenge enforces cooldown, replaces the challenge on resend and reports expiry', async () => {

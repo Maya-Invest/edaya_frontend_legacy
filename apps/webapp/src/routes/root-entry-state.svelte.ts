@@ -1,5 +1,5 @@
 interface EntryPort<T extends { session: object }> {
-	restore: () => Promise<{ data: T | null; error: { status?: number } | null }>;
+	restore: (current: () => boolean) => Promise<{ data: T | null; error: { status?: number } | null }>;
 	login: () => Promise<unknown>;
 	complete: (data: T) => Promise<boolean>;
 }
@@ -14,7 +14,7 @@ export class RootEntryState<T extends { session: object }> {
 		const generation = ++this.generation;
 		this.failed = false;
 		try {
-			const { data, error } = await this.entry.restore();
+			const { data, error } = await this.entry.restore(() => generation === this.generation);
 			if (generation !== this.generation)
 				return;
 			if (error && error.status !== 401) {

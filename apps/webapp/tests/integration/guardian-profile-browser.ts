@@ -54,8 +54,10 @@ async function main() {
       await phone.fill('+22509999999');
       await alternative.fill('+22508888888');
       const sms = page.getByRole('checkbox', { name: fr ? 'Notifications SMS' : 'SMS notifications', exact: true });
-      await sms.focus(); await page.keyboard.press('Space');
-      assert.equal(await sms.isChecked(), true);
+      assert.equal(await sms.count(), 0);
+      const push = page.getByRole('checkbox', { name: fr ? 'Notifications push' : 'Push notifications', exact: true });
+      await push.focus(); await page.keyboard.press('Space');
+      assert.equal(await push.isChecked(), true);
       await page.getByTestId('form-modal-submit').click();
       assert.equal(await phone.inputValue(), '+22509999999');
       await page.screenshot({ path: resolve(artifacts, `guardian-${fr ? 'fr-mobile' : 'en-desktop'}.png`) });
@@ -66,7 +68,8 @@ async function main() {
       assert.equal(requests[1].phone, '+22509999999');
       assert.equal(requests[1].alternativePhone, '+22508888888');
       assert.equal(requests[1].emailNotificationsEnabled, false);
-      assert.equal(requests[1].pushNotificationsEnabled, false);
+      assert.equal(requests[1].pushNotificationsEnabled, true);
+      assert.equal(requests[1].smsNotificationsEnabled, false);
       assert(!('contactMethods' in requests[1]));
     }
     await page.goto(server.url);

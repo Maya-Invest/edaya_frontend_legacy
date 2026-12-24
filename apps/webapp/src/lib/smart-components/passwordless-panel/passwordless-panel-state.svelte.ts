@@ -92,11 +92,11 @@ export class PasswordlessPanelState {
 				return;
 			}
 			const methods = this.eligiblePhoneMethods(identifier.value);
-			if ((identifier.kind === 'email' && !this.emailAvailable) || (identifier.kind === 'phone' && this.phoneMethods.length && !methods.length)) {
+			if ((identifier.kind === 'email' && !this.emailAvailable) || (identifier.kind === 'phone' && !methods.length)) {
 				this.error = this.ports.translate('notificationTemplates.methodUnavailable');
 				return;
 			}
-			const selected = methods.includes(this.phoneMethod) ? this.phoneMethod : methods[0];
+			const selected = methods[0];
 			if (!input.link) {
 				this.setIdentity(input.email);
 				if (!this.termsReady) {
@@ -148,8 +148,7 @@ export class PasswordlessPanelState {
 		return this.phoneMethods.filter(method => !this.methodPrefixes[method] || this.methodPrefixes[method]?.some(prefix => normalized.startsWith(prefix)));
 	}
 
-	phoneMethods = $state<('whatsapp' | 'sms')[]>([]);
-	phoneMethod = $state<'whatsapp' | 'sms'>('whatsapp');
+	phoneMethods = $state<'whatsapp'[]>([]);
 	primary = $state<PrimaryStatus | null>(null);
 	now = $state(0);
 	clockOffset = $state(0);
@@ -165,12 +164,8 @@ export class PasswordlessPanelState {
 		return this.primary?.actions.resend === true && this.secondsRemaining === 0 && !this.busy;
 	}
 
-	get canSms() {
-		return this.canSwitch('sms');
-	}
-
 	canSwitch(method: 'sms' | 'whatsapp') {
-		return !this.busy && this.secondsRemaining === 0 && (this.primary?.alternatives?.includes(method) ?? (method === 'sms' && !!this.primary?.actions.sms));
+		return method === 'whatsapp' && !this.busy && this.secondsRemaining === 0 && !!this.primary?.alternatives?.includes(method);
 	}
 
 	async loadMethods(discover = this.ports.account.methods) {
@@ -179,10 +174,8 @@ export class PasswordlessPanelState {
 			const phone = data?.methods.find(method => method.kind === 'phone' && method.available === true);
 			this.emailAvailable = data?.methods.find(method => method.kind === 'email')?.available !== false;
 			this.methodPrefixes = phone?.methodPrefixes ?? {};
-			this.phoneAvailable = !!phone;
-			this.phoneMethods = (phone?.channels ?? []).filter(method => method === 'sms' || method === 'whatsapp');
-			const preferred = phone?.defaultChannel;
-			this.phoneMethod = this.phoneMethods.find(method => method === preferred) ?? this.phoneMethods[0] ?? 'whatsapp';
+			this.phoneAvailable = !!phone && (!phone.channels || phone.channels.includes('whatsapp'));
+			this.phoneMethods = this.phoneAvailable ? ['whatsapp'] : [];
 		}
 		catch {
 			this.phoneAvailable = false;

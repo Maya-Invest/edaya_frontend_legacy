@@ -7,7 +7,7 @@ import { resolvePageLoad } from '$lib/queries/page-status';
 import { SvelteURL } from 'svelte/reactivity';
 
 type Preferences = components['schemas']['SchoolPreferencesResponse'];
-export const channels = ['email', 'sms', 'whatsapp', 'push'] as const;
+export const channels = ['email', 'whatsapp', 'push'] as const;
 type Choice = NonNullable<Preferences['preferences']['notifications']>;
 type Transfer = components['schemas']['ListOwnershipTransfersResponse']['items'][number];
 type Case = components['schemas']['SchoolSupportCasesResponse']['items'][number];
@@ -37,7 +37,7 @@ export class SchoolAdministrationState {
 	preferences = $state<Preferences>();
   channels = $state<Choice>({ enabled: [], preferred: null });
   toggleChannel(channel: Choice['enabled'][number], enabled: boolean) {
-    if (!this.preferences?.effective.allowedChannels.includes(channel))
+    if (channel === 'sms' || !this.preferences?.effective.allowedChannels.includes(channel))
         return;
     this.channels.enabled = enabled ? [...this.channels.enabled, channel] : this.channels.enabled.filter(c => c !== channel);
     if (!enabled && this.channels.preferred === channel)
@@ -134,7 +134,7 @@ export class SchoolAdministrationState {
 		this.intent = { fingerprint: '', requestId: '' };
 		this.editing = action;
     const saved = this.preferences?.preferences.notifications;
-    this.channels = saved ? { enabled: [...saved.enabled], preferred: saved.preferred } : { enabled: [...channels], preferred: null };
+    this.channels = saved ? { enabled: saved.enabled.filter(channel => channel !== 'sms'), preferred: saved.preferred === 'sms' ? null : saved.preferred } : { enabled: [...channels], preferred: null };
 		this.targetTransfer = target && 'delivery' in target ? target : undefined;
 		this.targetCase = target && 'replies' in target ? target : undefined;
 		this.targetGrant = target && 'operatorId' in target ? target : undefined;
@@ -146,12 +146,19 @@ export class SchoolAdministrationState {
 			this.editing = '';
 	};
 
+	private notificationChoice(preferences: Preferences): Choice {
+		// The API locks unavailable channels at their stored value. Inherited membership includes all channels.
+		if (!preferences.effective.allowedChannels.includes('sms') && (preferences.preferences.notifications?.enabled.includes('sms') ?? true))
+			return { ...this.channels, enabled: [...this.channels.enabled, 'sms'] };
+		return this.channels;
+	}
+
 	save = async () => {
 		if (this.disposed || this.busy || !this.permits(this.editing))
 			return;
 		const kind = this.editing;
 		const input = kind === 'notifications' && this.preferences && this.isOwner
-      ? { revision: this.preferences.revision, preferences: { ...this.preferences.preferences, notifications: this.channels } }
+      ? { revision: this.preferences.revision, preferences: { ...this.preferences.preferences, notifications: this.notificationChoice(this.preferences) } }
       : kind === 'preferences' && this.preferences
 			? { revision: this.preferences.revision, preferences: { automaticInvitations: this.draft.automaticInvitations === 'inherit' ? null : this.draft.automaticInvitations === 'true', teacherCodes: this.draft.teacherCodes === 'inherit' ? null : this.draft.teacherCodes === 'true' } }
 			: kind === 'transfer'

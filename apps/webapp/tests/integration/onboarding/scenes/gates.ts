@@ -12,9 +12,17 @@ export async function assertUnauthenticatedOnboardingRedirect(
 
 export async function assertPublicAuthGates(page: Page, base: string): Promise<void> {
 	const origin = stripTrailingSlash(base);
+	await page.addInitScript(() => {
+		sessionStorage.setItem('edaya:auth-gate', '1');
+		sessionStorage.setItem('edaya:schoolId:former', 'former-school');
+		sessionStorage.setItem('edaya:yearId:former-school', 'former-year');
+	});
 	for (const path of ['/', '/dashboard', '/onboarding']) {
 		await page.goto(`${origin}${path}`, { waitUntil: 'domcontentloaded' });
 		await page.waitForURL(/\/login/, { timeout: 20_000 });
+		await page.locator('[data-testid="auth-identifier"]:visible').first().waitFor();
+		if (await page.evaluate(() => ['edaya:auth-gate', 'edaya:schoolId:former', 'edaya:yearId:former-school'].some(key => sessionStorage.getItem(key) !== null)))
+			throw new Error('Rejected session retained a cached school or login marker');
 	}
 }
 

@@ -142,7 +142,7 @@ test('PR and manual validation preserve source selection, defaults and independe
 test('deploy derives its target and serial lock from the workflow branch, independent of source overrides', () => {
   const deploy = workflow('deploy.yml')
   expect(deploy.on.push.branches).toEqual(['main', 'staging'])
-  expect(Object.keys(deploy.on.workflow_dispatch.inputs)).toEqual(['source_ref'])
+  expect(deploy.on.workflow_dispatch.inputs.publish.default).toBe(false)
   expect(deploy.jobs[preparation].with.release_mode).toBe(true)
   expect(deploy.concurrency['cancel-in-progress']).toBe(false)
   for (const [branch, target] of [['main', 'production'], ['staging', 'staging']]) {
@@ -152,7 +152,7 @@ test('deploy derives its target and serial lock from the workflow branch, indepe
         const inputs = { source_ref }
         for (const job of Object.values(deploy.jobs) as any[])
           expect(render(job.with.target, github, inputs)).toBe(target!)
-        expect(render(deploy.jobs[preparation].with.source_ref, github, inputs)).toBe(source_ref || 'workflow-sha')
+        expect(render(deploy.jobs[preparation].with.source_ref, github, inputs)).toBe('workflow-sha')
         expect(render(deploy.concurrency.group, github, inputs)).toBe(`deploy-${target}`)
       }
     }
@@ -265,14 +265,22 @@ test('development matches backend source branches, while manual validation and r
   expect(steps.find((step: any) => step.name === 'Upload frozen inputs').with.name).toBe('prepared-${{ github.run_id }}-${{ github.run_attempt }}')
 })
 
-test('all stages share immutable inputs and only preparation and integration receive backend credentials', () => {
+test('all stages share immutable inputs and only deployment receives publication credentials', () => {
   for (const entry of entries) {
     const jobs = workflow(entry).jobs
     for (const [name, job] of Object.entries(jobs) as [string, any][]) {
-      if (name === 'preparation' || (entry === 'deploy.yml' && name === 'integration'))
+      if (name === 'preparation' || (entry === 'deploy.yml' && name === 'integration')) {
         expect(job.secrets).toEqual({ BACKEND_CHECKOUT_TOKEN: '${{ secrets.BACKEND_CHECKOUT_TOKEN }}' })
-      else
-        expect(JSON.stringify(job.secrets ?? {})).not.toMatch(/BACKEND_CHECKOUT_TOKEN|inherit/)
+      }
+      else if (entry === 'deploy.yml' && name === 'deploy') {
+        expect(job.secrets).toEqual({
+          CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}',
+          EDAYA_WEB_APPROVAL: '${{ secrets.EDAYA_WEB_APPROVAL }}',
+        })
+      }
+      else {
+        expect(job.secrets).toBeUndefined()
+      }
       if (['quality', 'unit', 'build', 'integration', 'qualification'].includes(name))
         expect(job.with.backend_sha).toBe('${{ needs.preparation.outputs.backend_sha }}')
     }
@@ -286,17 +294,29 @@ test('all stages share immutable inputs and only preparation and integration rec
   }
 })
 
-test('deployment requires successful qualification without an extra switch, restores exact artifacts and preserves environment protection', () => {
+test('deployment requires successful qualification and explicit dispatch, restores exact artifacts and preserves environment protection', () => {
   const deploy = workflow('deploy.yml').jobs.deploy
   expect(deploy.needs).toEqual(['preparation', 'qualification'])
-  expect(deploy.if).toBeUndefined()
-  expect(deploy.secrets).toEqual({ CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' })
-  const deployment = workflow('_deploy.yml').jobs.deploy
+  for (const event_name of ['push', 'workflow_dispatch', 'pull_request']) {
+    for (const run_attempt of ['1', '2']) {
+      for (const publish of [true, false]) {
+        expect(runInNewContext(deploy.if, { github: { event_name, run_attempt }, inputs: { publish } }))
+          .toBe(event_name === 'workflow_dispatch' && run_attempt === '1' && publish)
+      }
+    }
+  }
+  expect(deploy.uses).toBe('./.github/workflows/_deploy.yml')
+  const publisher = workflow('_deploy.yml')
+  expect(publisher.on.workflow_call.secrets.EDAYA_WEB_APPROVAL).toBeDefined()
+  const deployment = publisher.jobs.deploy
   for (const key of ['source_sha', 'backend_sha']) {
     expect(deploy.with[key]).toBe(`\${{ needs.preparation.outputs.${key} }}`)
     expect(deployment.env[`CI_${key.toUpperCase()}`]).toBe(`\${{ inputs.${key} }}`)
   }
   expect(deployment.environment).toBe('${{ inputs.target }}')
+  const publish = deployment.steps.find((step: any) => step.run === 'bun run repo ci deploy "$TARGET"')
+  expect(publish.env.EDAYA_WEB_APPROVAL).toBe('${{ secrets.EDAYA_WEB_APPROVAL }}')
+  expect(publish.env.CLOUDFLARE_API_TOKEN).toBe('${{ secrets.CLOUDFLARE_API_TOKEN }}')
   const commands = deployment.steps.map((step: any) => step.run ?? '').join('\n')
   expect(commands).toContain('restore.ts')
   expect(commands).not.toMatch(/generate client|ci build|ci qualify|test integration/)
@@ -387,4 +407,14 @@ test('the generator and release Worker share one immutable Rust checkout revisio
   expect(workflow('_finalize.yml').jobs.qualification.env.CI_BACKEND_SHA).toBe(job.env.CI_BACKEND_SHA)
   expect(job.steps.find((step: any) => step.with?.name?.startsWith('browser-results-')).with.path).toContain('rust-performance.json')
   expect(JSON.stringify(job)).not.toContain('performance.integration.test.ts')
+})
+
+test('release preparation and fixture installation verify the canonical Rust checkout before use', () => {
+  const prep = workflow('_prepare.yml').jobs.preparation.steps
+  const steps = workflow('_integration_test.yml').jobs.integration.steps
+  expect(prep.find((step: any) => step.id === 'backend-input').env.RELEASE_MODE).toBe('${{ inputs.release_mode }}')
+  for (const commands of [prep, steps]) {
+    const checkout = commands.findIndex((step: any) => step.with?.repository)
+    expect(commands[checkout + 1].run).toContain('bash tooling/repo/ci/check-rust.sh')
+  }
 })

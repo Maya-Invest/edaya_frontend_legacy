@@ -2,6 +2,7 @@ import type { PlatformSettingsPort } from '../../lib/application/ports';
 import { fakePort } from '@edaya/web-testing';
 import { expect, test } from 'bun:test';
 import { mountStore, operator, settle } from '../../../tests/support/store';
+import { settingsSections } from './sections';
 import { createSettingsState } from './state.svelte';
 
 test('a settings conflict retains the draft until close and a refresh reads the latest revision', async () => {
@@ -52,4 +53,9 @@ test('a settings conflict retains the draft until close and a refresh reads the 
 	expect(state.draft).toBeUndefined();
 	expect(state.saveError).toBe('');
 	expect(state.snapshot?.revision).toBe(7);
+});
+
+test('operators can configure supported channels only', () => {
+	const section = settingsSections.find(section => section.id === 'notifications');
+	expect(section?.fields.map(field => field.key)).toEqual(['notifyEmail', 'notifyWhatsapp', 'notifyPush']);
 });

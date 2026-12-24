@@ -5,7 +5,7 @@ function browserStorage(kind: PreferenceStorage): Storage | undefined {
 	return kind === 'local' ? globalThis.localStorage : globalThis.sessionStorage;
 }
 
-type PreferenceTarget = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+type PreferenceTarget = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'length' | 'key'>;
 
 export function createPreferences(storage: (kind: PreferenceStorage) => PreferenceTarget | undefined) {
 	const pending = new Map<string, string | null>();
@@ -44,7 +44,28 @@ export function createPreferences(storage: (kind: PreferenceStorage) => Preferen
 		}
 	}
 
-	return { readPreference, writePreference, dispose: () => pending.clear() };
+	function clearMatchingPreferences(kind: PreferenceStorage, matches: (key: string) => boolean): void {
+		const prefix = `${kind}:`;
+		for (const memoryKey of pending.keys()) {
+			if (memoryKey.startsWith(prefix) && matches(memoryKey.slice(prefix.length)))
+				writePreference(kind, memoryKey.slice(prefix.length), null);
+		}
+		try {
+			const target = storage(kind);
+			if (!target)
+				return;
+			for (let i = target.length - 1; i >= 0; i--) {
+				const key = target.key(i);
+				if (key && matches(key))
+					writePreference(kind, key, null);
+			}
+		}
+		catch {
+			// Browser storage may be unavailable even when memory preferences exist.
+		}
+	}
+
+	return { readPreference, writePreference, clearMatchingPreferences, dispose: () => pending.clear() };
 }
 
-export const { readPreference, writePreference, dispose: clearPendingPreferences } = createPreferences(browserStorage);
+export const { readPreference, writePreference, clearMatchingPreferences, dispose: clearPendingPreferences } = createPreferences(browserStorage);

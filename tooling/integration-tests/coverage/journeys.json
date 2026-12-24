@@ -147,7 +147,7 @@
   {
     "id": "A10",
     "suite": "webadmin",
-    "behavior": "Account settings → theme → API selection behavior"
+    "behavior": "Account settings → theme → obsolete API preferences"
   },
   {
     "id": "X01",

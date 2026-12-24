@@ -101,3 +101,41 @@ test('a query parameter cannot turn school preferences into an ownership workflo
 	expect(state.editing).toBe('');
 	state.dispose();
 });
+
+test('an owner can prefer push without offering SMS or changing locked channel membership', async () => {
+	const { SchoolAdministrationState } = await import('../../src/routes/(app)/school/administration/state.svelte');
+	const url = new URL('https://school.test/school/administration');
+	type Preferences = components['schemas']['SchoolPreferencesResponse'];
+	for (const saved of [undefined, true, false]) {
+		const writes: Preferences['preferences']['notifications'][] = [];
+		const current: Preferences = {
+			revision: 2,
+			preferences: {
+				automaticInvitations: null,
+				teacherCodes: null,
+				notifications: saved === undefined ? undefined : {
+					enabled: saved ? ['push', 'sms'] : ['push'],
+					preferred: saved ? 'sms' : 'push',
+				},
+			},
+			effective: fakePort<Preferences['effective']>({ schoolId: 'school', allowedChannels: ['push'] }),
+		};
+		const state = new SchoolAdministrationState(setup({
+			schoolSupportContext: async () => ({ ...context, isOwner: true }),
+			schoolPreferences: async () => current,
+			updateSchoolPreferences: async (input) => {
+				writes.push(input.preferences.notifications);
+				return { ...current, revision: 3 };
+			},
+		}), { url: () => url, navigate: () => {}, school: () => 'school' }, 'preferences');
+		await state.query(url);
+		state.edit('notifications');
+		expect(state.channels.enabled).not.toContain('sms');
+		expect(state.channels.preferred).not.toBe('sms');
+		state.channels.preferred = 'push';
+		await state.save();
+		expect(writes[0]?.preferred).toBe('push');
+		expect(writes[0]?.enabled.includes('sms')).toBe(saved ?? true);
+		state.dispose();
+	}
+});

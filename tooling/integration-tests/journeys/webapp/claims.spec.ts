@@ -29,7 +29,7 @@ test('W32 mobile handoff and existing staff account choices', async ({ scenario 
   await page.context().grantPermissions(['clipboard-write', 'clipboard-read'], { origin: scenario.staff })
   for (const role of ['teacher', 'guardian']) {
     const href = `${scenario.staff}/invite/${role}/link#token=fixture-claim-${role}`
-    await page.goto(href)
+    await page.goto(href.replace('#', '?b=1#'))
     const name = role === 'teacher' ? 'Open in the EDaya Prof app' : 'Open in the EDaya app'
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await expect(page.locator('main form')).toHaveCount(0)
@@ -43,7 +43,7 @@ test('W32 mobile handoff and existing staff account choices', async ({ scenario 
   await expect(page.getByRole('button', { name: 'Close current session and continue' })).toBeEnabled()
   checkpoint('wrong-account')
   const existing = await scenario.open()
-  await existing.goto(`${scenario.staff}/invite/staff/link#token=fixture-claim-existing`)
+  await existing.goto(`${scenario.staff}/account_linking/staff/link?b=0&b=1#token=fixture-claim-existing`)
   await existing.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(existing.getByTestId('auth-identifier')).toBeVisible()
   expect((await scenario.inspect()).calls.filter(call => call.endsWith('/invitation-claims/complete'))).toEqual([])

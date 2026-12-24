@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
+import { checkClient } from './client'
+import { recordDeployment } from './github'
+import { assertPublication } from './publication'
 import { stageContext, validateQualificationEvidence } from './qualification'
 import { assertCommittedSource, digest, environment, files, hashes, root, run, sha, writeJson } from './runtime'
 
@@ -24,10 +27,13 @@ export function assertProductionAssets(repository = root, expectedOrigin?: strin
     let foundOrigin = !expectedOrigin
     for (const file of scripts) {
       const source = readFileSync(file, 'utf8')
-      // The local API preset can coexist with an unintended test origin.
       if (expectedOrigin) {
         if (source.includes(expectedOrigin))
           foundOrigin = true
+        for (const [origin] of source.matchAll(/https?:\/\/(?:staging\.)?api(?:-rs)?\.edayaplus\.com\b/g)) {
+          if (origin !== expectedOrigin)
+            throw new Error(`Unexpected API origin in built application ${app}`)
+        }
         for (const [origin] of source.matchAll(/https?:\/\/127\.0\.0\.1:\d+/g)) {
           if (origin !== new URL(expectedOrigin).origin)
             throw new Error(`Unexpected loopback API in built application ${app}`)
@@ -102,11 +108,19 @@ export async function deployRelease(target: string, dryRun = false): Promise<voi
   if (record.status !== 'qualified' && !dryRun)
     throw new Error('Release has not passed qualification')
   const channel = environment(target)
+  if (!dryRun)
+    assertPublication(channel, record.sourceCommit, checkClient(), !!record.emergency, process.env.EDAYA_WEB_APPROVAL)
   const env = channel === 'production' ? 'prod' : channel
   const command = ['bun', 'x', 'wrangler', 'deploy', '--env', env, '--keep-vars', ...(dryRun ? ['--dry-run'] : [])]
-  for (const app of ['webapp', 'webadmin'])
-    await run(command, { cwd: resolve(root, 'apps', app) })
-  if (!dryRun) {
+  const publish = async () => {
+    for (const app of ['webapp', 'webadmin'])
+      await run(command, { cwd: resolve(root, 'apps', app) })
+  }
+  if (dryRun) {
+    await publish()
+  }
+  else {
+    await recordDeployment(channel, publish)
     record.status = 'deployed'
     writeJson(resolve(root, '.release/manifest.json'), record)
   }
