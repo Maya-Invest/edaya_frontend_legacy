@@ -10,7 +10,7 @@
 	import ConfirmModal from '$lib/components/ui/ConfirmModal.svelte';
 	import ToastHost from '$lib/components/ui/ToastHost.svelte';
 	import { installWorkspace } from '$lib/composition/workspace';
-	import { apiBaseUrl, apiTargets } from '$lib/env/api-target';
+	import { apiBaseUrl } from '$lib/env/api-target';
 	import { t } from '$lib/i18n';
 	import { provideDirtyWork } from '$lib/interaction/dirty-work.svelte';
 	import { appGoto, isWizardOnboardingNavigation, shouldBlockStaleOnboardingNavigation } from '$lib/navigation/app-navigation';
@@ -52,12 +52,6 @@
 				else if (navigation.to)
 					void appGoto(navigation.to.url.href);
 			}, navigation.to?.url);
-			return;
-		}
-		// A page's authenticated clients stay pinned to one API origin.
-		if (navigation.type !== 'leave' && navigation.to && apiTargets.requiresReload(navigation.to.url)) {
-			navigation.cancel();
-			window.location.assign(navigation.to.url.href);
 		}
 	});
 

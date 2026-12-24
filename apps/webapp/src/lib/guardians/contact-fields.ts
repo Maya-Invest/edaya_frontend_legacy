@@ -15,7 +15,7 @@ export function guardianContactDraft(value?: Partial<ContactFields>): GuardianCo
 		alternativePhone: value?.alternativePhone ?? '',
 		email: value?.email ?? '',
 		emailNotificationsEnabled: value?.emailNotificationsEnabled ?? true,
-		smsNotificationsEnabled: value?.smsNotificationsEnabled ?? true,
+		smsNotificationsEnabled: value?.smsNotificationsEnabled ?? false,
 		pushNotificationsEnabled: value?.pushNotificationsEnabled ?? true,
 	};
 }

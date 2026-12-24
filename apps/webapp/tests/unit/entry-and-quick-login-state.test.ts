@@ -6,7 +6,7 @@ let session: () => Promise<Session>;
 const destinations: string[] = [];
 let completions = 0;
 const scope = { scopeGeneration: 0, yearId: 'year' };
-const options = { contacts: [{ id: 'contact', channel: 'sms' as const, hint: '***1234' }], expiries: { week: 1000 }, active: null };
+const options = { contacts: [{ id: 'contact', channel: 'email' as const, hint: '***1234' }], expiries: { week: 1000 }, active: null };
 let load: () => Promise<typeof options>;
 let issue: (body: { requestId: string }) => Promise<{ status: string }>;
 const requests: string[] = [];
@@ -62,9 +62,23 @@ test('root entry ignores a session response after unmount', async () => {
 	expect(destinations).toEqual([]);
 });
 
+test('quick login excludes SMS contacts from selection and delivery', async () => {
+	const state = new TeacherQuickLoginState('teacher', {
+		...port,
+		options: async () => ({ ...options, contacts: [{ id: 'mobile', channel: 'sms', hint: '***' }] }),
+	});
+	state.start();
+	await Promise.resolve();
+	expect(state.options?.contacts).toEqual([]);
+	await state.issue();
+	expect(requests).toEqual([]);
+	state.dispose();
+});
+
 test('quick login retains request identity after failure and refreshes after success', async () => {
 	const state = new TeacherQuickLoginState('teacher', port);
-	state.identifierId = 'contact';
+	state.start();
+	await Promise.resolve();
 	state.show();
 	issue = async (body) => { requests.push(body.requestId); throw new Error('offline'); };
 	await state.issue();

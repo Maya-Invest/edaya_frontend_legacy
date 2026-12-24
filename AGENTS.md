@@ -50,6 +50,6 @@ bun run verify        # repo/workflow checks, tooling tests, quality, build and 
 
 Ad-hoc Turbo iteration: `bun run lint`, `bun run check`, `bun run test`, etc. Repo hygiene only: `bun run repo check`.
 
-## Superdesign
+## Agent skills
 
-For `$superdesign`, run the CLI with its own Node installation when available. Use `PATH="$(dirname "$(command -v superdesign)"):$PATH" superdesign --version` and the same PATH prefix for subsequent commands. This keeps other Node installations from taking precedence for this CLI.
+In the EDAYA workspace, read `../AGENTS.md` for the shared tracker, triage labels, glossary and multi-repository workflow. In a linked worktree use the coordinator's workspace path instead. If working from a standalone clone, use the supplied ticket and request the shared context when needed.

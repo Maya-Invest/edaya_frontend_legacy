@@ -6,7 +6,7 @@ Normative for `apps/webapp`. Route/layout state must own entity data, reads and 
 
 The admin application owns an independent platform admission store. Account cookies are used only by the account transport. Platform calls carry an in-memory, origin-pinned bearer token and `X-Actor-Kind: platform`, with no selected-school headers. Mutations are never automatically replayed after authentication failure. Logout and expired authentication clear platform data; late restoration must not resurrect it.
 
-The browser-local API preset rules in §1 apply to admin account and platform transports. Switching reloads sign-in and establishes platform admission against the selected API.
+Admin account and platform transports use the same configured API origin. Browser preferences and invitation hints cannot change that origin.
 
 Admin route state owns its declared query parameters and I/O lifetime. Operator `q` and `operator`, and operations `schoolId`, `offset` and `delivery`, survive direct navigation and reload. A stale response cannot replace a newer route or actor. Closing a drawer removes its detail parameter and retains collection filters. Return paths reject external origins, protocol-relative paths and login loops. Read failures remain retryable without displaying prior-context data.
 
@@ -14,7 +14,7 @@ Under X-PLATFORM-SETTINGS, `/settings` defaults to Platform administration; `tab
 
 ## 1. Ownership and lifecycle
 
-Development and staging may persist a browser-local API preset identifier. The application must resolve it against the available presets before creating the account and school transports. Production ignores saved developer presets. All API clients, token audiences and authenticated file requests use one origin for the lifetime of the page. Applying a different preset guards dirty work and reloads the sign-in route without carrying forward a pending challenge. Selecting the build default removes the preference.
+Each build uses one API origin for account and school transports, token audiences and authenticated file requests. Releases use `https://staging.api.edayaplus.com` or `https://api.edayaplus.com` for the corresponding environment. Local development defaults to `http://localhost:9999` and supports isolated fixtures. The applications discard obsolete routing preferences when storage is available. A rejected session clears the sign-in marker and cached school and academic selections before fresh sign-in.
 
 Opening `/` shows a loading status while the account session resolves. A signed-in account goes directly to its staff, onboarding or portal destination. An anonymous visitor proceeds to sign-in. Switching schools shows the same status while the selected membership’s permissions load and preserves the current route when permitted.
 
@@ -183,13 +183,13 @@ Section changes, Close, Escape, Back and Sign out must guard unsaved section edi
 
 The registration proof stays in mounted authentication state and never enters a URL, browser storage, entity cache, log or capture. Changing the email, restarting, reloading or leaving the flow discards the proof. An expired proof requires fresh verification. Changed terms require acceptance of the current version before submission; they do not require another OTP while the proof remains valid. If the completion response is lost, check the session before offering fresh verification; do not replay creation automatically. Preserve the validated return destination or invitation through registration and MFA.
 
-On a role invitation or its `/account_linking` alias, WebApp resolves one `b=0` (TypeScript) or `b=1` (Rust) before creating its transports. School creation and ownership invitations use the same query parameter before the token fragment. The selected API must belong to the build's environment and persist across sign-in and reload when storage is available. A changed origin requires a new page. A missing, invalid or repeated value preserves the existing selection. WebAdmin does not consume invitation hints.
+WebApp preserves profile and school invitation paths and token fragments, including through the `/account_linking` alias. The `b` query parameter has no effect, including when malformed or repeated. Copied links omit the hint.
 
 The public `/invite` route keeps the contact, code, claim and idempotency key in mounted component state across sign-in and MFA. Reload starts code entry again. Authentication invitation acceptance uses route-owned I/O with its existing explicit committed-write/session-refresh handling; a failed session refresh must not repeat a confirmed acceptance. Credentials and form drafts remain local to the view.
 
 **Invitation entry and review.** Staff, teacher and guardian invitations use this flow. Pending school owners accept a staff invitation. Use **I have an invitation** or **J’ai une invitation** on sign-in and in the signed-in account menu. The first form takes the addressed email or phone and accepts an eight-character code pasted with or without its hyphen. After verification, move keyboard focus to the review heading and show the school, role, and masked destination. A new recipient reviews the current terms and confirms account creation and acceptance in one action. Each newly verified invitation starts with unchecked terms, including a second invitation to the same contact. A retry or authenticator step for the same claim preserves consent to the same document and locale. An existing account completes ordinary sign-in and any required authenticator step before resuming. A mismatch offers Switch account. The accepted screen offers Retry loading when the workspace is unavailable.
 
-**Staff delivery.** Staff see the method, masked destination, delivery status, and expiry in invitation history. Reissue can reuse the saved address or replace it. Switching between SMS and WhatsApp can reuse the same saved phone. Validation failure keeps the original invitation usable. The profile card labels a legacy invitation as requiring reissue. Revoke opens a confirmation showing the recipient and masked destination, with Cancel focused. Confirming closes the invitation and refreshes open history.
+**Staff delivery.** Staff see the method, masked destination, delivery status, and expiry in invitation history. Reissue can reuse the saved address or replace it. An existing SMS invitation may reuse its saved phone when staff explicitly choose WhatsApp. Validation failure keeps the original invitation usable. The profile card labels a legacy invitation as requiring reissue. Revoke opens a confirmation showing the recipient and masked destination, with Cancel focused. Confirming closes the invitation and refreshes open history.
 
 ### Correction route state
 

@@ -70,7 +70,7 @@ export class AccountLinkingState {
         try {
             const options = await this.service.options(address);
             if (request === this.lookup && generation === this.generation && address === this.address.trim() && method === this.method)
-                this.eligible = options.methods.includes(method);
+                this.eligible = this.phoneMethods.includes(method) && options.methods.includes(method);
         }
         catch {
             if (request === this.lookup && generation === this.generation)
@@ -103,7 +103,7 @@ export class AccountLinkingState {
             if (generation !== this.generation)
                 return;
             this.emailEnabled = options.email ?? true;
-            this.phoneMethods = options.methods;
+            this.phoneMethods = options.methods.filter(method => method === 'whatsapp');
         }
         catch {
             if (generation === this.generation)

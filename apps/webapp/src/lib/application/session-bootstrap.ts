@@ -31,7 +31,7 @@ export interface BootstrapSessionOptions {
 
 export interface SessionBootstrapPort {
 	authSession: Pick<typeof authSession, 'clear' | 'isLoggedIn' | 'markLoading' | 'markReady' | 'schoolId' | 'selectStaffMembership' | 'serverOnboardingStatus' | 'setAuthAccountOnly' | 'setFromServer' | 'setOnboardingStatusUnknown' | 'setPendingOnboarding' | 'setServerOnboardingStatus' | 'setStaffMemberships' | 'userId'>;
-	getSession: () => Promise<{ data: AuthSnapshot | null }>;
+	getSession: (current: () => boolean) => Promise<{ data: AuthSnapshot | null }>;
 	restoreAccount: SessionBootstrapPort['getSession'];
 	status: (error: unknown) => number | undefined;
 	warmShell: (current: () => boolean) => Promise<void>;
@@ -101,7 +101,7 @@ export function createSessionBootstrap(ports: SessionBootstrapPort) {
 			ports.authSession.markLoading();
 		}
 		try {
-			const auth = options.verifiedAccount ?? (await ports.restoreAccount()).data;
+			const auth = options.verifiedAccount ?? (await ports.restoreAccount(() => generation === bootstrapGeneration)).data;
 			if (generation !== bootstrapGeneration) {
 				return emptyResult;
 			}
@@ -302,8 +302,9 @@ export function createSessionBootstrap(ports: SessionBootstrapPort) {
 		const generation = bootstrapGeneration;
 		ports.authSession.markLoading();
 		try {
-			const { data: auth } = await ports.getSession();
-			if (generation !== bootstrapGeneration || fullSessionBootstrapOwnsAuth()) {
+			const current = () => generation === bootstrapGeneration && !fullSessionBootstrapOwnsAuth();
+			const { data: auth } = await ports.getSession(current);
+			if (!current()) {
 				return;
 			}
 

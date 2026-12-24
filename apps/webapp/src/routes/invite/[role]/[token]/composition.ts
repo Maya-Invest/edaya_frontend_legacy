@@ -35,7 +35,9 @@ export function composeInvitation(): InvitationDependencies {
 		async copy() {
 			if (typeof window === 'undefined' || !navigator.clipboard)
 				return false;
-			await navigator.clipboard.writeText(window.location.href);
+			const link = new URL(window.location.href);
+			link.searchParams.delete('b');
+			await navigator.clipboard.writeText(link.href);
 			return true;
 		},
 	};

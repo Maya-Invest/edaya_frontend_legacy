@@ -60,8 +60,8 @@ export async function runOnboardingSuite(options: RunOnboardingSuiteOptions): Pr
  const wizard = (run: typeof runHappyPath, name: string) => isolated(page => run({ page, browser: options.browser, base, outDir: options.outDir, credentials: uniqueOwner(name, name) }), name);
  const handlers: Record<OnboardingScenarioId, () => Promise<void>> = {
   'auth.testing.otp': () => isolated(page => runTestOtpLifecycle(page, base), 'auth.testing.otp'),
-  'auth.phone.sms-switch': () => isolated(page => runPhoneOtp(page, base, 'sms'), 'auth.phone.sms-switch'),
-  'auth.phone.whatsapp': () => isolated(page => runPhoneOtp(page, base, 'whatsapp'), 'auth.phone.whatsapp'),
+  'auth.phone.sms-switch': () => isolated(page => runPhoneOtp(page, base, true), 'auth.phone.sms-switch'),
+  'auth.phone.whatsapp': () => isolated(page => runPhoneOtp(page, base, false), 'auth.phone.whatsapp'),
   'auth.email.resend': () => isolated(page => runOtpResend(page, base), 'auth.email.resend'),
   'auth.email.expiry': () => isolated(page => runOtpExpiry(page, base), 'auth.email.expiry'),
   'auth.account.security': () => isolated(page => runAccountSecurity(page, base), 'auth.account.security'),

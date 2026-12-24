@@ -34,7 +34,7 @@ function totp(secret: string, offsetMs = 0): string {
   const digest = createHmac('sha1', key).update(counter).digest();
   return String((digest.readUInt32BE(digest[digest.length - 1]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
 }
-export async function runPhoneOtp(page: Page, base: string, channel: 'sms' | 'whatsapp') {
+export async function runPhoneOtp(page: Page, base: string, checkCooldown: boolean) {
   if (!process.env.EDAYA_TEST_OTP_FILE) throw new Error('Phone OTP requires the captured-delivery Identity entry');
   const phone = `+22507${Date.now().toString().slice(-8)}`;
   await page.goto(`${base}/login`);
@@ -51,23 +51,14 @@ export async function runPhoneOtp(page: Page, base: string, channel: 'sms' | 'wh
   if (sent || await form.getByTestId('auth-code').count()) throw new Error('Invalid contact started verification');
   page.off('request', countSend);
   await sendOtpThroughUi(page, `${phone.slice(0, 4)} (${phone.slice(4, 6)}) ${phone.slice(6)}`);
-  if (channel === 'sms') {
+  if (await form.getByTestId('auth-sms').count()) throw new Error('SMS offered at sign-in');
+  if (checkCooldown) {
     const clock = process.env.EDAYA_TEST_CLOCK_FILE;
-    if (!clock) throw new Error('SMS switch requires the integration clock');
-    if (await form.getByTestId('auth-sms').isEnabled()) throw new Error('SMS bypassed the initial cooldown');
-    const oldCode = await revealTestCode(page);
-    await form.getByTestId('auth-code').fill(oldCode);
+    if (!clock) throw new Error('Checking the resend cooldown requires the integration clock');
     try {
       await writeFile(clock, '61000');
-      const resent = page.waitForResponse(r => r.url().endsWith('/auth/edaya/otp/resend'));
-      await form.getByTestId('auth-sms').click();
-      const response = await resent;
-      if (!response.ok() || (await response.json()).channel !== 'sms') throw new Error('SMS switch failed');
-      if (await form.getByTestId('auth-test-entered').count()) throw new Error('Replacement retained the entered test code status');
-      if (await form.getByTestId('auth-code').inputValue()) throw new Error('Replacement retained the old code');
-      if (await form.getByTestId('auth-sms').isVisible()) throw new Error('SMS offered a second channel switch');
-      const code = await peekOtp(phone, 'sms');
-      if (oldCode !== code) await verify(form, oldCode, 'otp/verify', false);
+      await form.locator('[data-testid="auth-resend"]:enabled').waitFor();
+      if (await form.getByTestId('auth-sms').count()) throw new Error('SMS offered after cooldown');
     } finally { await writeFile(clock, '0'); }
   }
   await form.getByTestId('auth-code').fill('');

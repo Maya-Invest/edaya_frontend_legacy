@@ -8,7 +8,12 @@ test('login retry reloads terms and switches to the only available method', asyn
 	const deps = await operator();
 	await deps.adminSession.signOut();
 	let loads = 0;
+	let channel: string | undefined;
 	const authClient = fakePort<Administration['authClient']>({
+		startOtp: async (input) => {
+			channel = input.channel;
+			return { data: null, error: { message: 'fixture' } };
+		},
 		terms: async () => ({ data: { enforced: false, document: null }, error: null }),
 		methods: async () => {
 			if (++loads === 1)
@@ -16,7 +21,7 @@ test('login retry reloads terms and switches to the only available method', asyn
 			return { data: {
 				teacherCodesAvailable: false,
 				publicAccountRegistration: false,
-				methods: [{ key: 'phone', kind: 'phone' }],
+				methods: [{ key: 'phone', kind: 'phone', channels: ['whatsapp', 'sms'], defaultChannel: 'sms' }],
 			}, error: null };
 		},
 	});
@@ -29,4 +34,6 @@ test('login retry reloads terms and switches to the only available method', asyn
 	expect(state.loaded).toBe(true);
 	expect(state.kind).toBe('phone');
 	expect(state.error).toBe('');
+	await state.submit({ preventDefault() {} } as SubmitEvent);
+	expect(channel).toBe('whatsapp');
 });

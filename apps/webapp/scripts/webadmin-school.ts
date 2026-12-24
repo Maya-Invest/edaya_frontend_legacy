@@ -23,7 +23,7 @@ export async function exerciseSchoolInvitation(browser: Browser, admin: Page, ap
 			if (response.url().startsWith(api) && !response.ok())
 				console.error('School API', new URL(response.url()).pathname, response.status(), (await response.json().catch(() => ({}))).code);
 		});
-		await page.goto(`${base}/invite/school-creation/link#token=${encodeURIComponent(captured.token)}`);
+		await page.goto(`${base}/invite/school-creation/link?b=1#token=${encodeURIComponent(captured.token)}`);
 		await page.getByRole('checkbox').first().waitFor({ timeout: 30000 }).catch(async () => {
 			throw new Error(`Invitation review unavailable: ${await page.locator('main').textContent()}`);
 		});
@@ -50,6 +50,7 @@ export async function exerciseSchoolInvitation(browser: Browser, admin: Page, ap
 		await page.getByRole('heading', { name: /School preferences|Préférences de l’école/i }).waitFor();
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.getByRole('button', { name: /Edit channels|Modifier les canaux/ }).click();
+		assert.equal(await page.getByRole('dialog').getByRole('checkbox', { name: /SMS/ }).count(), 0);
 		assert(await page.getByRole('dialog').getByRole('checkbox', { name: /WhatsApp/ }).isDisabled());
 		await page.getByRole('dialog').locator('select').selectOption('push');
 		await page.getByRole('dialog').getByRole('button', { name: /save|enregistrer/i }).click();
@@ -71,7 +72,7 @@ export async function exerciseSchoolInvitation(browser: Browser, admin: Page, ap
 		let supportOutcomes: { id: string; status: string }[] = [];
 		try {
 			const accepted = await recipient.newPage();
-			await accepted.goto(`${base}/invite/school-ownership/link#token=${encodeURIComponent(transfer.token)}`);
+			await accepted.goto(`${base}/invite/school-ownership/link?b=0&b=1#token=${encodeURIComponent(transfer.token)}`);
 			await accepted.getByRole('checkbox').first().check();
 			await accepted.getByRole('button', { name: /create account and accept|créer.*compte.*accepter/i }).click();
 			await accepted.waitForURL(/\/dashboard/, { timeout: 30000 });

@@ -3,7 +3,6 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Input from '$lib/components/ui/input/input.svelte';
 	import Label from '$lib/components/ui/label/label.svelte';
-	import SelectField from '$lib/components/ui/SelectField.svelte';
 	import { composePasswordless, completePasswordlessSignIn } from '$lib/composition/passwordless';
 	import { lang, t } from '$lib/i18n';
 	import { getDirtyWork } from '$lib/interaction/dirty-work.svelte';
@@ -99,12 +98,6 @@
 				<Label for={`${uid}-identifier`}>{$t(flow.phoneAvailable ? flow.emailAvailable ? 'auth.contactLabel' : 'auth.phoneLabel' : 'auth.emailLabel')}</Label>
 				<Input data-testid="auth-identifier" id={`${uid}-identifier`} type="text" inputmode={flow.phoneAvailable && !flow.emailAvailable ? 'tel' : 'email'} bind:value={email} autocomplete="username" autocapitalize="none" spellcheck={false} required disabled={flow.busy || !!flow.retryRequest} />
 				{#if flow.phoneAvailable && phoneInput}<p class="text-xs text-muted-foreground">{$t('auth.phoneCountryHint')}</p>{/if}
-				{#if phoneInput && flow.eligiblePhoneMethods(email).length > 1}
-					<Label for={`${uid}-phone-method`}>{$t('auth.deliveryMethod')}</Label>
-					<SelectField id={`${uid}-phone-method`} bind:value={flow.phoneMethod} disabled={flow.busy || !!flow.retryRequest}>
-						{#each flow.eligiblePhoneMethods(email) as method (method)}<option value={method}>{method === 'sms' ? 'SMS' : 'WhatsApp'}</option>{/each}
-					</SelectField>
-				{/if}
 				{#if link}<label class="flex gap-2 text-sm"><input type="checkbox" bind:checked={recoveryEligible} />{$t('auth.recoveryEligible')}</label>{/if}
 			{:else if flow.state === 'registration_required'}
 				<div role="alert" class="space-y-1 rounded-collection border border-destructive/30 bg-destructive-soft px-3.5 py-2.5 text-sm text-destructive">
@@ -155,7 +148,6 @@
 			{#if flow.secondsRemaining > 0}<p class="text-sm text-muted-foreground">{$t('auth.resendCountdown', { seconds: flow.secondsRemaining })}</p>{/if}
 			<div class="flex flex-wrap gap-2">
 				<Button data-testid="auth-resend" variant="link" disabled={!flow.canResend} onclick={() => void flow.resend('resend', completed)}>{$t('auth.resendCode')}</Button>
-				{#if flow.primary?.actions.sms}<Button data-testid="auth-sms" variant="link" disabled={!flow.canSms} onclick={() => void flow.resend('sms', completed)}>{$t('auth.sendBySms')}</Button>{/if}
 				{#if flow.primary?.alternatives?.includes('whatsapp')}<Button data-testid="auth-whatsapp" variant="link" disabled={!flow.canSwitch('whatsapp')} onclick={() => void flow.resend('whatsapp', completed)}>{$t('auth.sendByWhatsapp')}</Button>{/if}
 				<Button data-testid="auth-change-contact" variant="link" disabled={flow.busy} onclick={() => flow.reset()}>{$t('auth.changeContact')}</Button>
 			</div>

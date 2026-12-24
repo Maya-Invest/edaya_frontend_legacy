@@ -276,7 +276,10 @@ export async function acceptInviteThroughUi(
 		verifyInNewPage?: boolean;
 	},
 ): Promise<void> {
-	await openInviteLink(page, base, options.kind, options.token);
+	if (options.kind === 'staff' && options.mode === 'signIn')
+		await page.goto(`${invitePath(base, options.kind, options.token)}?b=0`);
+	else
+		await openInviteLink(page, base, options.kind, options.token);
 	if (options.kind !== 'staff') {
 		// Portal invitations show which mobile app completes them.
 		await page.getByRole('heading', { level: 2, name: options.kind === 'teacher' ? /EDaya Prof/i : /EDaya/i }).first().waitFor();

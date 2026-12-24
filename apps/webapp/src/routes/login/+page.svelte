@@ -23,7 +23,6 @@
 	import AuthSplitShell from '$lib/components/auth/AuthSplitShell.svelte';
 	import LoginPanelHost from '$lib/components/auth/login/LoginPanelHost.svelte';
 	import SignupPanel from '$lib/components/auth/signup/SignupPanel.svelte';
-	import ApiSettings from '$lib/components/dev/ApiSettings.svelte';
 	import AppLoading from '$lib/components/layout/AppLoading.svelte';
 	import { isDemoLoginEnabled } from '$lib/env/app-env';
 	import { t } from '$lib/i18n';
@@ -233,7 +232,6 @@
 					</a>
 				</p>
 			{/if}
-			<ApiSettings />
 		{/snippet}
 	</AuthSplitShell>
 {/if}

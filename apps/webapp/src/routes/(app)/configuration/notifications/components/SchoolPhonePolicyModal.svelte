@@ -3,9 +3,9 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Checkbox from '$lib/components/ui/checkbox/checkbox.svelte';
 	import FormModal from '$lib/components/ui/FormModal.svelte';
-	import SelectField from '$lib/components/ui/SelectField.svelte';
 	import { t } from '$lib/i18n';
 	import { onMount, untrack } from 'svelte';
+	import { editPhonePolicy, savedPhonePolicy } from '../lib/phone-policy';
 	import { getNotificationsPageState } from '../notifications-page.svelte';
 
 	let { open = $bindable(false), settings }: { open?: boolean; settings: SchoolNotificationSettings } = $props();
@@ -14,18 +14,19 @@
 	type Purpose = keyof Policy;
 	type Method = 'sms' | 'whatsapp';
 	const purposes = ['business', 'invitation'] as const;
-	const methods = ['sms', 'whatsapp'] as const;
 	const initial = untrack(() => settings);
-	const legacySms = { allowed: ['sms' as const], default: 'sms' as const };
-	const original: Policy = initial.phonePolicy ?? {
-		business: legacySms,
-		invitation: initial.invitationSmsEnabled ? legacySms : { allowed: [], default: null },
-	};
-	const draft = $state<Policy>($state.snapshot(original));
+	const original = untrack(() => $state.snapshot(savedPhonePolicy(initial)));
+	let draft = $state<Policy>(original);
 	let available = $state<Record<Purpose, Method[]> | null>(null);
 	let failed = $state(false);
 	let busy = $state(false);
 	const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(original));
+
+	function choose(purpose: Purpose, enabled: boolean) {
+		if (available && !busy)
+			draft = editPhonePolicy(draft, purpose, enabled, available[purpose]);
+	}
+
 	/** Health from the adapters that send; a configured but unhealthy method is flagged, not hidden. */
 	function unhealthyReason(purpose: Purpose, method: Method): string | undefined {
 		const row = pageState.availability?.adapters.find(entry => entry.purpose === purpose && entry.channel === method);
@@ -42,12 +43,6 @@
 	onMount(() => {
 		void load();
 	});
-
-	function toggle(purpose: Purpose, method: Method, enabled: boolean) {
-		const current = draft[purpose];
-		const allowed = methods.filter(m => m === method ? enabled : current.allowed.includes(m));
-		draft[purpose] = { allowed, default: current.default && allowed.includes(current.default) ? current.default : allowed[0] ?? null };
-	}
 
 	async function save() {
 		if (busy || !dirty || !available || pageState.schoolId !== initial.schoolId)
@@ -70,25 +65,27 @@
 		<p role="status">{$t('dataState.loading')}</p>
 	{:else}
 		{#each purposes as purpose (purpose)}
+			{@const whatsappAvailable = available[purpose].includes('whatsapp')}
+			{@const whatsappSaved = draft[purpose].allowed.includes('whatsapp')}
 			<fieldset disabled={busy} class="space-y-2">
 				<legend class="text-sm font-semibold">{$t(purpose === 'business' ? 'notificationTemplates.businessMethods' : 'notificationTemplates.invitationMethods')}</legend>
-				{#each methods as method (method)}
+				{#if draft[purpose].allowed.includes('sms')}
+					<p class="text-sm">{$t(whatsappSaved ? 'notificationTemplates.savedSmsAndWhatsApp' : 'notificationTemplates.savedSms')}</p>
+					{#if whatsappAvailable}
+						<Button variant="outline" onclick={() => choose(purpose, true)}>{$t('notificationTemplates.replaceSms')}</Button>
+					{:else}
+						<p class="text-sm text-muted-foreground">WhatsApp · {$t('notificationTemplates.methodUnavailable')}</p>
+					{/if}
+					<Button variant="ghost" onclick={() => choose(purpose, false)}>{$t('notificationTemplates.disablePhone')}</Button>
+				{:else}
 					<label class="flex min-h-11 items-center gap-2 text-sm">
-						<Checkbox checked={draft[purpose].allowed.includes(method)} disabled={!available[purpose].includes(method) && !draft[purpose].allowed.includes(method)} onCheckedChange={checked => toggle(purpose, method, checked)} />
-						{method === 'sms' ? 'SMS' : 'WhatsApp'}
-						{#if !available[purpose].includes(method)}<span class="text-muted-foreground">{$t('notificationTemplates.methodUnavailable')}</span>
-						{:else if unhealthyReason(purpose, method)}<span class="text-destructive">{$t(`notificationTemplates.availabilityReason.${unhealthyReason(purpose, method)}`)}</span>{/if}
+						<Checkbox checked={whatsappSaved} disabled={!whatsappAvailable && !whatsappSaved} onCheckedChange={checked => choose(purpose, checked)} />
+						WhatsApp
+						{#if !whatsappAvailable}<span class="text-muted-foreground">{$t('notificationTemplates.methodUnavailable')}</span>{/if}
 					</label>
-				{/each}
-				{#if draft[purpose].allowed.length > 1}
-					<label class="grid gap-1 text-sm">
-						{$t('notificationTemplates.defaultMethod')}
-						<SelectField bind:value={draft[purpose].default}>
-							{#each draft[purpose].allowed as method (method)}
-								<option value={method} disabled={!available[purpose].includes(method)}>{method === 'sms' ? 'SMS' : 'WhatsApp'}</option>
-							{/each}
-						</SelectField>
-					</label>
+				{/if}
+				{#if whatsappAvailable && unhealthyReason(purpose, 'whatsapp')}
+					<p class="text-sm text-destructive">{$t(`notificationTemplates.availabilityReason.${unhealthyReason(purpose, 'whatsapp')}`)}</p>
 				{/if}
 			</fieldset>
 		{/each}

@@ -56,9 +56,10 @@ export class TeacherQuickLoginState {
 		const options = await this.port.options(this.teacherId);
 		if (!this.current)
 			return;
-		this.options = options;
-		if (!options.contacts.some(i => i.id === this.identifierId))
-			this.identifierId = options.contacts[0]?.id ?? '';
+		const contacts = options.contacts.filter(contact => contact.channel !== 'sms');
+		this.options = { ...options, contacts };
+		if (!contacts.some(i => i.id === this.identifierId))
+			this.identifierId = contacts[0]?.id ?? '';
 	};
 
 	start = () => {
@@ -81,7 +82,7 @@ export class TeacherQuickLoginState {
 	};
 
 	issue = async () => {
-		if (this.busy || !this.current)
+		if (this.busy || !this.current || !this.options?.contacts.some(contact => contact.id === this.identifierId))
 			return;
 		this.clear();
 		this.busy = true;

@@ -25,8 +25,8 @@ import { ApiError } from '@maya-invest/edaya-api-client';
 
 export const { bootstrapSession, bootstrapAuthOnly, resetBootstrapSession } = createSessionBootstrap({
 	get authSession() { return authSession; },
-	getSession: () => authClient.getSession(),
-	restoreAccount: () => restoreAccount(),
+	getSession: authClient.getSession,
+	restoreAccount,
 	status: error => error instanceof ApiError ? error.status : undefined,
 	async warmShell(current) {
 		const { bootstrapAppShell } = await import('$lib/auth/bootstrap-app');
