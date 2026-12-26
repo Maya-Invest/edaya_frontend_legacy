@@ -1,4 +1,5 @@
 import type { BootstrapSessionOptions } from '$lib/auth/bootstrap';
+import type { ClassEntry } from '$lib/auth/resolve-post-auth-paths';
 import { markAuthGatePassed } from '$lib/auth/auth-gate';
 import { bootstrapSession } from '$lib/auth/bootstrap';
 import { resetAppShellBootstrap } from '$lib/auth/bootstrap-app';
@@ -10,9 +11,17 @@ import { appGoto } from '$lib/navigation/app-navigation';
 import { toast } from '$lib/toast.svelte';
 import { get } from 'svelte/store';
 
-export async function completeAuthSignIn(successMessage?: string, navigation?: { replaceState: boolean }, preferredStaffSchoolId?: string, verifiedAccount?: BootstrapSessionOptions['verifiedAccount']): Promise<boolean> {
+export async function completeAuthSignIn(
+	successMessage?: string,
+	navigation?: { replaceState: boolean },
+	preferredStaffSchoolId?: string,
+	verifiedAccount?: BootstrapSessionOptions['verifiedAccount'],
+	entry?: { classEntry: ClassEntry; current: () => boolean },
+): Promise<boolean> {
 	resetAppShellBootstrap();
-	const { session, pendingOnboarding } = await bootstrapSession({ preferredStaffSchoolId, verifiedAccount, warmStaffShell: true });
+	const { session, pendingOnboarding, staffEntry } = await bootstrapSession({ preferredStaffSchoolId, verifiedAccount, warmStaffShell: true });
+	if (entry && !entry.current())
+		return false;
 
 	if (pendingOnboarding) {
 		if (successMessage) {
@@ -48,6 +57,8 @@ export async function completeAuthSignIn(successMessage?: string, navigation?: {
 		session,
 		pendingOnboarding: false,
 		authUserId: authSession.authUserId,
+		sessionId: staffEntry?.sessionId,
+		classEntry: verifiedAccount && entry?.classEntry,
 	}), navigation);
 	return true;
 }

@@ -1,3 +1,4 @@
+import type { StaffEntry } from '$lib/application/session-bootstrap';
 import type { SessionKind } from '$lib/auth/account-actor';
 import type { SessionSnapshot } from '$lib/auth/types';
 import type { ServerOnboardingAccountStatus } from '$lib/onboarding/types';
@@ -27,7 +28,14 @@ export function resolveLinkedActorPath(
 	return appPath('/(app)/school/students/[[id]]');
 }
 
+export interface ClassEntry extends StaffEntry {
+	from: URL;
+	origin: string;
+}
+
 export function resolvePostAuthPath(options: {
+	classEntry?: ClassEntry;
+	sessionId?: string;
 	session: SessionSnapshot | null;
 	pendingOnboarding: boolean;
 	authUserId?: string | null;
@@ -58,6 +66,17 @@ export function resolvePostAuthPath(options: {
 		);
 		if (resumePath) {
 			return resumePath;
+		}
+
+		const { classEntry, session } = options;
+		if (classEntry && session.kind === 'staff'
+			&& classEntry.sessionId === options.sessionId && classEntry.authUserId === options.authUserId
+			&& classEntry.actorId === session.actorId && classEntry.schoolId === session.schoolId
+			&& classEntry.from.origin === classEntry.origin) {
+			const { pathname, search } = classEntry.from;
+			// The app layout and route check fresh grants, just as they do for an entered tab.
+			if (/^\/classes\/[\w-]+(?:\/[\w-]+)+$/.test(pathname))
+				return pathname + search;
 		}
 	}
 

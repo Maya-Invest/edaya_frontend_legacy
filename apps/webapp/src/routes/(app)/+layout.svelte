@@ -195,7 +195,7 @@
 
 </script>
 
-{#if authSession.ready && authSession.isLoggedIn && me}
+{#if authSession.ready && authSession.isLoggedIn && me && !shouldEnforceLoginGate()}
 	<div
 		class="flex h-dvh w-full overflow-hidden bg-background text-foreground"
 		data-testid="app-shell" style:--app-header-height={headerHeight ? `${headerHeight}px` : undefined}

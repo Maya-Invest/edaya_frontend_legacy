@@ -6,6 +6,7 @@
 	import { page } from '$app/stores';
 
 	import { completeAuthSignIn } from '$lib/auth/complete-sign-in';
+	import { gatedClassEntry } from '$lib/auth/enforce-login-gate';
 	import {
 		isGuardianPortalGateUrl,
 		GUARDIAN_PORTAL_GATE_BANNER_TEST_ID,
@@ -28,7 +29,7 @@
 	import { t } from '$lib/i18n';
 	import { appGoto } from '$lib/navigation/app-navigation';
 	import { toast } from '$lib/toast.svelte';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { loadLoginCapabilities } from './login-capabilities';
 	import {
 		canonicalLoginUrlState,
@@ -72,7 +73,12 @@
 		})();
 	});
 
+	let loginNavigation = 0;
+	onDestroy(() => loginNavigation++);
+
 	afterNavigate(async (navigation) => {
+		const attempt = ++loginNavigation;
+		const current = () => attempt === loginNavigation;
 		const url = navigation.to?.url ?? $page.url;
 		if (!isLoginRoute(url.pathname)) {
 			return;
@@ -88,16 +94,20 @@
 			if (verified || !sessionAutoSignInChecked) {
 				sessionAutoSignInChecked = true;
 				try {
+					const classEntry = verified ? undefined : await gatedClassEntry(navigation);
 					const account = verified ? undefined : await checkLoginSession();
+					if (!current())
+						return;
 					if (verified || account) {
 						completingAutoSignIn = true;
 						const signedIn = await completeAuthSignIn(
 							verified ? $t('auth.emailVerifiedSignIn') : $t('auth.welcome'),
-							undefined,
+							classEntry ? { replaceState: true } : undefined,
 							undefined,
 							account,
+							classEntry ? { classEntry, current } : undefined,
 						);
-						if (signedIn) {
+						if (signedIn || !current()) {
 							return;
 						}
 						completingAutoSignIn = false;

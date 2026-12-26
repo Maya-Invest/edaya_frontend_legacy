@@ -1,6 +1,6 @@
 import type { fetchGuardianNotificationSettings } from '$lib/api/account-data';
 import type { fetchSessionStaffProfile } from '$lib/api/staff-data';
-import type { persistSelectedSchoolId, pickStaffMembership, staffMembershipsFromProfiles } from '$lib/auth/school-membership';
+import type { persistSelectedSchoolId, pickStaffMembership, readPersistedSchoolId, staffMembershipsFromProfiles } from '$lib/auth/school-membership';
 import type { authSession } from '$lib/auth/session.svelte';
 import type { SessionSnapshot } from '$lib/auth/types';
 import type { loadDraft } from '$lib/onboarding/draft-storage';
@@ -11,7 +11,15 @@ import type { AuthSnapshot } from '@edaya/web-auth';
 import type { navigationStep } from '@edaya/web-auth/performance';
 import type { BoundOperation, SchoolAuthorization } from './school-operations';
 
+export interface StaffEntry {
+	sessionId: string;
+	authUserId: string;
+	schoolId: string;
+	actorId: string;
+}
+
 export interface BootstrapSessionResult {
+	staffEntry?: StaffEntry;
 	session: SessionSnapshot | null;
 	staffProfile: Awaited<ReturnType<typeof fetchSessionStaffProfile>>['profile'] | null;
 	guardianSettings: Awaited<ReturnType<typeof fetchGuardianNotificationSettings>> | null;
@@ -48,6 +56,7 @@ export interface SessionBootstrapPort {
 	navigationStep: typeof navigationStep;
 	persistSelectedSchoolId: typeof persistSelectedSchoolId;
 	pickStaffMembership: typeof pickStaffMembership;
+	readPersistedSchoolId: typeof readPersistedSchoolId;
 	staffMembershipsFromProfiles: typeof staffMembershipsFromProfiles;
 }
 
@@ -141,6 +150,9 @@ export function createSessionBootstrap(ports: SessionBootstrapPort) {
 
 			const selectedStaff = staffMemberships.find(membership => membership.schoolId === options.preferredStaffSchoolId)
 				?? ports.pickStaffMembership(staffMemberships, auth.user.id);
+			// Capture the choice before the default selection becomes a saved preference.
+			const knownSchool = staffMemberships.length === 1
+				|| (selectedStaff && selectedStaff.schoolId === ports.readPersistedSchoolId(auth.user.id));
 			if (selectedStaff) {
 				ports.persistSelectedSchoolId(auth.user.id, selectedStaff.schoolId);
 				ports.authSession.selectStaffMembership(selectedStaff);
@@ -240,6 +252,9 @@ export function createSessionBootstrap(ports: SessionBootstrapPort) {
 
 				return {
 					session,
+					staffEntry: knownSchool && selectedStaff?.schoolId === session.schoolId && selectedStaff.actorId === session.actorId
+						? { sessionId: auth.session.id, authUserId: auth.user.id, schoolId: session.schoolId, actorId: session.actorId }
+						: undefined,
 					staffProfile,
 					guardianSettings,
 					pendingOnboarding: false,

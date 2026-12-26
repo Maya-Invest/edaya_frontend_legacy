@@ -1,3 +1,4 @@
+import type { SessionSnapshot } from '$lib/auth/types';
 import { createEmptyDraft, saveDraft } from '$lib/onboarding/draft-storage';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { ONBOARDING_PATH, resolvePostAuthPath } from '$lib/auth/resolve-post-auth-paths';
@@ -35,6 +36,71 @@ describe('resolvePostAuthPath', () => {
 		Reflect.deleteProperty(globalThis, 'sessionStorage');
 		Reflect.deleteProperty(globalThis, 'localStorage');
 	});
+	const session: SessionSnapshot = {
+		kind: 'staff',
+		actorId: 'st1',
+		schoolId: 'sch1',
+		assuranceLevel: 'verified',
+		grants: [{ source: 'owner', permission: 'STUDENT_READ', scopes: [{ kind: 'school' }] }],
+	};
+	const entry = {
+		session,
+		pendingOnboarding: false,
+		authUserId: 'user-1',
+		sessionId: 'session-1',
+		classEntry: {
+			from: new URL('https://staff.example/classes/ci-6b/students?q=emma%20rose&tag=a&tag=b'),
+			origin: 'https://staff.example',
+			sessionId: 'session-1',
+			authUserId: 'user-1',
+			schoolId: 'sch1',
+			actorId: 'st1',
+		},
+	};
+
+	it('returns verified staff to the same class and preserves the original query', () => {
+		expect(resolvePostAuthPath(entry)).toBe('/classes/ci-6b/students?q=emma%20rose&tag=a&tag=b');
+	});
+
+	it('leaves denial to the class route when the restored grants have changed', () => {
+		expect(resolvePostAuthPath({ ...entry, session: { ...session, grants: [] } }))
+			.toBe('/classes/ci-6b/students?q=emma%20rose&tag=a&tag=b');
+	});
+
+	it('drops the class destination after a session, account, actor or School change', () => {
+		expect(resolvePostAuthPath({ ...entry, sessionId: 'replacement' })).toBe('/dashboard');
+		expect(resolvePostAuthPath({ ...entry, authUserId: 'another-account' })).toBe('/dashboard');
+		expect(resolvePostAuthPath({ ...entry, session: { ...session, actorId: 'another-actor' } })).toBe('/dashboard');
+		expect(resolvePostAuthPath({ ...entry, session: { ...session, schoolId: 'another-school' } })).toBe('/dashboard');
+		expect(resolvePostAuthPath({ ...entry, session: null })).toBe('/login');
+	});
+
+	it('keeps onboarding and portal destinations ahead of a class link', () => {
+		expect(resolvePostAuthPath({ ...entry, pendingOnboarding: true })).toBe(ONBOARDING_PATH);
+		expect(resolvePostAuthPath({ ...entry, onboardingStatusUnknown: true })).toBe('/dashboard');
+		expect(resolvePostAuthPath({ ...entry, session: { ...session, kind: 'teacher' } })).toBe('/login');
+		expect(resolvePostAuthPath({
+			...entry,
+			serverOnboardingStatus: {
+				wizardCompleted: false,
+				maxReachedStep: 2,
+				schoolStepSubmitted: true,
+				structureStepSubmitted: false,
+			},
+		})).toBe('/onboarding?step=2');
+	});
+
+	it.each([
+		'//outside.example/classes/ci-6b/students',
+		'/login?returnTo=/classes/ci-6b/students',
+		'/classes/%2F%2Foutside.example/students',
+		'/classes/ci-6b/../login',
+		'/school/students',
+	])('discards an external or invalid class destination %s', (href) => {
+		const from = new URL(href, entry.classEntry.origin);
+		expect(resolvePostAuthPath({ ...entry, classEntry: { ...entry.classEntry, from } })).toBe('/dashboard');
+	});
+
 	it('routes invited staff into the app instead of onboarding', () => {
 		const authUserId = 'user-invited-staff';
 		const draft = createEmptyDraft();

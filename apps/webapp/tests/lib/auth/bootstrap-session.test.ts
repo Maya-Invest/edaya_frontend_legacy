@@ -77,6 +77,7 @@ const { bootstrapSession, resetBootstrapSession } = createSessionBootstrap(fakeP
 	navigationStep: () => {},
 	loadDraft: () => null,
 	pickStaffMembership: rows => rows[0] ?? null,
+	readPersistedSchoolId: id => sessionStorage.getItem(`edaya:schoolId:${id}`),
 	staffMembershipsFromProfiles: rows => (rows ?? []).filter(row => row.kind === 'staff') as import('$lib/auth/types').StaffSchoolMembership[],
 	persistSelectedSchoolId: () => {},
 	setSchoolScope: () => {},
@@ -158,6 +159,29 @@ describe('bootstrapSession linked-staff routing', () => {
 			actorId: 'st1',
 		}));
 		expect(effectiveGrants).toHaveBeenCalled();
+	});
+
+	it('allows class entry for the saved School but not an automatically chosen fallback', async () => {
+		profiles.mockImplementation(async () => ({
+			profiles: [
+				{ kind: 'staff', actorId: 'st1', schoolId: 'sch1' },
+				{ kind: 'staff', actorId: 'st2', schoolId: 'sch2' },
+			],
+		}));
+
+		const fallback = await bootstrapSession();
+		expect(fallback.session?.schoolId).toBe('sch1');
+		expect(fallback.staffEntry).toBeUndefined();
+
+		resetBootstrapSession();
+		sessionStorage.setItem('edaya:schoolId:user-1', 'sch1');
+		const restored = await bootstrapSession();
+		expect(restored.staffEntry).toEqual({
+			sessionId: 's1',
+			authUserId: 'user-1',
+			schoolId: 'sch1',
+			actorId: 'st1',
+		});
 	});
 
 	it('does not set pendingOnboarding for dual-kind staff', async () => {
