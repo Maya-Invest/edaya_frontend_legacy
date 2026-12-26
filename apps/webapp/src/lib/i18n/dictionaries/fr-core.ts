@@ -227,7 +227,7 @@ export const core: Dict = {
 	'form.discardTitle': 'Abandonner les modifications ?',
 	'form.discardDescription': 'Vos modifications non enregistrées seront perdues.',
 	'form.discard': 'Abandonner les modifications',
-	'form.keepEditing': 'Continuer la saisie',
+	'form.keepEditing': 'Continuer la modification',
 	'form.saving': 'Enregistrement…',
 	'form.invalid': 'Vérifiez les champs indiqués.',
 	'dataState.denied': 'Accès refusé',

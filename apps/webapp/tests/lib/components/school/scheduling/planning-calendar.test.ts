@@ -500,3 +500,13 @@ describe('planning-calendar', () => {
 		expect(timetableExpandedUnitHeight(720, 6, 14, { headerHeight: 48 })).toBe(42);
 	});
 });
+
+test('moving a Friday lesson to a weekend keeps the proposed day and saved date in the same week', () => {
+	for (const [date, day, dayOfWeek] of [['2026-05-16', 'Sat', 'saturday'], ['2026-05-17', 'Sun', 'sunday']] as const) {
+		const slot = calendarSlotFromDates(utcWallClockDate(`${date}T09:00:00Z`), utcWallClockDate(`${date}T10:00:00Z`));
+		expect(slot).toMatchObject({ day, dayOfWeek });
+		const instants = sessionInstantsForSlot('2026-05-15T09:00:00Z', slot);
+		expect(instants.startsAt.toISOString()).toBe(`${date}T09:00:00.000Z`);
+		expect(instants.endsAt.toISOString()).toBe(`${date}T10:00:00.000Z`);
+	}
+});

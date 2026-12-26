@@ -47,6 +47,7 @@ export interface SessionDetail {
 	classSubjectId: string;
 	date: string;
 	attendance: SessionAttendanceRow[];
+	rosterUnavailable?: boolean;
 	subjectMatters: SessionSubjectMatterOption[];
 	logbook?: SessionLogbook;
 }

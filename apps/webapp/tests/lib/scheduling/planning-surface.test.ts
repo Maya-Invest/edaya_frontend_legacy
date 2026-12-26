@@ -244,3 +244,13 @@ describe('planning URL surface codec', () => {
 		})).toEqual({ modal: 'cancel', target: null, step: null });
 	});
 });
+
+it('retains a new lesson only when switching valid steps within the same class and week', async () => {
+	const { retainsNewSessionDraft } = await import('../../../src/routes/(app)/classes/[classId]/timetable/planning-surface');
+	const current = new URL('http://local/classes/6a/timetable?modal=new-session&modalStep=context&week=2026-08-10');
+	const schedule = new URL('http://local/classes/6a/timetable?week=2026-08-10&modal=new-session&modalStep=schedule');
+	expect(retainsNewSessionDraft(current, schedule)).toBe(true);
+	expect(retainsNewSessionDraft(schedule, current)).toBe(true);
+	for (const changed of ['?week=2026-08-10', '?modal=new-session&modalStep=unknown&week=2026-08-10', schedule.href.replace('6a', '6b'), schedule.href.replace('08-10', '08-17'), schedule.href.replace('local', 'other')])
+		expect(retainsNewSessionDraft(current, new URL(changed, current))).toBe(false);
+});

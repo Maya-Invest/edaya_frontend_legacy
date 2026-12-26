@@ -1,4 +1,4 @@
-import type { AccountStatement, StudentFinanceSummary } from '$lib/api/finance-types';
+import type { AccountStatement, StudentFinanceSummary, StudentInvoice } from '$lib/api/finance-types';
 import type { StudentDocuments } from '../../../application/documents';
 import type { PageQueryRequest } from '../../../lib/student-page-status';
 import { studentDetailIdFromPathname } from '$lib/api/student-detail-url';
@@ -15,12 +15,13 @@ export interface StudentFinanceTabSlice {
 	studentId: string;
 	summary: StudentFinanceSummary | null;
 	statement: AccountStatement | null;
+	charges: StudentInvoice[] | null;
 }
 
 export type StudentFinanceTabSeed = Partial<Omit<StudentFinanceTabSlice, 'studentId'>>;
 
 function emptySlice(studentId: string): StudentFinanceTabSlice {
-	return { studentId, summary: null, statement: null };
+	return { studentId, summary: null, statement: null, charges: null };
 }
 
 export class StudentFinanceTabState {
@@ -53,8 +54,16 @@ export class StudentFinanceTabState {
 		return this.scope === this.service.identity() && this.slice?.studentId === studentId ? this.slice : null;
 	}
 
+	restrictedFor(studentId: string) {
+		return this.forStudent(studentId)?.charges === null;
+	}
+
 	summaryFor(studentId: string) {
 		return this.forStudent(studentId)?.summary ?? null;
+	}
+
+	chargesFor(studentId: string) {
+		return this.forStudent(studentId)?.charges ?? [];
 	}
 
 	statementFor(studentId: string) {

@@ -20,14 +20,13 @@ export async function planLesson(page: Page, staff: string) {
   await form.locator('input:not([type]), input[type="text"]').first().fill(title)
   await next.click()
   await expect(form.locator('input[type="time"]').first()).toHaveValue('08:00')
-  // The original app sometimes asks for confirmation on this same-wizard navigation.
-  // Only continue for this new draft, then verify the title was retained in create-schedule.
-  const confirm = page.getByRole('button', { name: /^(Discard changes|Abandonner les modifications)$/ })
-  const scheduledStep = () => new URL(page.url()).searchParams.get('modalStep') === 'schedule'
-  await expect.poll(async () => scheduledStep() || await confirm.isVisible()).toBe(true)
-  if (!scheduledStep())
-    await confirm.click()
   await expect(page).toHaveURL(url => url.searchParams.get('modalStep') === 'schedule')
+  const keep = page.getByRole('button', { name: /^(Keep editing|Continuer la modification)$/ })
+  await expect(keep).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(keep).toBeVisible()
+  await keep.click()
+  await expect(keep).toHaveCount(0)
   await expect(next).toBeEnabled()
   await page.waitForLoadState('networkidle')
   const [scheduled, created] = await Promise.all([command('create-schedule'), command('materialize-schedule'), next.click()])

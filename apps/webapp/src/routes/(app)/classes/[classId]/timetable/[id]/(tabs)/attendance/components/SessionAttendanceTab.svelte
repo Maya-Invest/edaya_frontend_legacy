@@ -23,6 +23,7 @@
 	const attendanceTab = getSessionAttendanceTabState();
 	const planning = getPlanningState();
 	const attendanceRows = $derived(attendanceTab.attendanceFor(s.id));
+	const unavailable = $derived(attendanceTab.rosterUnavailableFor(s.id));
 	const recordedCount = $derived(attendanceRows.filter(row => row.status).length);
 	const modals = planning.modals;
 	const sessionAttendanceOpen = bindUrlModal(modals, 'session-attendance');
@@ -52,9 +53,9 @@
 	<div class="flex flex-wrap items-center justify-between gap-3 rounded-collection bg-secondary/40 px-4 py-3 text-sm">
 		<span>
 			<span class="text-muted-foreground">{$t('planning.session.attendanceSummary')} :</span>
-			{recordedCount} / {attendanceRows.length}
+			{#if unavailable}{$t('planning.session.rosterUnavailable')}{:else}{recordedCount} / {attendanceRows.length}{/if}
 		</span>
-		{#if attendanceRows.length > 0 && attendanceTab.canRecord(s.id, s.kind)}
+		{#if (unavailable || attendanceRows.length > 0) && attendanceTab.canRecord(s.id, s.kind)}
 			<PermissionGate
 				permission="ATTENDANCE_RECORD"
 				classId={s.classId}
@@ -66,8 +67,8 @@
 						size="sm"
 						variant="outline"
 
-						{disabled}
-						{title}
+						disabled={disabled || unavailable}
+						title={unavailable ? $t('planning.session.rosterUnavailable') : title}
 						onclick={() => planning.openAttendance(s)}
 					>
 						<ClipboardCheck class="mr-2 h-4 w-4" />
@@ -80,13 +81,13 @@
 	<Label class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
 		{$t('students.student')}
 	</Label>
-	{#if attendanceRows.length === 0}
+	{#if !unavailable && attendanceRows.length === 0}
 		<DrawerEmptyState label={$t('planning.session.noStudents')}>
 			{#snippet icon()}
 				<ClipboardCheck class="h-5 w-5 text-muted-foreground" />
 			{/snippet}
 		</DrawerEmptyState>
-	{:else}
+	{:else if attendanceRows.length > 0}
 		<ul class="overflow-hidden rounded-collection border border-border bg-card shadow-soft">
 			{#each attendanceRows as row (row.studentId)}
 				<li class="border-b border-border px-4 py-3 last:border-b-0">
@@ -97,7 +98,7 @@
 							>
 								{row.studentInitials}
 							</div>
-							<p class="break-words text-sm font-medium">{row.studentName}</p>
+							<p class="break-words text-sm font-medium">{row.studentName || $t('profile.restricted')}</p>
 						</div>
 						<div class="flex flex-wrap items-center gap-2">
 							{#if row.attendanceId}<AttendanceReview recordId={row.attendanceId} classId={s.classId} />{/if}
@@ -127,8 +128,8 @@
 											variant="ghost"
 											size="sm"
 
-											{disabled}
-											{title}
+											disabled={disabled || unavailable}
+											title={unavailable ? $t('planning.session.rosterUnavailable') : title}
 											onclick={() => modals.open('session-attendance', { target: row.studentId })}
 										>
 											{row.status ? $t('common.edit') : $t('planning.session.recordAttendance')}
@@ -144,7 +145,7 @@
 	{/if}
 </div>
 
-{#if attendanceTargetRow && attendanceTab.canRecord(s.id, s.kind)}
+{#if attendanceTargetRow && !unavailable && attendanceTab.canRecord(s.id, s.kind)}
 	{#key `${s.id}|${attendanceTargetRow.studentId}`}
 		<PlanningSessionAttendanceModal
 			sessionId={s.id}

@@ -13,6 +13,7 @@ import { lessonAttendanceSheetId } from '$lib/api/attendance-call';
 import {
 	entitiesByIds,
 	listAllEntityPages,
+	listAllEntityPagesByIds,
 	progressForLessonSessions,
 	recordsForFieldIds,
 } from '$lib/api/entity-list-filters';
@@ -89,7 +90,7 @@ function mapLogbook(
 
 export function buildSessionDetail(input: {
 	session: LessonSessionRaw;
-	students: Student[];
+	students: Pick<Student, 'id' | 'name' | 'initials'>[];
 	attendanceRaw: readonly AttendanceMark[];
 	classSubjectMattersRaw?: ClassSubjectMatterRaw[];
 	subjectMattersRaw?: SubjectMatterRaw[];
@@ -133,6 +134,26 @@ export function buildSessionDetail(input: {
 	};
 }
 
+async function attendanceStudents(client: SchoolClient, ids: string[], marks: readonly AttendanceMark[] = []) {
+	const profiles = new Map<string, Pick<Student, 'id' | 'name' | 'initials'>>();
+	try {
+		const studentsRaw = await listAllEntityPagesByIds(query => client.entities.students.list(query), ids);
+		for (const student of mapStudents({ studentsRaw, enrollmentsRaw: [], guardiansRaw: [], linksRaw: [] }))
+			profiles.set(student.id, student);
+	}
+	catch (error) {
+		if (!(error instanceof ApiError && error.status === 403))
+			throw error;
+	}
+	// A transfer can end access to the profile without revoking access to the original mark.
+	const incomplete = ids.some(id => !profiles.has(id));
+	for (const { studentId } of marks) {
+		if (!profiles.has(studentId))
+			profiles.set(studentId, { id: studentId, name: '', initials: '' });
+	}
+	return { students: [...profiles.values()], incomplete };
+}
+
 export async function loadSessionDetail(
 	client: SchoolClient,
 	lessonSessionId: string,
@@ -149,12 +170,11 @@ export async function loadSessionDetail(
 	}
 
 	const roster = await client.queries.getClassSubjectRoster({ classSubjectId: session.classSubjectId, at: String(session.startsAt) });
-	const classStudents = mapStudents({ studentsRaw: await listAllEntityPages(query => client.entities.students.list(query), { baseQuery: entitiesByIds(roster.students.map(row => row.id)) }), enrollmentsRaw: [], guardiansRaw: [], linksRaw: [] });
 	const classSubjectId = session.classSubjectId;
 	const sheetId = lessonAttendanceSheetId(lessonSessionId);
 	const [sheets, records, classSubjectMattersRaw, progressRaw] = await Promise.all([
 		client.entities.attendanceSheets.list({ id: sheetId, $limit: 1 }),
-		client.entities.attendance.list(recordsForFieldIds('sheetId', [sheetId])),
+		listAllEntityPages(query => client.entities.attendance.list(query), { baseQuery: recordsForFieldIds('sheetId', [sheetId]) }),
 		options.attendanceOnly ? [] : listAllEntityPages(query => client.entities.classSubjectMatters.list(query), { baseQuery: recordsForFieldIds('classSubjectId', [classSubjectId]) }),
 		options.attendanceOnly ? [] : listAllEntityPages(query => client.entities.classSubjectProgress.list(query), { baseQuery: progressForLessonSessions([lessonSessionId]) }),
 	]);
@@ -165,14 +185,21 @@ export async function loadSessionDetail(
 
 	// A call still in draft has no records yet; show its draft marks.
 	const draft = sheets?.[0]?.status === 'draft' ? sheets[0].draftEntries : undefined;
-	return buildSessionDetail({
+	const marks = draft ?? records;
+	const savedRoster = sheets?.[0]?.status === 'submitted' ? sheets[0].rosterStudentIds : undefined;
+	const rosterUnavailable = roster.basis === 'unavailable' && !savedRoster?.length;
+	const members = new Set(roster.basis === 'unavailable' ? savedRoster : roster.students.map(row => row.id));
+	const ids = new Set([...members, ...marks.map(mark => mark.studentId)]);
+	const { students, incomplete } = await attendanceStudents(client, [...ids], marks);
+	const detail = buildSessionDetail({
 		session,
-		students: classStudents,
-		attendanceRaw: draft ?? records ?? [],
+		students,
+		attendanceRaw: marks,
 		classSubjectMattersRaw: classSubjectMattersRaw ?? [],
 		subjectMattersRaw: subjectMattersRaw ?? [],
 		progressRaw: progressRaw ?? [],
 	});
+	return { ...detail, rosterUnavailable: rosterUnavailable || incomplete || ids.size !== members.size };
 }
 
 export function buildOccurrenceAttendanceDetail(input: {
@@ -234,18 +261,19 @@ async function loadAssessmentOccurrenceDetail(
 	if (!at)
 		throw new Error('Assessment date is required');
 	const roster = await client.queries.getClassSubjectRoster({ classSubjectId: assessment.classSubjectId, at: String(at) });
-	const classStudents = mapStudents({ studentsRaw: await listAllEntityPages(query => client.entities.students.list(query), { baseQuery: entitiesByIds(roster.students.map(row => row.id)) }), enrollmentsRaw: [], guardiansRaw: [], linksRaw: [] });
 	// Assessments no longer carry their own attendance; the lesson or daily call does.
-	return buildOccurrenceAttendanceDetail({
+	const { students, incomplete } = await attendanceStudents(client, roster.students.map(row => row.id));
+	const detail = buildOccurrenceAttendanceDetail({
 		occurrenceId: assessment.id,
 		classGroupId: assessment.classGroupId,
 		classSubjectId: assessment.classSubjectId,
 		startsAt: assessment.startsAt ?? assessment.dueAt,
-		students: classStudents,
+		students,
 		attendanceRaw: [],
 		notes: assessment.description,
 		displayLabel: assessment.title,
 	});
+	return { ...detail, rosterUnavailable: roster.basis === 'unavailable' || incomplete };
 }
 
 export async function loadPlanningOccurrenceDetail(

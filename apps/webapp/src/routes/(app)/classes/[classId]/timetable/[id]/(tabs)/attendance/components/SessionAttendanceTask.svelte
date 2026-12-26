@@ -116,6 +116,7 @@
 		<p class="text-sm">{$t('attendanceTask.dailyMode')}</p>
 		<a class={buttonVariants({ variant: 'outline', class: 'hover:bg-sky-soft active:bg-background' })} href={`${appPath('/(app)/classes/[classId]/attendance', { classId: session.classId })}${detailNavigationSearch($page.url)}`}>{$t('tab.attendance')}</a>
 	{:else if !authorized}<div role="status" class="space-y-4"><h2 class="text-xl font-semibold">{$t('dataState.denied')}</h2><p>{$t('attendanceDay.permissionRecord')}</p></div>
+	{:else if status === 'unavailable' && attendanceState.rosterUnavailableFor(session.id)}<p role="status">{$t('planning.session.rosterUnavailable')}</p>
 	{:else if status !== 'ready'}<DataState {status} onRetry={() => void load()} emptyTitle={$t('planning.session.noStudents')} />
 	{:else}
 		{#if outcome}<p role="status" class="text-sm">{$t(outcome.remaining ? 'attendanceTask.partial' : 'attendanceTask.saved', outcome)}</p>{/if}
