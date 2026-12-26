@@ -1,6 +1,6 @@
 import type { fetchGuardianNotificationSettings } from '$lib/api/account-data';
 import type { fetchSessionStaffProfile } from '$lib/api/staff-data';
-import type { persistSelectedSchoolId, pickStaffMembership, staffMembershipsFromProfiles } from '$lib/auth/school-membership';
+import type { persistSelectedSchoolId, pickStaffMembership, readPersistedSchoolId, staffMembershipsFromProfiles } from '$lib/auth/school-membership';
 import type { authSession } from '$lib/auth/session.svelte';
 import type { SessionSnapshot } from '$lib/auth/types';
 import type { loadDraft } from '$lib/onboarding/draft-storage';
@@ -11,7 +11,15 @@ import type { AuthSnapshot } from '@edaya/web-auth';
 import type { navigationStep } from '@edaya/web-auth/performance';
 import type { BoundOperation, SchoolAuthorization } from './school-operations';
 
+export interface StaffEntry {
+	sessionId: string;
+	authUserId: string;
+	schoolId: string;
+	actorId: string;
+}
+
 export interface BootstrapSessionResult {
+	staffEntry?: StaffEntry;
 	session: SessionSnapshot | null;
 	staffProfile: Awaited<ReturnType<typeof fetchSessionStaffProfile>>['profile'] | null;
 	guardianSettings: Awaited<ReturnType<typeof fetchGuardianNotificationSettings>> | null;
@@ -20,6 +28,8 @@ export interface BootstrapSessionResult {
 }
 
 export interface BootstrapSessionOptions {
+	/** Discard a login bootstrap if its owning navigation ends before it resolves. */
+	signal?: AbortSignal;
 	/** Refreshes session data without toggling authSession.ready (avoids full-page loaders). */
 	silent?: boolean;
 	/** A direct staff workspace visit also needs the authorized academic catalog. */
@@ -48,6 +58,7 @@ export interface SessionBootstrapPort {
 	navigationStep: typeof navigationStep;
 	persistSelectedSchoolId: typeof persistSelectedSchoolId;
 	pickStaffMembership: typeof pickStaffMembership;
+	readPersistedSchoolId: typeof readPersistedSchoolId;
 	staffMembershipsFromProfiles: typeof staffMembershipsFromProfiles;
 }
 
@@ -59,16 +70,35 @@ export function createSessionBootstrap(ports: SessionBootstrapPort) {
 	async function bootstrapSession(
 		options: BootstrapSessionOptions = {},
 	): Promise<BootstrapSessionResult> {
-		if (!sessionBootstrapPromise) {
-			const promise = runBootstrapSession(options).catch((error) => {
-				if (sessionBootstrapPromise === promise) {
-					sessionBootstrapPromise = null;
-				}
-				throw error;
-			});
-			sessionBootstrapPromise = promise;
+		const { signal } = options;
+		if (signal?.aborted)
+			return emptyBootstrapResult();
+		if (sessionBootstrapPromise)
+			return sessionBootstrapPromise;
+
+		const promise = runBootstrapSession(options).catch((error) => {
+			if (sessionBootstrapPromise === promise)
+				sessionBootstrapPromise = null;
+			throw error;
+		});
+		sessionBootstrapPromise = promise;
+		if (!signal)
+			return promise;
+
+		const cancel = () => {
+			if (sessionBootstrapPromise !== promise)
+				return;
+			resetBootstrapSession();
+			if (!options.silent)
+				ports.authSession.markReady();
+		};
+		signal.addEventListener('abort', cancel);
+		try {
+			return await promise;
 		}
-		return sessionBootstrapPromise;
+		finally {
+			signal.removeEventListener('abort', cancel);
+		}
 	}
 
 	function resetBootstrapSession() {
@@ -141,6 +171,9 @@ export function createSessionBootstrap(ports: SessionBootstrapPort) {
 
 			const selectedStaff = staffMemberships.find(membership => membership.schoolId === options.preferredStaffSchoolId)
 				?? ports.pickStaffMembership(staffMemberships, auth.user.id);
+			// Capture the choice before the default selection becomes a saved preference.
+			const savedSchool = ports.readPersistedSchoolId(auth.user.id);
+			const knownSchool = savedSchool ? selectedStaff?.schoolId === savedSchool : staffMemberships.length === 1;
 			if (selectedStaff) {
 				ports.persistSelectedSchoolId(auth.user.id, selectedStaff.schoolId);
 				ports.authSession.selectStaffMembership(selectedStaff);
@@ -184,7 +217,8 @@ export function createSessionBootstrap(ports: SessionBootstrapPort) {
 			let onboardingStatusUnknown = false;
 
 			if (session?.kind === 'staff') {
-				if (options.warmStaffShell && selectedStaff?.schoolId === session.schoolId && selectedStaff.actorId === session.actorId) {
+				const matchingStaff = selectedStaff?.schoolId === session.schoolId && selectedStaff.actorId === session.actorId;
+				if (options.warmStaffShell && matchingStaff) {
 					void ports.warmShell(() => generation === bootstrapGeneration && ports.authSession.schoolId === session.schoolId && ports.authSession.userId === session.actorId).catch(() => {
 						// The workspace route handles catalog errors and exposes its retry action.
 					});
@@ -240,6 +274,9 @@ export function createSessionBootstrap(ports: SessionBootstrapPort) {
 
 				return {
 					session,
+					staffEntry: knownSchool && matchingStaff
+						? { sessionId: auth.session.id, authUserId: auth.user.id, schoolId: session.schoolId, actorId: session.actorId }
+						: undefined,
 					staffProfile,
 					guardianSettings,
 					pendingOnboarding: false,

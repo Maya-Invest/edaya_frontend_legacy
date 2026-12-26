@@ -26,11 +26,11 @@ export async function openAnonymousLogin(navigate: () => Promise<unknown>) {
 	}
 }
 
-export async function checkLoginSession() {
+export async function checkLoginSession(current: () => boolean) {
 	if (enteringAnonymousLogin) {
 		enteringAnonymousLogin = false;
 		return;
 	}
-	const { data } = await authClient.getSession();
+	const { data } = await authClient.getSession(current);
 	return data ?? undefined;
 }

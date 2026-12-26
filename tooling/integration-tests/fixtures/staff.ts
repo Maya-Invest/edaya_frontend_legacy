@@ -1,7 +1,17 @@
 import type { Page } from 'playwright/test'
 import type { Scenario } from './browser'
 import { checkpoint } from '../coverage/checkpoint'
-import { expect } from './browser'
+import { expect, scenarioDate } from './browser'
+
+export const seededRoster = '/classes/00000000-0000-4000-8000-000000000020/students'
+
+// Share cookies with the signed-in window, without inheriting its session storage.
+export async function openStaffTab(page: Page, url: string) {
+  const tab = await page.context().newPage()
+  await tab.clock.setFixedTime(scenarioDate)
+  await tab.goto(url)
+  return tab
+}
 
 export async function expectLoginReady(page: Page) {
   await expect(page).toHaveURL(url => url.pathname === '/login')

@@ -1,5 +1,5 @@
 import type { PlanningEvent, PlanningEventKind } from '$lib/types/school';
-import type { SessionAttendanceRow, SessionAttendanceStatus } from '$lib/types/session-detail';
+import type { SessionAttendanceRow, SessionAttendanceStatus, SessionDetail } from '$lib/types/session-detail';
 import type { PageQueryRequest } from '../../../lib/timetable-page-status';
 import type { TimetablePageState } from '../../../timetable-page.svelte';
 import type { LessonAttendancePort } from './application/lesson';
@@ -16,10 +16,7 @@ const SESSION_ATTENDANCE_TAB_KEY = Symbol('session-attendance-tab');
 export interface SessionAttendanceTabSlice {
 	sessionId: string;
 	attendance: SessionAttendanceRow[];
-}
-
-function emptySlice(sessionId: string): SessionAttendanceTabSlice {
-	return { sessionId, attendance: [] };
+	rosterUnavailable: boolean;
 }
 
 export class SessionAttendanceTabState {
@@ -57,8 +54,8 @@ export class SessionAttendanceTabState {
 		const detail = await this.port.read(session, controller.signal);
 		if (scope !== this.scope || epoch !== this.readEpoch || !this.canRecord(session.id, session.kind) || !detail || detail.classGroupId !== this.getPage().classId)
 			return null;
-		this.seed(session.id, detail.attendance);
-		return detail.attendance;
+		this.seed(session.id, detail);
+		return detail.rosterUnavailable ? null : detail.attendance;
 	}
 
 	clear() {
@@ -68,15 +65,15 @@ export class SessionAttendanceTabState {
 		this.slice = null;
 	}
 
-	seed(sessionId: string, attendance: SessionAttendanceRow[]) {
+	seed(sessionId: string, { attendance, rosterUnavailable = false }: Pick<SessionDetail, 'attendance' | 'rosterUnavailable'>) {
 		this.readEpoch += 1;
 		this.rosterRead?.abort();
 		this.edits.reset();
-		if (!this.slice || this.slice.sessionId !== sessionId) {
-			this.slice = { ...emptySlice(sessionId), attendance };
-			return;
-		}
-		this.slice = { ...this.slice, attendance };
+		this.slice = { sessionId, attendance, rosterUnavailable };
+	}
+
+	rosterUnavailableFor(sessionId: string) {
+		return this.slice?.sessionId === sessionId && this.slice.rosterUnavailable;
 	}
 
 	attendanceFor(sessionId: string): SessionAttendanceRow[] {
@@ -127,7 +124,7 @@ export class SessionAttendanceTabState {
 					return {};
 				if (!detail || detail.classGroupId !== classId)
 					throw this.port.failure(404);
-				this.seed(sessionId, detail.attendance);
+				this.seed(sessionId, detail);
 				return {};
 			},
 			hasItems: () => true,
@@ -160,7 +157,7 @@ export class SessionAttendanceTabState {
 			occurrence: { kind: 'lesson', lessonSessionId: sessionId },
 			marks,
 			rows: this.attendanceFor(sessionId),
-			current: () => this.scope === scope && this.canRecord(sessionId, kind),
+			current: () => this.scope === scope && this.canRecord(sessionId, kind) && !this.rosterUnavailableFor(sessionId),
 			successMessage,
 			versionKeys: ['planning'],
 			patch: (changes) => {

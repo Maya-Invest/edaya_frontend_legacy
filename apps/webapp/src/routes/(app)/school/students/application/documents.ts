@@ -1,5 +1,5 @@
 import type { DocumentIssuance, DocumentTemplateCatalogItem, DocumentTemplateKey } from '$lib/api/documents-types';
-import type { AccountStatement, StudentFinanceSummary } from '$lib/api/finance-types';
+import type { AccountStatement, StudentFinanceSummary, StudentInvoice } from '$lib/api/finance-types';
 import type { DocumentActions } from '$lib/application/document-issuance';
 import type { PermissionCode } from '$lib/auth/types';
 import type { StudentEnrollmentHistoryItem } from '$lib/types/school';
@@ -26,6 +26,7 @@ export interface StudentDocumentPort {
 	templates: () => Promise<DocumentTemplateCatalogItem[]>;
 	enrollments: (studentId: string) => Promise<StudentEnrollmentHistoryItem[]>;
 	summary: (query: StudentYear) => Promise<StudentFinanceSummary | null>;
+	charges: (query: StudentYear & { currency: string }) => Promise<StudentInvoice[]>;
 	statement: (query: StudentYear) => Promise<AccountStatement | null>;
 }
 
@@ -115,9 +116,19 @@ export function studentDocuments(port: StudentDocumentPort, actions: DocumentAct
 		if (!yearId)
 			return null;
 		const query = { studentId, academicYearId: yearId };
+		const scope = port.identity();
 		const [summary, statement] = await Promise.all([port.summary(query), port.statement(query)]);
 		signal.throwIfAborted();
-		return { summary, statement };
+		if (scope !== port.identity())
+			return null;
+		if (!summary)
+			return { summary: null, statement: null, charges: null };
+		// The ledger account only exists after the first payment. Assigned fees already exist.
+		const charges = statement?.charges ?? (summary.currency && !summary.accountId
+			? await port.charges({ ...query, currency: summary.currency })
+			: []);
+		signal.throwIfAborted();
+		return scope === port.identity() ? { summary, statement, charges } : null;
 	}
 
 	return { identity: () => port.identity(), actions, load, finance, source, canIssue };

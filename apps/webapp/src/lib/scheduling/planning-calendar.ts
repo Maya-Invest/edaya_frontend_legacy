@@ -198,11 +198,7 @@ function formatWallClockTimeOfDay(date: Date): string {
 }
 
 function wallClockWeekdayLabel(date: Date): PlanningEvent['day'] {
-	const label = TIMETABLE_DAY_LABELS[date.getDay()] ?? 'Mon';
-	if (label === 'Sun' || label === 'Sat') {
-		return 'Mon';
-	}
-	return label;
+	return TIMETABLE_DAY_LABELS[date.getDay()] ?? 'Mon';
 }
 
 export function calendarSlotFromDates(start: Date, end: Date): PlanningSlotFromDates {

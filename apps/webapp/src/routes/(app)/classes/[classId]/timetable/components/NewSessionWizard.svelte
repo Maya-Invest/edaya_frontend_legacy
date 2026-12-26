@@ -3,6 +3,7 @@
 
 	import type { NewSessionStep } from '../planning-surface';
 	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/stores';
 	import ClassContextSelector from '$lib/components/school/shared/ClassContextSelector.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 
@@ -14,6 +15,7 @@
 	import { catalogSubjectName } from '$lib/i18n/catalog-label';
 	import { sessionInstantsForSlot } from '$lib/scheduling/planning-calendar';
 	import { get } from 'svelte/store';
+	import { retainsNewSessionDraft } from '../planning-surface';
 	import { getPlanningTimetableState } from '../planning-timetable-state.svelte';
 
 	const actionState = getPlanningTimetableState();
@@ -262,6 +264,7 @@
 
 <FormModal
 	bind:open
+	retainsDraft={destination => retainsNewSessionDraft($page.url, destination)}
 	title={modalTitle}
 	description={modalDescription}
 	submitLabel={step === 'schedule' ? $t('planning.wizard.create') : $t('common.next')}

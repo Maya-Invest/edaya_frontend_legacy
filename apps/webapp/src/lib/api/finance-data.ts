@@ -11,6 +11,7 @@ import type {
 	PaymentStatus,
 	StudentChargeRecord,
 	StudentFinanceSummary,
+	StudentInvoice,
 	StudentServiceEnrollmentRecord,
 	StudentYearAccountRecord,
 } from '$lib/api/finance-types';
@@ -331,6 +332,16 @@ export async function listStudentCharges(
 	return mapStudentBilling(raw as StudentChargeRecord[]);
 }
 
+export async function loadStudentInvoices(
+	client: SchoolClient,
+	scope: { studentId: string; academicYearId: string; currency: string },
+): Promise<StudentInvoice[]> {
+	const raw = await listAllEntityPages(query => studentChargesEntity(client).list(query), { baseQuery: { ...scope } });
+	return mapStudentBilling(raw as StudentChargeRecord[])
+		.filter(row => row.studentId === scope.studentId && row.academicYearId === scope.academicYearId && row.currency === scope.currency)
+		.map(({ id, label, dueDate, remaining, status }) => ({ id, label, dueDate, remainingObligation: remaining, status }));
+}
+
 export async function listYearPayments(
 	client: SchoolClient,
 	scope: { academicYearId: string },
@@ -481,14 +492,12 @@ export async function loadStudentAccountStatement(
 	client: SchoolClient,
 	input: { studentId: string; academicYearId: string; currency?: string },
 ): Promise<AccountStatement | null> {
-	return safeOptionalFetch(
-		() => financeQuery<AccountStatement>(
-			client,
-			'getStudentAccountStatement',
-			'get-student-account-statement',
-			input,
-		),
-		null,
+	// A successful null is the prepayment case. Keep permission failures distinct.
+	return financeQuery<AccountStatement | null>(
+		client,
+		'getStudentAccountStatement',
+		'get-student-account-statement',
+		input,
 	);
 }
 

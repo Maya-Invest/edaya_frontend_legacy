@@ -1,6 +1,6 @@
 import { checkpoint } from '../../coverage/checkpoint'
 import { expect, owner, test } from '../../fixtures/browser'
-import { inviteColleague, signIn } from '../../fixtures/staff'
+import { inviteColleague, openStaffTab, seededRoster, signIn } from '../../fixtures/staff'
 
 test.use({ seed: 'staff' })
 test('W07 staff registration, read-only profile and restricted school navigation', async ({ scenario }) => {
@@ -19,6 +19,12 @@ test('W07 staff registration, read-only profile and restricted school navigation
   await expect(colleague.getByText('Nothing here yet', { exact: true })).toBeVisible()
   await expect(colleague).toHaveURL(/\/school\/students$/)
   expect((await scenario.inspect()).calls.filter(key => key.includes('/directory/students'))).toHaveLength(requests)
+  const link = `${scenario.staff}${seededRoster}?q=Noa`
+  const tab = await openStaffTab(colleague, link)
+  await expect(tab.getByRole('heading', { name: 'Access denied', exact: true })).toBeVisible()
+  await expect(tab).toHaveURL(link)
+  expect((await scenario.inspect()).calls.filter(key => key.includes('/directory/students'))).toHaveLength(requests)
+  await tab.close()
   checkpoint('restricted-directory')
   // The legacy restricted-URL check observes the protected finance page's empty state.
   await colleague.goto(`${scenario.staff}/finance/billing`)

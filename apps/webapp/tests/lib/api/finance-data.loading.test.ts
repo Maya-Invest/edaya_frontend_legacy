@@ -189,3 +189,24 @@ describe('finance data loading', () => {
 		});
 	});
 });
+
+it('restricts prepayment invoices to this student, year and currency and shows the net obligation', async () => {
+	const { loadStudentInvoices } = await import('$lib/api/finance-data');
+	const { client, requests } = createRecordingSchoolClient([listEnvelope([
+		{ ...charge, allocatedAmount: 0, adjustmentAmount: 100, waiverAmount: 50, status: 'pending' },
+		{ ...charge, id: 'other', studentId: 'other' },
+		{ ...charge, id: 'prior', academicYearId: 'prior' },
+		{ ...charge, id: 'different', currency: 'USD' },
+	])]);
+	const scope = { studentId: 'student-1', academicYearId, currency: 'XOF' };
+	expect(await loadStudentInvoices(client, scope)).toEqual([{ id: 'charge-1', label: 'Tuition', dueDate: '2026-06-30', remainingObligation: 850, status: 'pending' }]);
+	expect(entityListRequests(requests, 'student-charges')[0]?.body).toMatchObject(scope);
+});
+
+it('preserves statement denial rather than treating it as no ledger account', async () => {
+	const { loadStudentAccountStatement } = await import('$lib/api/finance-data');
+	const { ApiError } = await import('@maya-invest/edaya-api-client');
+	const error = new ApiError(403, {});
+	const client = { queries: { getStudentAccountStatement: async () => { throw error; } } } as unknown as Parameters<typeof loadStudentAccountStatement>[0];
+	await expect(loadStudentAccountStatement(client, { studentId: 'student-1', academicYearId })).rejects.toBe(error);
+});

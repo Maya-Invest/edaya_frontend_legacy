@@ -123,3 +123,27 @@ test('school section edits trim only submitted fields and keep explicit false an
 	expect(sent).toEqual([['school', { city: 'Dakar', phone: '', enforceScheduleConflicts: false }]]);
 	service.dispose();
 });
+
+test('finance lists assigned charges before the first payment, without creating a statement or reading a denied summary', async () => {
+	const queries: unknown[] = [];
+	let authorized = true;
+	let scope = 'school';
+	const zero = { currency: 'XOF', amount: 0 };
+	const charges = [{ id: 'tuition', label: 'Tuition', status: 'pending', remainingObligation: 1000 }];
+	const service = studentDocuments(fakePort<StudentDocumentPort>({
+		identity: () => scope,
+		context: () => ({ schoolId: scope, yearId: 'year' }),
+		summary: async query => authorized ? { ...query, currency: 'XOF', available: zero, outstanding: { ...zero, amount: 1000 }, overdue: zero } : null,
+		statement: async () => null,
+		charges: async query => { queries.push(query); return charges; },
+	}), fakePort<DocumentActions>({}));
+	const read = () => service.finance('student', new AbortController().signal);
+	expect(await read()).toMatchObject({ charges, statement: null });
+	authorized = false;
+	expect(await read()).toMatchObject({ summary: null, charges: null });
+	authorized = true;
+	const stale = read();
+	scope = 'new-school';
+	expect(await stale).toBeNull();
+	expect(queries).toEqual([{ studentId: 'student', academicYearId: 'year', currency: 'XOF' }]);
+});

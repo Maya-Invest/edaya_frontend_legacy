@@ -1,5 +1,6 @@
 import type { Incident, StaffRole, Subject } from '$lib/types/school';
 import type { DrawerItem } from './drawer-types.ts';
+import { formatLocaleDate } from '$lib/date/format';
 import { BADGE, BADGE_DANGER, BADGE_INFO, BADGE_WARN } from '$lib/ui-tones';
 
 export type Crud = 'C' | 'R' | 'U' | 'D';
@@ -144,5 +145,7 @@ const SHORT_DATE: Intl.DateTimeFormatOptions = {
 };
 
 export function fmtDateFr(d: string, dateLocale = 'fr-FR') {
+	if (/^\d{4}-\d{2}-\d{2}$/.test(d))
+		return formatLocaleDate(d, dateLocale, SHORT_DATE);
 	return new Date(d).toLocaleDateString(dateLocale, SHORT_DATE);
 }

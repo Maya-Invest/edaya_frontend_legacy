@@ -1,5 +1,6 @@
+import type { PageLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 
-export function load({ params }) {
-	redirect(307, `/classes/${params.classId}/students`);
-}
+export const load: PageLoad = ({ params, url }) => {
+	redirect(307, `/classes/${params.classId}/students${url.search}`);
+};
