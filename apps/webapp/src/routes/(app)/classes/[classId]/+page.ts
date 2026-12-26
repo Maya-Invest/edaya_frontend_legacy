@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
 
-export function load({ params }) {
-	redirect(307, `/classes/${params.classId}/students`);
+export function load({ params, url }) {
+	redirect(307, `/classes/${params.classId}/students${url.search}`);
 }

@@ -23,6 +23,8 @@ export interface Scenario extends Sites {
   open: (language?: 'en' | 'fr') => Promise<Page>
 }
 
+export const scenarioDate = new Date('2026-12-13T12:00:00Z')
+
 export const test = base.extend<{ seed: 'empty' | 'staff' | 'settings' | 'mfa' | 'invited' | 'schools' | 'email-only' | 'discovery-error' | 'offline' | 'claims', scenario: Scenario }>({
   seed: ['empty', { option: true }],
   scenario: async ({ browser, seed }, use) => {
@@ -43,10 +45,12 @@ export const test = base.extend<{ seed: 'empty' | 'staff' | 'settings' | 'mfa' |
             if ((protocol === 'http:' || protocol === 'https:') && !origins.includes(origin))
               errors.push(`Unexpected network origin ${origin}`)
           })
+          context.on('page', (tab) => {
+            tab.on('pageerror', error => errors.push(`${error.name + (error.message === 'Failed to fetch' ? ' (fetch)' : '')} on ${new URL(tab.url()).pathname}`))
+          })
           const page = await context.newPage()
           pages.push(page)
-          page.on('pageerror', error => errors.push(`${error.name + (error.message === 'Failed to fetch' ? ' (fetch)' : '')} on ${new URL(page.url()).pathname}`))
-          await page.clock.setFixedTime(new Date('2026-12-13T12:00:00Z'))
+          await page.clock.setFixedTime(scenarioDate)
           await page.addInitScript((locale) => {
             localStorage.setItem('edaya-admin-locale', locale)
             localStorage.setItem('lang', locale)

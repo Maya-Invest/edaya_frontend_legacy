@@ -85,7 +85,10 @@
 	const me = $derived(authSession.accountActor);
 	const pathAllowed = $derived(
 		authSession.ready && authSession.isLoggedIn
-			? canAccessPath($page.url.pathname, authSession.grants, { schoolId: authSession.schoolId ?? '' })
+			? canAccessPath($page.url.pathname, authSession.grants, {
+				schoolId: authSession.schoolId ?? '',
+				academicYearId: academicContext.academicReady ? academicContext.yearId ?? undefined : undefined,
+			})
 			: true,
 	);
 	const modalQueryKeys = [
@@ -249,7 +252,7 @@
 			{#if pathAllowed}
 				{@render children()}
 			{:else}
-				<DataState status={$page.url.pathname === '/account/school-ownership' ? 'denied' : 'empty'} />
+				<DataState status={$page.params.classId || $page.url.pathname === '/account/school-ownership' ? 'denied' : 'empty'} />
 			{/if}
 		</div>
 	</div>

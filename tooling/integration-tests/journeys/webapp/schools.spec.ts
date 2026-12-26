@@ -2,7 +2,7 @@ import type { Page } from 'playwright/test'
 import { chooseOption } from '../../../../apps/webapp/tests/integration/support/custom-select'
 import { checkpoint } from '../../coverage/checkpoint'
 import { expect, owner, test } from '../../fixtures/browser'
-import { inviteColleague, signIn } from '../../fixtures/staff'
+import { inviteColleague, openStaffTab, seededRoster, signIn } from '../../fixtures/staff'
 
 const other = { school: '00000000-0000-4000-8000-000000000103', year: '00000000-0000-4000-8000-000000000104' }
 
@@ -48,6 +48,13 @@ test('W03 preview school years, switch workspaces and restore the correct scoped
   await change(page, initial)
   await expect(page.locator('#school-health-title')).toBeVisible()
   await expect(page).toHaveURL(/\/dashboard/)
+  // No tab-local selection and several memberships. Never use the link to guess a school.
+  const calls = (await scenario.inspect()).calls.length
+  const tab = await openStaffTab(page, `${scenario.staff}${seededRoster}`)
+  await expect(tab.locator('#school-health-title')).toBeVisible()
+  await expect(tab).toHaveURL(/\/dashboard$/)
+  expect((await scenario.inspect()).calls.slice(calls)).not.toContain('GET /core/directory/students')
+  await tab.close()
   checkpoint('school-restored')
 })
 
