@@ -15,7 +15,7 @@ const cases: [string, string, (301 | 307)?][] = [
 	['classes/[classId]/students/[[id]]', '/classes/class-1/students/record-2/profile' + query],
 	['classes/[classId]/evaluations/[[id]]', '/classes/class-1/evaluations/record-2/details' + query],
 	['classes/[classId]/subjects/[[id]]', '/classes/class-1/teaching/record-2/progression' + query],
-	['classes/[classId]/homework/[[id]]', '/classes/class-1/evaluations/record-2', 301],
+	['classes/[classId]/homework/[[id]]', '/classes/class-1/evaluations/record-2' + query, 301],
 	['configuration/staff/[[id]]', '/school/staff/record-2' + query],
 	['configuration/roles/[[role]]', '/school/staff/staff-3', 301],
 	['configuration/structure/subjects/level/[[level]]', '/configuration/structure/subjects?q=lesson&gradeLevel=grade-6'],
