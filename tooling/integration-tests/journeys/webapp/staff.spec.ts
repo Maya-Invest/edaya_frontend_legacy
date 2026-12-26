@@ -1,6 +1,6 @@
 import { checkpoint } from '../../coverage/checkpoint'
 import { expect, owner, test } from '../../fixtures/browser'
-import { expectLoginReady } from '../../fixtures/staff'
+import { expectLoginReady, seededRoster } from '../../fixtures/staff'
 
 test.use({ seed: 'staff' })
 test('W01 staff authentication, academic workspace and sign-out', async ({ scenario }) => {
@@ -36,7 +36,10 @@ test('W34 school owner restores access after logout and a new sign-in', async ({
   await page.goto(`${scenario.staff}/dashboard?modal=account-profile`)
   await page.getByRole('tab', { name: 'Security', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: /sign out/i }).click()
-  await expect(page).toHaveURL(/\/login/)
+  await expectLoginReady(page)
+  // An anonymous visit must not queue the class for the next manual sign-in.
+  await page.goto(`${scenario.staff}${seededRoster}?q=Noa`)
+  await expectLoginReady(page)
   await page.locator('[data-testid="auth-identifier"]:visible').fill('invited-school-owner@edaya.test')
   await page.locator('[data-testid="auth-submit"]:visible').click()
   await page.getByTestId('auth-test-reveal').click()

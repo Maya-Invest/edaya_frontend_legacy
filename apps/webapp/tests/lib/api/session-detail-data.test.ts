@@ -109,3 +109,69 @@ it('occurrence reads distinguish missing records from denied and failed requests
 		}
 	}
 });
+
+function pastOccurrence(status: 'submitted' | 'draft' | 'empty', snapshot?: string[]) {
+	const mark = { studentId: 'past', status: 'late' };
+	const entity = { id: 'item', classGroupId: 'class', classSubjectId: 'subject', startsAt: '2025-10-02T09:00:00Z' };
+	return {
+		queries: { getClassSubjectRoster: async () => ({ basis: 'unavailable', students: [], count: null }) },
+		entities: {
+			lessonSessions: { get: async () => entity },
+			assessments: { get: async () => entity },
+			attendanceSheets: { list: async () => status === 'empty' ? [] : [{ status, rosterStudentIds: snapshot, draftEntries: status === 'draft' ? [mark] : [] }] },
+			attendance: { list: async () => status === 'submitted' ? [{ ...mark, id: 'saved' }] : [] },
+			students: { list: async (query: { id: { $in: string[] } }) => query.id.$in.includes('past') ? [{ id: 'past', firstName: 'Ali', lastName: 'Test' }] : [] },
+		},
+	} as unknown as Parameters<typeof loadPlanningOccurrenceDetail>[0];
+}
+
+it('shows saved lesson records and drafts when historical enrollment is unavailable', async () => {
+	for (const status of ['submitted', 'draft'] as const) {
+		const detail = await loadPlanningOccurrenceDetail(pastOccurrence(status), { kind: 'lesson', id: 'item' }, { attendanceOnly: true });
+		expect(detail?.attendance).toMatchObject([{ studentId: 'past', studentName: 'Ali Test', status: 'late', attendanceId: status === 'submitted' ? 'saved' : undefined }]);
+		expect(detail?.rosterUnavailable).toBe(true);
+	}
+});
+
+it('distinguishes an unavailable historical list from zero students for lessons and independent assessments', async () => {
+	for (const kind of ['lesson', 'assessment'] as const) {
+		const detail = await loadPlanningOccurrenceDetail(pastOccurrence('empty'), { kind, id: 'item' }, { attendanceOnly: true });
+		expect(detail?.attendance).toEqual([]);
+		expect(detail?.rosterUnavailable).toBe(true);
+	}
+});
+
+it('reads submitted membership and preserves saved marks when profiles move or are restricted', async () => {
+	const { ApiError } = await import('@maya-invest/edaya-api-client');
+	const client = pastOccurrence('submitted', ['past']);
+	const read = () => loadPlanningOccurrenceDetail(client, { kind: 'lesson', id: 'item' }, { attendanceOnly: true });
+	expect(await read()).toMatchObject({ rosterUnavailable: false, attendance: [{ studentName: 'Ali Test', attendanceId: 'saved', status: 'late' }] });
+	for (const denied of [false, true]) {
+		client.entities.students.list = async () => {
+			if (denied)
+				throw new ApiError(403, {});
+			return [];
+		};
+		expect(await read()).toMatchObject({ rosterUnavailable: true, attendance: [{ studentId: 'past', studentName: '', attendanceId: 'saved', status: 'late' }] });
+	}
+	const error = new ApiError(403, {});
+	client.entities.attendance.list = async () => { throw error; };
+	await expect(read()).rejects.toBe(error);
+});
+
+it('does not equate a missing assessment profile with an empty roster', async () => {
+	const client = pastOccurrence('empty');
+	Object.assign(client.queries, { getClassSubjectRoster: async () => ({ basis: 'current', students: [{ id: 'missing' }] }) });
+	const detail = await loadPlanningOccurrenceDetail(client, { kind: 'assessment', id: 'item' });
+	expect(detail?.rosterUnavailable).toBe(true);
+});
+
+it('loads names for off-roster marks but never turns the combined list into an editable roll call', async () => {
+	const client = pastOccurrence('submitted', ['past']);
+	Object.assign(client.queries, { getClassSubjectRoster: async () => ({ basis: 'current', students: [{ id: 'today' }] }) });
+	Object.assign(client.entities.students, { list: async (query: { id: { $in: string[] } }) =>
+		query.id.$in.map(id => ({ id, firstName: id, lastName: 'Test' })) });
+	const detail = await loadPlanningOccurrenceDetail(client, { kind: 'lesson', id: 'item' }, { attendanceOnly: true });
+	expect(detail?.rosterUnavailable).toBe(true);
+	expect(detail?.attendance).toContainEqual(expect.objectContaining({ studentName: 'past Test', status: 'late' }));
+});

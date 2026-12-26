@@ -6,9 +6,11 @@ import { studentPortalLoginPath } from '$lib/auth/student-portal-gate';
 import { teacherPortalLoginPath } from '$lib/auth/teacher-portal-gate';
 import { appGoto } from '$lib/navigation/app-navigation';
 
-export async function leaveStaffWebappForSessionKind(kind: SessionKind): Promise<void> {
+export async function leaveStaffWebappForSessionKind(kind: SessionKind, signal?: AbortSignal): Promise<void> {
 	resetAppShellBootstrap();
 	await authSession.logout();
+	if (signal?.aborted)
+		return;
 	if (kind === 'teacher') {
 		await appGoto(teacherPortalLoginPath(), { replaceState: true });
 		return;

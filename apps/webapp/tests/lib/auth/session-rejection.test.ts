@@ -8,6 +8,7 @@ import { afterEach, expect, spyOn, test } from 'bun:test';
 const { academicContext } = await import('$lib/academic/context.svelte');
 const { bootstrapAuthOnly, resetBootstrapSession } = await import('$lib/auth/bootstrap');
 const { authClient } = await import('$lib/auth/client');
+const { checkLoginSession } = await import('$lib/auth/login-discovery');
 
 afterEach(() => {
 	resetBootstrapSession();
@@ -50,6 +51,25 @@ test('a direct check rejects only the credentials it started with', async () => 
 		await authClient.getSession();
 		expect(hasAuthGatePassed()).toBe(false);
 		expect(academicContext.schoolScopeId).toBe('');
+	}
+	finally {
+		request.mockRestore();
+	}
+});
+
+test('a rejected saved-session check cannot clear a newer login after navigation', async () => {
+	const pending = deferred<never>();
+	const request = spyOn(identity.transport, 'request').mockImplementation(() => pending.promise);
+	try {
+		let current = true;
+		const probe = checkLoginSession(() => current);
+		current = false;
+		markAuthGatePassed();
+		academicContext.setSchoolScope('new-school');
+		pending.reject(new ApiError(401, { message: 'Unauthorized' }));
+		await probe;
+		expect(hasAuthGatePassed()).toBe(true);
+		expect(academicContext.schoolScopeId).toBe('new-school');
 	}
 	finally {
 		request.mockRestore();

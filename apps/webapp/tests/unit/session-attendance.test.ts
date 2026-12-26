@@ -27,7 +27,7 @@ const { SessionAttendanceTabState } = await import('../../src/routes/(app)/class
 const roster = ['s1', 's2'].map(studentId => ({ studentId, studentName: studentId, studentInitials: studentId }));
 function owner() {
 	const state = new SessionAttendanceTabState(() => ({ classId: 'a', selectedSession: (_: string, id: string) => id === 'session' ? { id, kind, classId: 'a' } : undefined }) as unknown as TimetablePageState, lessons());
-	state.seed('session', roster);
+	state.seed('session', { attendance: roster });
 	return state;
 }
 beforeEach(() => { allowed = true; kind = 'lesson'; fails = false; wait = undefined; requests.length = 0; academic.yearId = 'year'; academic.classes[0]!.attendanceMode = 'session'; });
@@ -71,7 +71,7 @@ test('pending writes exclude conflicting duplicate/batch writes and late failure
 	const saving = state.recordStudentAttendance(input);
 	expect(await state.recordStudentAttendance(input)).toBe(false);
 	expect(await state.recordBulkAttendance({ sessionId: 'session', attendanceByStudent: { s1: 'present' } })).toBe(false);
-	state.seed('session', roster.map(row => ({ ...row, status: 'late' as const })));
+	state.seed('session', { attendance: roster.map(row => ({ ...row, status: 'late' as const })) });
 	finish();
 	expect(await saving).toBe(false);
 	expect(state.attendanceFor('session')[0]?.status).toBe('late');
@@ -84,7 +84,7 @@ test('late failed writes cannot alter the same session ID in a changed school-ye
 	fails = true;
 	const saving = state.recordBulkAttendance({ sessionId: 'session', attendanceByStudent: { s1: 'absent' } });
 	academic.yearId = 'other';
-	state.seed('session', roster.map(row => ({ ...row, status: 'present' as const })));
+	state.seed('session', { attendance: roster.map(row => ({ ...row, status: 'present' as const })) });
 	finish();
 	expect(await saving).toBe(false);
 	expect(state.attendanceFor('session')[0]?.status).toBe('present');
@@ -98,4 +98,24 @@ test('daily classes retain historical session reads but cannot issue session wri
 	expect(await state.recordBulkAttendance({ sessionId: 'session', attendanceByStudent: { s1: 'present' } })).toBe(false);
 	expect(await state.recordStudentAttendance({ sessionId: 'session', studentId: 's1', status: 'present' })).toBe(false);
 	expect(requests).toHaveLength(0);
+});
+
+test('the calendar shortcut keeps permission but blocks edits when historical membership is unavailable', async () => {
+	const writes: unknown[] = [];
+	const session = { id: 'session', classId: 'a', kind: 'lesson' as const };
+	const page = { classId: 'a', selectedSession: () => session } as unknown as TimetablePageState;
+	const state = new SessionAttendanceTabState(() => page, fakePort<LessonAttendancePort>({
+		identity: () => 'scope',
+		mode: () => 'session',
+		canRecord: () => true,
+		read: async () => ({ sessionId: session.id, classGroupId: 'a', classSubjectId: 'cs', date: '2025-10-02', subjectMatters: [], attendance: roster, rosterUnavailable: true }),
+		record: async (...args) => { writes.push(args); },
+	}));
+	expect(await state.loadRoster(session as Parameters<typeof state.loadRoster>[0])).toBeNull();
+	expect(state.canRecord('session')).toBe(true);
+	expect(state.rosterUnavailableFor('session')).toBe(true);
+	expect(state.attendanceFor('session')).toHaveLength(2);
+	expect(await state.recordBulkAttendance({ sessionId: 'session', attendanceByStudent: { s1: 'present' } })).toBe(false);
+	expect(await state.recordStudentAttendance({ sessionId: 'session', studentId: 's1', status: 'late' })).toBe(false);
+	expect(writes).toHaveLength(0);
 });

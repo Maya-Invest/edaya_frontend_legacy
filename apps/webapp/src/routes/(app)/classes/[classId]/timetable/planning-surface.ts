@@ -55,6 +55,18 @@ export interface ResolvePlanningSurfaceOptions {
 const NEW_SESSION_STEPS = ['type', 'context', 'schedule'] as const;
 const ATTENDANCE_STEPS = ['mark', 'review'] as const;
 
+export function retainsNewSessionDraft(current: URL, destination: URL): boolean {
+	const contexts = [current, destination].map((url) => {
+		if (url.searchParams.get('modal') !== 'new-session' || !readModalStep(url, NEW_SESSION_STEPS))
+			return null;
+		const context = new URL(url);
+		context.searchParams.delete('modalStep');
+		context.searchParams.sort();
+		return context.href;
+	});
+	return contexts[0] !== null && contexts[0] === contexts[1];
+}
+
 export function resolvePlanningSurface(
 	url: URL,
 	options: ResolvePlanningSurfaceOptions = {},

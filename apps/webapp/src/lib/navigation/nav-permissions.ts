@@ -5,6 +5,7 @@ import { checkAnyPermission } from '$lib/permission-check';
 
 export interface NavPermissionContext {
 	classId?: string;
+	academicYearId?: string;
 	schoolId?: string;
 }
 
@@ -13,6 +14,7 @@ const MODULE_ORDER: NavModuleKey[] = ['inbox', 'school', 'classes', 'finance', '
 function resolveNavContext(ctx: NavPermissionContext = {}) {
 	return {
 		classId: ctx.classId,
+		academicYearId: ctx.academicYearId,
 		schoolId: ctx.schoolId ?? '',
 	};
 }
@@ -107,16 +109,21 @@ export function canAccessPath(
 		return canAccessNavItem({ permissions: ['REPORT_CARD_CONFIGURE'] }, grants, ctx);
 	}
 
-	const classId = ctx.classId ?? extractClassIdFromPath(pathname);
+	const classId = extractClassIdFromPath(pathname) ?? ctx.classId;
 	const item = findNavItemForPath(pathname, classId);
 	if (!item) {
 		return true;
 	}
 
-	const itemCtx = pathname.startsWith('/classes/') && classId
-		? { schoolId: ctx.schoolId }
-		: { schoolId: ctx.schoolId };
-	return canAccessNavItem(item, grants, itemCtx);
+	if (!item.classSegment || !classId)
+		return canAccessNavItem(item, grants, { schoolId: ctx.schoolId });
+
+	// Subject and occurrence grants can open their class workspace without granting
+	// a class-wide action. Leave finer resource checks to the page and server.
+	const applicable = grants?.filter(grant => grant.scopes.some(scope =>
+		!('classGroupId' in scope) || !scope.classGroupId || scope.classGroupId === classId,
+	));
+	return canAccessNavItem(item, applicable ?? null, { schoolId: ctx.schoolId, academicYearId: ctx.academicYearId });
 }
 
 function extractClassIdFromPath(pathname: string): string | undefined {

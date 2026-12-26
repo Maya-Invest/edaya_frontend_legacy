@@ -1,6 +1,6 @@
 import { academicContext } from '$lib/academic/context.svelte';
 import { loadDocumentIssuances, loadDocumentTemplates } from '$lib/api/documents-data';
-import { loadStudentAccountStatement, loadStudentFinanceSummary } from '$lib/api/finance-data';
+import { loadStudentAccountStatement, loadStudentFinanceSummary, loadStudentInvoices } from '$lib/api/finance-data';
 import { getBrowserSchoolClient } from '$lib/api/school-client';
 import { loadStudentEnrollmentHistory } from '$lib/api/student-drawer-data';
 import { authSession } from '$lib/auth/session.svelte';
@@ -23,6 +23,7 @@ export function createStudentDocuments() {
 			templates: () => loadDocumentTemplates(getBrowserSchoolClient()),
 			enrollments: studentId => loadStudentEnrollmentHistory(getBrowserSchoolClient(), studentId),
 			summary: query => loadStudentFinanceSummary(getBrowserSchoolClient(), query),
+			charges: query => loadStudentInvoices(getBrowserSchoolClient(), query),
 			statement: query => loadStudentAccountStatement(getBrowserSchoolClient(), query),
 		}, documents),
 	};

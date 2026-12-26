@@ -152,6 +152,8 @@ export interface AccountStatementEntry {
 	resultingAvailableBalance: number;
 }
 
+export type StudentInvoice = AccountStatement['charges'][number] & { dueDate?: string };
+
 export interface AccountStatement {
 	accountId: string;
 	studentId: string;
