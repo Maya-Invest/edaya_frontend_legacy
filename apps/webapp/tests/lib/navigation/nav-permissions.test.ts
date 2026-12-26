@@ -218,3 +218,25 @@ it('matches the tools menu to each staff profile and protects direct links', () 
 	expect(canAccessPath('/configuration/tools', mockGrants(['TIMETABLE_MANAGE']), schoolCtx)).toBe(true);
 	expect(canAccessPath('/configuration/tools/teacher-assignments', mockGrants(['TIMETABLE_MANAGE']), schoolCtx)).toBe(false);
 });
+
+describe('class links with scoped access', () => {
+	it('requires a grant that covers the linked class in the active year', () => {
+		const grants: ActionGrantsSnapshot = [
+			{ permission: 'STUDENT_READ', source: 'assignment', academicYearId: 'current', scopes: [{ kind: 'class_group', classGroupId: '6a' }] },
+			{ permission: 'STUDENT_READ', source: 'manual', academicYearId: 'prior', scopes: [{ kind: 'school' }] },
+		];
+		const context = { schoolId: 'school', academicYearId: 'current' };
+		expect(canAccessPath('/classes/6a/students', grants, context)).toBe(true);
+		expect(canAccessPath('/classes/6b/students', grants, context)).toBe(false);
+		expect(canAccessPath('/classes/6b/students/pupil/profile', grants, { ...context, classId: '6a' })).toBe(false);
+		expect(canAccessPath('/classes/6b/students', grants, { ...context, academicYearId: 'prior' })).toBe(true);
+	});
+
+	it('keeps subject navigation within the assigned class', () => {
+		const grants: ActionGrantsSnapshot = [
+			{ permission: 'GRADE_READ', source: 'assignment', scopes: [{ kind: 'subject', gradeLevelId: 'grade', classGroupId: '6a', subjectId: 'math' }] },
+		];
+		expect(canAccessPath('/classes/6a/evaluations', grants)).toBe(true);
+		expect(canAccessPath('/classes/6b/evaluations', grants)).toBe(false);
+	});
+});

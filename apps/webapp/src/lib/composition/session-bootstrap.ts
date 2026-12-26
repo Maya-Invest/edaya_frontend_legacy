@@ -9,6 +9,7 @@ import { authClient, restoreAccount } from '$lib/auth/client';
 import {
 	persistSelectedSchoolId,
 	pickStaffMembership,
+	readPersistedSchoolId,
 	staffMembershipsFromProfiles,
 } from '$lib/auth/school-membership';
 import { authSession } from '$lib/auth/session.svelte';
@@ -46,5 +47,6 @@ export const { bootstrapSession, bootstrapAuthOnly, resetBootstrapSession } = cr
 	navigationStep,
 	persistSelectedSchoolId,
 	pickStaffMembership,
+	readPersistedSchoolId,
 	staffMembershipsFromProfiles,
 });
