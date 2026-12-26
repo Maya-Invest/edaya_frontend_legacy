@@ -1,5 +1,5 @@
 import { createSessionBootstrap, type SessionBootstrapPort } from '$lib/application/session-bootstrap';
-import { fakePort } from '@edaya/web-testing';
+import { deferred, fakePort } from '@edaya/web-testing';
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { ApiError } from '@maya-invest/edaya-api-client';
 
@@ -159,6 +159,39 @@ describe('bootstrapSession linked-staff routing', () => {
 			actorId: 'st1',
 		}));
 		expect(effectiveGrants).toHaveBeenCalled();
+	});
+
+	it('abandons an interrupted login before selecting a School and allows the next bootstrap', async () => {
+		const pending = deferred<{ profiles: unknown[] }>();
+		const started = deferred<void>();
+		profiles.mockImplementation(async () => {
+			started.resolve();
+			return pending.promise;
+		});
+		const login = new AbortController();
+		const first = bootstrapSession({ signal: login.signal });
+		await started.promise;
+		login.abort();
+		pending.resolve({ profiles: [{ kind: 'staff', actorId: 'st1', schoolId: 'sch1' }] });
+		expect((await first).session).toBeNull();
+		expect(authSession.selectStaffMembership).not.toHaveBeenCalled();
+		expect(effectiveGrants).not.toHaveBeenCalled();
+		expect(authSession.ready).toBe(true);
+		expect((await bootstrapSession()).session?.schoolId).toBe('sch1');
+	});
+
+	it('does not reopen a class in the only remaining School after the saved membership is lost', async () => {
+		profiles.mockImplementation(async () => ({
+			profiles: [{ kind: 'staff', actorId: 'st1', schoolId: 'sch1' }],
+		}));
+		sessionStorage.setItem('edaya:schoolId:user-1', 'revoked-school');
+		const fallback = await bootstrapSession();
+		expect(fallback.session?.schoolId).toBe('sch1');
+		expect(fallback.staffEntry).toBeUndefined();
+
+		resetBootstrapSession();
+		sessionStorage.removeItem('edaya:schoolId:user-1');
+		expect((await bootstrapSession()).staffEntry?.schoolId).toBe('sch1');
 	});
 
 	it('allows class entry for the saved School but not an automatically chosen fallback', async () => {

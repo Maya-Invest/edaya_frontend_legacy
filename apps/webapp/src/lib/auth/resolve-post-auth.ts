@@ -1,4 +1,4 @@
-import type { ClassEntry } from '$lib/auth/resolve-post-auth-paths';
+import type { PostAuthOptions } from '$lib/auth/resolve-post-auth-paths';
 import type { SessionSnapshot } from '$lib/auth/types';
 import {
 	ONBOARDING_PATH,
@@ -16,13 +16,7 @@ export function resolveLinkedActorPath(session?: SessionSnapshot | null): string
 	});
 }
 
-export function resolvePostAuthPath(options: {
-	classEntry?: ClassEntry;
-	sessionId?: string;
-	session: SessionSnapshot | null;
-	pendingOnboarding: boolean;
-	authUserId?: string | null;
-}): string {
+export function resolvePostAuthPath(options: PostAuthOptions): string {
 	return resolvePostAuthPathCore({
 		...options,
 		authUserId: options.authUserId ?? authSession.authUserId,

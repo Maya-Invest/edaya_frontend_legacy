@@ -16,11 +16,13 @@ export async function completeAuthSignIn(
 	navigation?: { replaceState: boolean },
 	preferredStaffSchoolId?: string,
 	verifiedAccount?: BootstrapSessionOptions['verifiedAccount'],
-	entry?: { classEntry: ClassEntry; current: () => boolean },
+	entry?: { classEntry?: ClassEntry; signal: AbortSignal },
 ): Promise<boolean> {
+	if (entry?.signal.aborted)
+		return false;
 	resetAppShellBootstrap();
-	const { session, pendingOnboarding, staffEntry } = await bootstrapSession({ preferredStaffSchoolId, verifiedAccount, warmStaffShell: true });
-	if (entry && !entry.current())
+	const { session, pendingOnboarding, staffEntry } = await bootstrapSession({ preferredStaffSchoolId, verifiedAccount, warmStaffShell: true, signal: entry?.signal });
+	if (entry?.signal.aborted)
 		return false;
 
 	if (pendingOnboarding) {
@@ -44,7 +46,7 @@ export async function completeAuthSignIn(
 				? 'auth.guardianPortalGateHint'
 				: 'auth.studentPortalGateHint';
 		toast.info(get(t)(hintKey));
-		await leaveStaffWebappForSessionKind(session.kind);
+		await leaveStaffWebappForSessionKind(session.kind, entry?.signal);
 		return true;
 	}
 

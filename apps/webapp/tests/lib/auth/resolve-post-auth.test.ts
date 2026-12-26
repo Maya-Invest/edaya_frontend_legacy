@@ -62,6 +62,23 @@ describe('resolvePostAuthPath', () => {
 		expect(resolvePostAuthPath(entry)).toBe('/classes/ci-6b/students?q=emma%20rose&tag=a&tag=b');
 	});
 
+	it.each([
+		'/classes/a/attendance/daily%3Aa%3A2026-01-01?period=one',
+		'/classes/a/attendance/daily:a:2026-01-01',
+		'/classes/a/students/student-1/profile?q=Noa#schooling',
+	])('keeps the addressed class detail %s', (href) => {
+		const from = new URL(href, entry.classEntry.origin);
+		expect(resolvePostAuthPath({ ...entry, classEntry: { ...entry.classEntry, from } })).toBe(href);
+	});
+
+	it.each([
+		'/classes/a/students/student-1/profile#other',
+		'/classes/a/students#schooling',
+	])('drops unrecognized class fragments from %s', (href) => {
+		const from = new URL(href, entry.classEntry.origin);
+		expect(resolvePostAuthPath({ ...entry, classEntry: { ...entry.classEntry, from } })).toBe(from.pathname);
+	});
+
 	it('leaves denial to the class route when the restored grants have changed', () => {
 		expect(resolvePostAuthPath({ ...entry, session: { ...session, grants: [] } }))
 			.toBe('/classes/ci-6b/students?q=emma%20rose&tag=a&tag=b');

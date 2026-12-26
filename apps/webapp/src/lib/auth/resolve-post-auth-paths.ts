@@ -33,12 +33,15 @@ export interface ClassEntry extends StaffEntry {
 	origin: string;
 }
 
-export function resolvePostAuthPath(options: {
+export interface PostAuthOptions {
 	classEntry?: ClassEntry;
 	sessionId?: string;
 	session: SessionSnapshot | null;
 	pendingOnboarding: boolean;
 	authUserId?: string | null;
+}
+
+export function resolvePostAuthPath(options: PostAuthOptions & {
 	sessionKind?: SessionKind | null;
 	serverOnboardingStatus?: ServerOnboardingAccountStatus | null;
 	onboardingStatusUnknown?: boolean;
@@ -73,10 +76,12 @@ export function resolvePostAuthPath(options: {
 			&& classEntry.sessionId === options.sessionId && classEntry.authUserId === options.authUserId
 			&& classEntry.actorId === session.actorId && classEntry.schoolId === session.schoolId
 			&& classEntry.from.origin === classEntry.origin) {
-			const { pathname, search } = classEntry.from;
-			// The app layout and route check fresh grants, just as they do for an entered tab.
-			if (/^\/classes\/[\w-]+(?:\/[\w-]+)+$/.test(pathname))
-				return pathname + search;
+			const { pathname, search, hash } = classEntry.from;
+			// Attendance sheet IDs contain colons. Keep the original encoding in the destination.
+			if (/^\/classes\/[\w-]+(?:\/[\w:-]+)+$/.test(pathname.replace(/%3A/gi, ':'))) {
+				const schooling = hash === '#schooling' && /\/students\/[\w-]+\/profile$/.test(pathname);
+				return pathname + search + (schooling ? hash : '');
+			}
 		}
 	}
 
